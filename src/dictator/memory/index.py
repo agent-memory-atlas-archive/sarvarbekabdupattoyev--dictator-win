@@ -57,7 +57,7 @@ def key(text: str) -> str:
 def cosine(a: list[float], b: list[float]) -> float:
     if len(a) != len(b) or not a:
         return 0.0
-    dot = sum(x * y for x, y in zip(a, b))
+    dot = sum(x * y for x, y in zip(a, b, strict=True))
     left = math.sqrt(sum(x * x for x in a))
     right = math.sqrt(sum(y * y for y in b))
     return dot / (left * right) if left > 0 and right > 0 else 0.0
@@ -147,7 +147,7 @@ class MemoryIndex:
                     self._schedule_save()
                 return found or None
             with self._lock:
-                for text, vector in zip(chunk, vectors):
+                for text, vector in zip(chunk, vectors, strict=True):
                     vec = [float(x) for x in vector]
                     self._vectors[key(text)] = vec
                     found[text] = vec

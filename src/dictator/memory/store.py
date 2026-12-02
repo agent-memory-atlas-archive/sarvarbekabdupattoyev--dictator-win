@@ -59,11 +59,11 @@ FUNCTION_WORDS = frozenset(
 
 
 def utcnow() -> dt.datetime:
-    return dt.datetime.now(dt.timezone.utc)
+    return dt.datetime.now(dt.UTC)
 
 
 def iso(value: dt.datetime) -> str:
-    return value.astimezone(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return value.astimezone(dt.UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def parse_iso(value: Any) -> dt.datetime | None:
@@ -73,7 +73,7 @@ def parse_iso(value: Any) -> dt.datetime | None:
         parsed = dt.datetime.fromisoformat(value.replace("Z", "+00:00"))
     except ValueError:
         return None
-    return parsed if parsed.tzinfo else parsed.replace(tzinfo=dt.timezone.utc)
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=dt.UTC)
 
 
 def normalized(text: str) -> str:
@@ -156,7 +156,7 @@ class MemoryItem:
 
     @property
     def updated_at(self) -> dt.datetime:
-        return parse_iso(self.updated) or dt.datetime.min.replace(tzinfo=dt.timezone.utc)
+        return parse_iso(self.updated) or dt.datetime.min.replace(tzinfo=dt.UTC)
 
     def json(self) -> dict[str, Any]:
         source = "Dictator" if self.source == "Teleharness" else self.source
@@ -172,7 +172,7 @@ class ConversationTurn:
 
     @property
     def at(self) -> dt.datetime:
-        return parse_iso(self.date) or dt.datetime.min.replace(tzinfo=dt.timezone.utc)
+        return parse_iso(self.date) or dt.datetime.min.replace(tzinfo=dt.UTC)
 
 
 def turn_text(turn: ConversationTurn) -> str:
@@ -540,26 +540,36 @@ class UserMemory:
                          f"you replied “{t.reply[:300]}”")
         return lines
 
-    async def context(self, text: str, chat: str, *, include_memories: bool = True,
-                      deep: Callable[[str], Any] | None = None, deep_wait: float = 1.5,
-                      quick: bool = False, local_wait: float | None = None) -> str | None:
+    async def context(self, text: str, chat: str, **kwargs: Any) -> str | None:
         """'Possibly related' bracket note for this message, or None (≤3 lines, ≤1200 bytes)."""
+        lines = await self.context_lines(text, chat, **kwargs)
+        if not lines:
+            return None
+        return ("[Possibly related, from the memory on the user's PC; ignore what doesn't fit:\n"
+                + "\n".join(lines) + "\n]")
+
+    async def context_lines(self, text: str, chat: str, *, include_memories: bool = True,
+                            deep: Callable[[str], Any] | None = None, deep_wait: float = 1.5,
+                            quick: bool = False, local_wait: float | None = None) -> list[str]:
+        """Up to 3 lines (≤1200 bytes) related to this message that this chat hasn't been shown yet."""
         if not include_memories:
             self.mark_card_shown(chat)
-        if len(text) < 12 or text.startswith("/") or text.startswith("[Agent Harness"):
-            return None
+        if len(text) < 12 or text.startswith(("/", "[Agent Harness")):
+            return []
         earlier = self.take_late_recall(chat, text) if deep is not None else []
         if quick:
             deep = None
         query = recall_query(text)
         deep_task: asyncio.Task | None = None
+        started = asyncio.get_running_loop().time()
         if deep is not None:
             deep_task = asyncio.ensure_future(deep(query))
         if local_wait is None:
             local_wait = QUICK_CONTEXT_TIMEOUT if quick else CONTEXT_TIMEOUT
         lines = await self.local_context_lines(text, chat, local_wait)
         if deep_task is not None:
-            done, _ = await asyncio.wait({deep_task}, timeout=max(0.0, deep_wait))
+            remaining = deep_wait - (asyncio.get_running_loop().time() - started)
+            done, _ = await asyncio.wait({deep_task}, timeout=max(0.0, remaining))
             if deep_task in done and not deep_task.cancelled() and deep_task.exception() is None:
                 lines += list(deep_task.result() or [])
             else:
@@ -586,23 +596,20 @@ class UserMemory:
                 other = next((k for k in self._shown if k != chat), None)
                 if other is not None:
                     self._shown.pop(other, None)
-        if not selected:
-            return None
-        return ("[Possibly related, from the memory on the user's PC; ignore what doesn't fit:\n"
-                + "\n".join(selected) + "\n]")
+        return selected
 
     # --- daily review ---
     @property
     def due_for_reflection(self) -> bool:
         with self._lock:
-            since = parse_iso(self._stored.lastReflection) or dt.datetime.min.replace(tzinfo=dt.timezone.utc)
+            since = parse_iso(self._stored.lastReflection) or dt.datetime.min.replace(tzinfo=dt.UTC)
             if (self._now() - since).total_seconds() < REFLECT_EVERY:
                 return False
             return sum(1 for t in self._stored.turns if t.at > since) >= REFLECT_AFTER_TURNS
 
     def reflection_prompt(self, max_characters: int = 30_000, usage: str | None = None) -> str:
         with self._lock:
-            since = parse_iso(self._stored.lastReflection) or dt.datetime.min.replace(tzinfo=dt.timezone.utc)
+            since = parse_iso(self._stored.lastReflection) or dt.datetime.min.replace(tzinfo=dt.UTC)
             recent = [t for t in self._stored.turns if t.at > since]
             items = list(self._stored.items)
         transcript: list[str] = []

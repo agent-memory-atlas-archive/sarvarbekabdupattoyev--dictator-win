@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import time
+from functools import partial
 from typing import Any
 
 from .deep import SYNC_EVERY, DeepMemory, DeepMemoryError, retains
@@ -33,7 +34,7 @@ class MemoryManager:
     def __init__(self, harness: Any):
         self.harness = harness
         paths = harness.paths
-        log = lambda m: harness.log("memory", m)  # noqa: E731
+        log = partial(harness.log, "memory")
         self.store = UserMemory(paths.state_file("memory.json"), log=log)
         self.index = MemoryIndex(paths.state_file("memory-vectors.json"),
                                  llm=lambda: harness.components.get("llm"), model=self._embedding_model(), log=log)
@@ -58,23 +59,30 @@ class MemoryManager:
 
     # --- contracts.MemoryProvider ---
     def card(self) -> str:
+        """Memory card lines (the turns pipeline adds the bracket header), '' when empty."""
+        return self.store.card() or ""
+
+    def card_note(self) -> str:
+        """The card with upstream's full header, for prompts this package builds itself."""
         card = self.store.card()
         return f"{CARD_HEADER}{card}\n]" if card else ""
 
     async def context(self, chat: str, text: str, *, deadline: float = 1.5) -> str:
+        """Related memory lines for this message (the turns pipeline adds the header), within `deadline` s."""
         deep = None
         if self.deep.active and self.deep.state.bankReady:
-            deep = lambda q: self.deep.context_lines(q)  # noqa: E731
+            deep = self.deep.context_lines
         try:
-            note = await asyncio.wait_for(
-                self.store.context(text, chat, deep=deep, deep_wait=min(self.deep.context_wait, deadline),
-                                   local_wait=max(0.05, deadline - 0.05)),
-                timeout=deadline + 0.25)
-        except (asyncio.TimeoutError, Exception) as e:  # never break a turn over memory
-            if not isinstance(e, asyncio.TimeoutError):
-                self.harness.log("memory", f"context failed: {e!r}")
+            lines = await asyncio.wait_for(
+                self.store.context_lines(text, chat, deep=deep, deep_wait=min(self.deep.context_wait, deadline),
+                                         local_wait=max(0.05, deadline - 0.1)),
+                timeout=deadline)
+        except TimeoutError:
             return ""
-        return note or ""
+        except Exception as e:  # never break a turn over memory
+            self.harness.log("memory", f"context failed: {e!r}")
+            return ""
+        return "\n".join(lines)
 
     async def record_turn(self, chat: str, user_text: str, reply: str) -> None:
         if self.store.record(chat, user_text, reply) is not None and retains(chat):
