@@ -33,13 +33,11 @@ def install(harness: Harness) -> None:
         def step(sid: str, done: bool, title: str, who: str = "agent", detail: str = "") -> None:
             steps.append({"id": sid, "done": done, "title": title, "who": who, "detail": detail})
 
-        has_key = False
-        try:
-            has_key = h.secrets.get("llm") is not None
-        except Exception:  # noqa: BLE001
-            pass
+        from .window import has_model_key
+
+        has_key = has_model_key(h)
         step("provider", cfg.providerConfigured and (has_key or cfg.provider in ("chatgpt", "ollama", "lmstudio")),
-             "Model provider and key", "agent" if not cfg.providerConfigured else "done",
+             "Model provider and key", "user" if cfg.providerConfigured else "agent",
              f"{cfg.provider}/{cfg.model}")
         runtime = h.components.get("runtime")
         installed = bool(runtime and await runtime.installed())
