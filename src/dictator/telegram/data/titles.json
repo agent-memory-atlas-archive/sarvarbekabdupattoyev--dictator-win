@@ -1,0 +1,3524 @@
+{
+ "groups": {
+  "chats": {
+   "en": "Chats and folders",
+   "ru": "Чаты и папки"
+  },
+  "messages": {
+   "en": "Reading and search",
+   "ru": "Чтение и поиск"
+  },
+  "writing": {
+   "en": "Writing",
+   "ru": "Отправка сообщений"
+  },
+  "media": {
+   "en": "Files and media",
+   "ru": "Файлы и медиа"
+  },
+  "organize": {
+   "en": "Organizing",
+   "ru": "Порядок в чатах"
+  },
+  "groups": {
+   "en": "Groups and channels",
+   "ru": "Группы и каналы"
+  },
+  "people": {
+   "en": "People and contacts",
+   "ru": "Люди и контакты"
+  },
+  "news": {
+   "en": "News and public posts",
+   "ru": "Новости и публичные посты"
+  },
+  "bots": {
+   "en": "Bots and buttons",
+   "ru": "Боты и кнопки"
+  },
+  "stories": {
+   "en": "Stories",
+   "ru": "Истории"
+  },
+  "account": {
+   "en": "Your account",
+   "ru": "Ваш аккаунт"
+  },
+  "business": {
+   "en": "Telegram Business",
+   "ru": "Telegram Business"
+  },
+  "miniapps": {
+   "en": "Mini apps and web pages",
+   "ru": "Мини-приложения и сайты"
+  },
+  "storage": {
+   "en": "Data and storage",
+   "ru": "Данные и память"
+  },
+  "widgets": {
+   "en": "Chat widgets",
+   "ru": "Виджеты чатов"
+  },
+  "screen": {
+   "en": "On-screen controls",
+   "ru": "Элементы экрана"
+  },
+  "addons": {
+   "en": "Interface add-ons",
+   "ru": "Дополнения интерфейса"
+  }
+ },
+ "tools": {
+  "batch": {
+   "en": {
+    "title": "Run several actions",
+    "subtitle": "Many Telegram actions in one step"
+   },
+   "ru": {
+    "title": "Несколько действий",
+    "subtitle": "Несколько действий Telegram за один шаг"
+   }
+  },
+  "list_chats": {
+   "en": {
+    "title": "List chats",
+    "subtitle": "Chat titles, types and unread counts"
+   },
+   "ru": {
+    "title": "Список чатов",
+    "subtitle": "Названия, типы и число непрочитанных"
+   }
+  },
+  "search_chats": {
+   "en": {
+    "title": "Search chats",
+    "subtitle": "Find chats by title or username"
+   },
+   "ru": {
+    "title": "Поиск чатов",
+    "subtitle": "По названию или имени пользователя"
+   }
+  },
+  "unread_count": {
+   "en": {
+    "title": "Unread count",
+    "subtitle": "Total unread messages and chats"
+   },
+   "ru": {
+    "title": "Число непрочитанных",
+    "subtitle": "Всего непрочитанных сообщений и чатов"
+   }
+  },
+  "unread_chats": {
+   "en": {
+    "title": "Unread chats",
+    "subtitle": "Chats with unread messages and what they say"
+   },
+   "ru": {
+    "title": "Непрочитанные чаты",
+    "subtitle": "Чаты с непрочитанными сообщениями и их содержание"
+   }
+  },
+  "list_folders": {
+   "en": {
+    "title": "List folders",
+    "subtitle": "Your chat folders and what they include"
+   },
+   "ru": {
+    "title": "Список папок",
+    "subtitle": "Ваши папки чатов и их состав"
+   }
+  },
+  "saved_tags": {
+   "en": {
+    "title": "Saved tags",
+    "subtitle": "Tags in Saved Messages"
+   },
+   "ru": {
+    "title": "Теги Избранного",
+    "subtitle": "Теги сообщений в Избранном"
+   }
+  },
+  "name_saved_tag": {
+   "en": {
+    "title": "Name saved tags",
+    "subtitle": "Rename a Saved Messages tag"
+   },
+   "ru": {
+    "title": "Назвать тег",
+    "subtitle": "Переименовать тег в Избранном"
+   }
+  },
+  "chat_info": {
+   "en": {
+    "title": "Chat details",
+    "subtitle": "Bio, description, member count and last seen"
+   },
+   "ru": {
+    "title": "Информация о чате",
+    "subtitle": "Описание, участники и время посещения"
+   }
+  },
+  "open_chat": {
+   "en": {
+    "title": "Open a chat",
+    "subtitle": "Show a chat in the Telegram window"
+   },
+   "ru": {
+    "title": "Открыть чат",
+    "subtitle": "Показать чат в окне Telegram"
+   }
+  },
+  "select_messages": {
+   "en": {
+    "title": "Select messages",
+    "subtitle": "Show chosen messages selected in the chat"
+   },
+   "ru": {
+    "title": "Выделить сообщения",
+    "subtitle": "Выделить указанные сообщения в чате"
+   }
+  },
+  "open_profile": {
+   "en": {
+    "title": "Open a profile",
+    "subtitle": "Show a profile, optionally on a media tab"
+   },
+   "ru": {
+    "title": "Открыть профиль",
+    "subtitle": "Показать профиль или вкладку медиа"
+   }
+  },
+  "open_media": {
+   "en": {
+    "title": "Open a photo or video",
+    "subtitle": "Show a message's media in the viewer"
+   },
+   "ru": {
+    "title": "Открыть фото или видео",
+    "subtitle": "Показать медиа сообщения в просмотрщике"
+   }
+  },
+  "recognize_text": {
+   "en": {
+    "title": "Read text in a photo",
+    "subtitle": "On-device text and QR recognition"
+   },
+   "ru": {
+    "title": "Прочитать текст на фото",
+    "subtitle": "Распознавание текста и QR-кодов на устройстве"
+   }
+  },
+  "open_qr_studio": {
+   "en": {
+    "title": "Open a QR code",
+    "subtitle": "Show a chat's QR code in QR Studio"
+   },
+   "ru": {
+    "title": "Открыть QR-код",
+    "subtitle": "Показать QR-код чата в QR Studio"
+   }
+  },
+  "show_search": {
+   "en": {
+    "title": "Show search",
+    "subtitle": "Open Telegram's search with a query"
+   },
+   "ru": {
+    "title": "Открыть поиск",
+    "subtitle": "Поиск Telegram с готовым запросом"
+   }
+  },
+  "recent_searches": {
+   "en": {
+    "title": "Recent searches",
+    "subtitle": "Chats under Recent in search"
+   },
+   "ru": {
+    "title": "Недавние поиски",
+    "subtitle": "Чаты в разделе недавних поисков"
+   }
+  },
+  "clear_recent_searches": {
+   "en": {
+    "title": "Clear recent searches",
+    "subtitle": "Empty the Recent list in search"
+   },
+   "ru": {
+    "title": "Очистить недавние поиски",
+    "subtitle": "Удалить список недавних поисков"
+   }
+  },
+  "show_folder": {
+   "en": {
+    "title": "Show a folder",
+    "subtitle": "Switch the chat list to a folder"
+   },
+   "ru": {
+    "title": "Открыть папку",
+    "subtitle": "Переключить список чатов на папку"
+   }
+  },
+  "show_chat_search": {
+   "en": {
+    "title": "Search in a chat on screen",
+    "subtitle": "Open a chat with its search bar filled"
+   },
+   "ru": {
+    "title": "Поиск в чате на экране",
+    "subtitle": "Открыть чат с заполненной строкой поиска"
+   }
+  },
+  "open_invoice_checkout": {
+   "en": {
+    "title": "Open invoice checkout",
+    "subtitle": "Let the user add a card and pay in Telegram"
+   },
+   "ru": {
+    "title": "Открыть оплату",
+    "subtitle": "Дать пользователю добавить карту и оплатить в Telegram"
+   }
+  },
+  "payment_receipt": {
+   "en": {
+    "title": "Payment receipt",
+    "subtitle": "Read the receipt of a payment"
+   },
+   "ru": {
+    "title": "Чек об оплате",
+    "subtitle": "Прочитать чек платежа"
+   }
+  },
+  "current_screen": {
+   "en": {
+    "title": "Current screen",
+    "subtitle": "What is open in Telegram"
+   },
+   "ru": {
+    "title": "Текущий экран",
+    "subtitle": "Что открыто в Telegram"
+   }
+  },
+  "read_messages": {
+   "en": {
+    "title": "Read messages",
+    "subtitle": "Messages of a chat, including older ones"
+   },
+   "ru": {
+    "title": "Читать сообщения",
+    "subtitle": "Сообщения чата, включая старые"
+   }
+  },
+  "get_messages": {
+   "en": {
+    "title": "Get messages",
+    "subtitle": "Specific messages by id"
+   },
+   "ru": {
+    "title": "Получить сообщения",
+    "subtitle": "Указанные сообщения по ID"
+   }
+  },
+  "message_context": {
+   "en": {
+    "title": "Message context",
+    "subtitle": "Messages around one message"
+   },
+   "ru": {
+    "title": "Контекст сообщения",
+    "subtitle": "Сообщения до и после указанного"
+   }
+  },
+  "read_comments": {
+   "en": {
+    "title": "Read comments",
+    "subtitle": "Comments under channel posts"
+   },
+   "ru": {
+    "title": "Читать комментарии",
+    "subtitle": "Комментарии к публикациям каналов"
+   }
+  },
+  "transcribe_voice": {
+   "en": {
+    "title": "Transcribe voice",
+    "subtitle": "Voice and video messages as text"
+   },
+   "ru": {
+    "title": "Расшифровать голосовое",
+    "subtitle": "Голосовые и видеосообщения в виде текста"
+   }
+  },
+  "summarize_message": {
+   "en": {
+    "title": "Summarize messages",
+    "subtitle": "Telegram's AI summary of a long text"
+   },
+   "ru": {
+    "title": "Пересказать сообщения",
+    "subtitle": "ИИ-пересказ длинного текста от Telegram"
+   }
+  },
+  "resolve_link": {
+   "en": {
+    "title": "Open links",
+    "subtitle": "Resolve t.me links to chats and messages"
+   },
+   "ru": {
+    "title": "Открыть ссылки",
+    "subtitle": "Найти чаты и сообщения по ссылкам t.me"
+   }
+  },
+  "search_messages": {
+   "en": {
+    "title": "Search messages",
+    "subtitle": "Find messages across chats"
+   },
+   "ru": {
+    "title": "Поиск сообщений",
+    "subtitle": "Найти сообщения во всех чатах"
+   }
+  },
+  "list_topics": {
+   "en": {
+    "title": "Forum topics",
+    "subtitle": "Topics of forum groups"
+   },
+   "ru": {
+    "title": "Темы форумов",
+    "subtitle": "Темы в группах-форумах"
+   }
+  },
+  "translate": {
+   "en": {
+    "title": "Translate",
+    "subtitle": "Translate messages or text"
+   },
+   "ru": {
+    "title": "Перевести",
+    "subtitle": "Перевод сообщений или текста"
+   }
+  },
+  "draft_message": {
+   "en": {
+    "title": "Draft a message",
+    "subtitle": "Put text in the input field without sending"
+   },
+   "ru": {
+    "title": "Создать черновик",
+    "subtitle": "Вставить текст без отправки"
+   }
+  },
+  "read_draft": {
+   "en": {
+    "title": "Read a draft",
+    "subtitle": "What the user typed in a chat but hasn't sent"
+   },
+   "ru": {
+    "title": "Прочитать черновик",
+    "subtitle": "Что пользователь набрал, но ещё не отправил"
+   }
+  },
+  "quick_replies": {
+   "en": {
+    "title": "Quick replies",
+    "subtitle": "Telegram Business shortcuts"
+   },
+   "ru": {
+    "title": "Быстрые ответы",
+    "subtitle": "Шаблоны Telegram Business"
+   }
+  },
+  "send_quick_reply": {
+   "en": {
+    "title": "Send quick replies",
+    "subtitle": "Send a saved /shortcut"
+   },
+   "ru": {
+    "title": "Отправить быстрый ответ",
+    "subtitle": "Отправить сохранённый /shortcut"
+   }
+  },
+  "send_message": {
+   "en": {
+    "title": "Send messages",
+    "subtitle": "Including replies, silent and scheduled messages"
+   },
+   "ru": {
+    "title": "Отправлять сообщения",
+    "subtitle": "Включая ответы, тихие и отложенные сообщения"
+   }
+  },
+  "edit_message": {
+   "en": {
+    "title": "Edit messages",
+    "subtitle": "Change your own sent messages"
+   },
+   "ru": {
+    "title": "Изменять сообщения",
+    "subtitle": "Редактировать свои отправленные сообщения"
+   }
+  },
+  "delete_messages": {
+   "en": {
+    "title": "Delete messages",
+    "subtitle": "For you or for everyone"
+   },
+   "ru": {
+    "title": "Удалять сообщения",
+    "subtitle": "Для себя или для всех"
+   }
+  },
+  "manage_scheduled": {
+   "en": {
+    "title": "Manage scheduled messages",
+    "subtitle": "Send now or cancel"
+   },
+   "ru": {
+    "title": "Управлять отложенными",
+    "subtitle": "Отправить сейчас или отменить"
+   }
+  },
+  "forward_messages": {
+   "en": {
+    "title": "Forward messages",
+    "subtitle": "From one chat to another"
+   },
+   "ru": {
+    "title": "Пересылать сообщения",
+    "subtitle": "Из одного чата в другой"
+   }
+  },
+  "react": {
+   "en": {
+    "title": "React",
+    "subtitle": "Emoji reactions on messages"
+   },
+   "ru": {
+    "title": "Ставить реакции",
+    "subtitle": "Реакции-эмодзи на сообщения"
+   }
+  },
+  "send_poll": {
+   "en": {
+    "title": "Send polls",
+    "subtitle": "Polls and quizzes"
+   },
+   "ru": {
+    "title": "Отправлять опросы",
+    "subtitle": "Опросы и викторины"
+   }
+  },
+  "send_checklist": {
+   "en": {
+    "title": "Send checklists",
+    "subtitle": "Task lists people can tick"
+   },
+   "ru": {
+    "title": "Отправлять списки задач",
+    "subtitle": "Списки с отметками о выполнении"
+   }
+  },
+  "update_checklist": {
+   "en": {
+    "title": "Update checklists",
+    "subtitle": "Tick or add tasks"
+   },
+   "ru": {
+    "title": "Изменять списки задач",
+    "subtitle": "Отмечать и добавлять задачи"
+   }
+  },
+  "send_location": {
+   "en": {
+    "title": "Send locations",
+    "subtitle": "A point on the map or a venue"
+   },
+   "ru": {
+    "title": "Отправлять геопозицию",
+    "subtitle": "Точка на карте или заведение"
+   }
+  },
+  "send_sticker": {
+   "en": {
+    "title": "Send stickers",
+    "subtitle": "A sticker matching an emoji"
+   },
+   "ru": {
+    "title": "Отправлять стикеры",
+    "subtitle": "Стикер, подходящий к эмодзи"
+   }
+  },
+  "send_custom_emoji": {
+   "en": {
+    "title": "Send custom emoji",
+    "subtitle": "A message made of emoji from a custom emoji set"
+   },
+   "ru": {
+    "title": "Отправлять свои эмодзи",
+    "subtitle": "Сообщение из эмодзи выбранного набора"
+   }
+  },
+  "send_dice": {
+   "en": {
+    "title": "Send dice",
+    "subtitle": "Animated dice, darts and more"
+   },
+   "ru": {
+    "title": "Бросать кубик",
+    "subtitle": "Анимированные кубики, дартс и другое"
+   }
+  },
+  "sticker_sets": {
+   "en": {
+    "title": "Sticker sets",
+    "subtitle": "Your sticker and emoji sets"
+   },
+   "ru": {
+    "title": "Наборы стикеров",
+    "subtitle": "Ваши наборы стикеров и эмодзи"
+   }
+  },
+  "add_sticker_set": {
+   "en": {
+    "title": "Add sticker sets",
+    "subtitle": "Install stickers or emoji"
+   },
+   "ru": {
+    "title": "Добавлять наборы",
+    "subtitle": "Устанавливать стикеры или эмодзи"
+   }
+  },
+  "remove_sticker_set": {
+   "en": {
+    "title": "Remove sticker sets",
+    "subtitle": "Remove or archive a set"
+   },
+   "ru": {
+    "title": "Удалять наборы",
+    "subtitle": "Удалить или архивировать набор"
+   }
+  },
+  "set_emoji_status": {
+   "en": {
+    "title": "Change emoji status",
+    "subtitle": "Set or clear the Premium status emoji"
+   },
+   "ru": {
+    "title": "Менять эмодзи-статус",
+    "subtitle": "Установить или убрать статус Premium"
+   }
+  },
+  "chat_themes": {
+   "en": {
+    "title": "See chat themes",
+    "subtitle": "List themes and a chat's look"
+   },
+   "ru": {
+    "title": "Смотреть темы чатов",
+    "subtitle": "Темы и оформление чата"
+   }
+  },
+  "set_chat_theme": {
+   "en": {
+    "title": "Change chat themes",
+    "subtitle": "Set or remove a chat's theme"
+   },
+   "ru": {
+    "title": "Менять темы чатов",
+    "subtitle": "Установить или убрать тему чата"
+   }
+  },
+  "wallpapers": {
+   "en": {
+    "title": "See wallpapers",
+    "subtitle": "List Telegram's wallpapers"
+   },
+   "ru": {
+    "title": "Смотреть обои",
+    "subtitle": "Список обоев Telegram"
+   }
+  },
+  "set_chat_wallpaper": {
+   "en": {
+    "title": "Change chat wallpapers",
+    "subtitle": "Set or remove a chat's wallpaper"
+   },
+   "ru": {
+    "title": "Менять обои чатов",
+    "subtitle": "Установить или убрать обои чата"
+   }
+  },
+  "app_appearance": {
+   "en": {
+    "title": "See the app's look",
+    "subtitle": "Theme, colors, wallpaper, text size"
+   },
+   "ru": {
+    "title": "Смотреть оформление",
+    "subtitle": "Тема, цвета, обои, размер текста"
+   }
+  },
+  "set_app_appearance": {
+   "en": {
+    "title": "Change the app's look",
+    "subtitle": "Switch theme, colors, wallpaper, day or night, text size"
+   },
+   "ru": {
+    "title": "Менять оформление",
+    "subtitle": "Тема, цвета, обои, день или ночь, размер текста"
+   }
+  },
+  "create_app_theme": {
+   "en": {
+    "title": "Create themes",
+    "subtitle": "Make a theme of the user's own and apply it"
+   },
+   "ru": {
+    "title": "Создавать темы",
+    "subtitle": "Собрать свою тему и применить её"
+   }
+  },
+  "remove_app_theme": {
+   "en": {
+    "title": "Remove themes",
+    "subtitle": "Remove a cloud theme from the theme list"
+   },
+   "ru": {
+    "title": "Удалять темы",
+    "subtitle": "Убрать облачную тему из списка тем"
+   }
+  },
+  "app_icon": {
+   "en": {
+    "title": "App icon",
+    "subtitle": "See or change Telegram's Dock icon"
+   },
+   "ru": {
+    "title": "Значок приложения",
+    "subtitle": "Смотреть или менять значок Telegram в Dock"
+   }
+  },
+  "app_language": {
+   "en": {
+    "title": "App language",
+    "subtitle": "Telegram's interface language"
+   },
+   "ru": {
+    "title": "Язык приложения",
+    "subtitle": "Язык интерфейса Telegram"
+   }
+  },
+  "set_app_language": {
+   "en": {
+    "title": "Change app language",
+    "subtitle": "Switch the interface language"
+   },
+   "ru": {
+    "title": "Менять язык приложения",
+    "subtitle": "Переключить язык интерфейса"
+   }
+  },
+  "boost_status": {
+   "en": {
+    "title": "See boosts",
+    "subtitle": "A channel's boost level"
+   },
+   "ru": {
+    "title": "Смотреть голоса",
+    "subtitle": "Уровень голосов канала"
+   }
+  },
+  "boosters": {
+   "en": {
+    "title": "Boosters",
+    "subtitle": "Who boosts a channel or group"
+   },
+   "ru": {
+    "title": "Голосующие",
+    "subtitle": "Кто отдал голоса каналу или группе"
+   }
+  },
+  "chat_stats": {
+   "en": {
+    "title": "See statistics",
+    "subtitle": "Channel and group statistics"
+   },
+   "ru": {
+    "title": "Смотреть статистику",
+    "subtitle": "Статистика каналов и групп"
+   }
+  },
+  "message_stats": {
+   "en": {
+    "title": "See post statistics",
+    "subtitle": "Views, forwards and reactions of a post"
+   },
+   "ru": {
+    "title": "Статистика публикации",
+    "subtitle": "Просмотры, пересылки и реакции"
+   }
+  },
+  "recent_calls": {
+   "en": {
+    "title": "See recent calls",
+    "subtitle": "Call history"
+   },
+   "ru": {
+    "title": "Недавние звонки",
+    "subtitle": "История звонков"
+   }
+  },
+  "voice_chat": {
+   "en": {
+    "title": "See voice chats",
+    "subtitle": "A chat's live voice chat"
+   },
+   "ru": {
+    "title": "Смотреть видеочаты",
+    "subtitle": "Текущий голосовой чат беседы"
+   }
+  },
+  "join_voice_chat": {
+   "en": {
+    "title": "Join voice chats",
+    "subtitle": "Open and join a live voice chat"
+   },
+   "ru": {
+    "title": "Входить в видеочаты",
+    "subtitle": "Открыть и войти в голосовой чат"
+   }
+  },
+  "vote_poll": {
+   "en": {
+    "title": "Vote in polls",
+    "subtitle": "Choose answers in a poll"
+   },
+   "ru": {
+    "title": "Голосовать в опросах",
+    "subtitle": "Выбирать ответы в опросе"
+   }
+  },
+  "close_poll": {
+   "en": {
+    "title": "Close polls",
+    "subtitle": "Stop a poll you started"
+   },
+   "ru": {
+    "title": "Закрывать опросы",
+    "subtitle": "Остановить созданный вами опрос"
+   }
+  },
+  "send_file": {
+   "en": {
+    "title": "Send files",
+    "subtitle": "Files from the VM as documents, photos or voice"
+   },
+   "ru": {
+    "title": "Отправлять файлы",
+    "subtitle": "Файлы из ВМ как документы, фото или голосовые"
+   }
+  },
+  "download_media": {
+   "en": {
+    "title": "Download media",
+    "subtitle": "Save message files into the VM"
+   },
+   "ru": {
+    "title": "Загружать медиа",
+    "subtitle": "Сохранять файлы сообщений в ВМ"
+   }
+  },
+  "downloads": {
+   "en": {
+    "title": "Downloads",
+    "subtitle": "Files Telegram downloaded"
+   },
+   "ru": {
+    "title": "Загрузки",
+    "subtitle": "Файлы, загруженные Telegram"
+   }
+  },
+  "download_control": {
+   "en": {
+    "title": "Pause or cancel a download",
+    "subtitle": "Pause, resume or cancel a file downloading"
+   },
+   "ru": {
+    "title": "Управлять загрузкой",
+    "subtitle": "Приостановить, продолжить или отменить загрузку"
+   }
+  },
+  "start_download": {
+   "en": {
+    "title": "Download a file",
+    "subtitle": "Download a message's file on this Mac"
+   },
+   "ru": {
+    "title": "Загрузить файл",
+    "subtitle": "Загрузить файл сообщения на этот Mac"
+   }
+  },
+  "reveal_download": {
+   "en": {
+    "title": "Show in Finder",
+    "subtitle": "Show a downloaded file in Finder"
+   },
+   "ru": {
+    "title": "Показать в Finder",
+    "subtitle": "Показать загруженный файл в Finder"
+   }
+  },
+  "export_chat": {
+   "en": {
+    "title": "Export chats",
+    "subtitle": "Save a chat's history to a file"
+   },
+   "ru": {
+    "title": "Экспортировать чаты",
+    "subtitle": "Сохранить историю чата в файл"
+   }
+  },
+  "export_chat_html": {
+   "en": {
+    "title": "Export chat as HTML",
+    "subtitle": "Telegram's full HTML export with media"
+   },
+   "ru": {
+    "title": "Экспорт чата в HTML",
+    "subtitle": "Полный экспорт Telegram в HTML с медиа"
+   }
+  },
+  "mark_read": {
+   "en": {
+    "title": "Mark as read",
+    "subtitle": "Clear a chat's unread badge"
+   },
+   "ru": {
+    "title": "Отмечать прочитанным",
+    "subtitle": "Снять отметку непрочитанных в чате"
+   }
+  },
+  "mark_unread": {
+   "en": {
+    "title": "Mark as unread",
+    "subtitle": "Put an unread mark on a chat"
+   },
+   "ru": {
+    "title": "Отмечать непрочитанным",
+    "subtitle": "Добавить чату отметку непрочитанных"
+   }
+  },
+  "mark_all_read": {
+   "en": {
+    "title": "Mark all as read",
+    "subtitle": "Clear every unread badge"
+   },
+   "ru": {
+    "title": "Отмечать всё прочитанным",
+    "subtitle": "Снять все отметки непрочитанных"
+   }
+  },
+  "mute_chat": {
+   "en": {
+    "title": "Mute chats",
+    "subtitle": "Change a chat's notifications"
+   },
+   "ru": {
+    "title": "Отключать уведомления",
+    "subtitle": "Менять уведомления чата"
+   }
+  },
+  "notification_settings": {
+   "en": {
+    "title": "Notification settings",
+    "subtitle": "See global notification options"
+   },
+   "ru": {
+    "title": "Настройки уведомлений",
+    "subtitle": "Общие параметры уведомлений"
+   }
+  },
+  "notification_exceptions": {
+   "en": {
+    "title": "Notification exceptions",
+    "subtitle": "Chats with their own notification settings"
+   },
+   "ru": {
+    "title": "Исключения уведомлений",
+    "subtitle": "Чаты с отдельными настройками"
+   }
+  },
+  "set_notifications": {
+   "en": {
+    "title": "Change notification defaults",
+    "subtitle": "Notifications for all chats of a kind"
+   },
+   "ru": {
+    "title": "Менять общие уведомления",
+    "subtitle": "Уведомления всех чатов одного типа"
+   }
+  },
+  "set_reaction_notifications": {
+   "en": {
+    "title": "Reaction notifications",
+    "subtitle": "Who notifies you with reactions"
+   },
+   "ru": {
+    "title": "Уведомления о реакциях",
+    "subtitle": "Чьи реакции вызывают уведомления"
+   }
+  },
+  "archive_chat": {
+   "en": {
+    "title": "Archive chats",
+    "subtitle": "Move chats to and from the archive"
+   },
+   "ru": {
+    "title": "Архивировать чаты",
+    "subtitle": "Перемещать чаты в архив и обратно"
+   }
+  },
+  "pin_chat": {
+   "en": {
+    "title": "Pin chats",
+    "subtitle": "Pin and unpin chats in your chat list"
+   },
+   "ru": {
+    "title": "Закреплять чаты",
+    "subtitle": "Закреплять и откреплять в списке чатов"
+   }
+  },
+  "pin_message": {
+   "en": {
+    "title": "Pin messages",
+    "subtitle": "Pin and unpin in chats"
+   },
+   "ru": {
+    "title": "Закреплять сообщения",
+    "subtitle": "Закреплять и откреплять в чатах"
+   }
+  },
+  "unpin_all": {
+   "en": {
+    "title": "Unpin all",
+    "subtitle": "Clear a chat's pinned messages"
+   },
+   "ru": {
+    "title": "Открепить всё",
+    "subtitle": "Убрать закреплённые сообщения чата"
+   }
+  },
+  "create_folder": {
+   "en": {
+    "title": "Create folders",
+    "subtitle": "New chat folders with chosen chats"
+   },
+   "ru": {
+    "title": "Создавать папки",
+    "subtitle": "Новые папки с выбранными чатами"
+   }
+  },
+  "edit_folder": {
+   "en": {
+    "title": "Edit folders",
+    "subtitle": "Rename folders, add and remove chats"
+   },
+   "ru": {
+    "title": "Изменять папки",
+    "subtitle": "Названия, добавление и удаление чатов"
+   }
+  },
+  "delete_folder": {
+   "en": {
+    "title": "Delete folders",
+    "subtitle": "Remove a folder; its chats stay"
+   },
+   "ru": {
+    "title": "Удалять папки",
+    "subtitle": "Удалить папку, сохранив чаты"
+   }
+  },
+  "clear_history": {
+   "en": {
+    "title": "Clear history",
+    "subtitle": "Remove all messages of a chat"
+   },
+   "ru": {
+    "title": "Очищать историю",
+    "subtitle": "Удалить все сообщения чата"
+   }
+  },
+  "auto_delete": {
+   "en": {
+    "title": "Auto-delete messages",
+    "subtitle": "Set a chat's auto-delete timer"
+   },
+   "ru": {
+    "title": "Автоудаление сообщений",
+    "subtitle": "Таймер автоудаления в чате"
+   }
+  },
+  "default_auto_delete": {
+   "en": {
+    "title": "Default auto-delete",
+    "subtitle": "The auto-delete timer for new chats"
+   },
+   "ru": {
+    "title": "Автоудаление по умолчанию",
+    "subtitle": "Таймер для новых чатов"
+   }
+  },
+  "delete_chat": {
+   "en": {
+    "title": "Delete chats",
+    "subtitle": "Leave and delete chats"
+   },
+   "ru": {
+    "title": "Удалять чаты",
+    "subtitle": "Выйти и удалить чаты"
+   }
+  },
+  "create_topic": {
+   "en": {
+    "title": "Create topics",
+    "subtitle": "New topics in forum groups"
+   },
+   "ru": {
+    "title": "Создавать темы",
+    "subtitle": "Новые темы в группах-форумах"
+   }
+  },
+  "edit_topic": {
+   "en": {
+    "title": "Edit topics",
+    "subtitle": "Rename, close and reopen forum topics"
+   },
+   "ru": {
+    "title": "Изменять темы",
+    "subtitle": "Переименовывать, закрывать и открывать темы"
+   }
+  },
+  "create_group": {
+   "en": {
+    "title": "Create groups",
+    "subtitle": "New groups with chosen people"
+   },
+   "ru": {
+    "title": "Создавать группы",
+    "subtitle": "Новые группы с выбранными людьми"
+   }
+  },
+  "create_channel": {
+   "en": {
+    "title": "Create channels",
+    "subtitle": "New broadcast channels"
+   },
+   "ru": {
+    "title": "Создавать каналы",
+    "subtitle": "Новые каналы для публикаций"
+   }
+  },
+  "add_members": {
+   "en": {
+    "title": "Add members",
+    "subtitle": "Invite people to groups and channels"
+   },
+   "ru": {
+    "title": "Добавлять участников",
+    "subtitle": "Приглашать в группы и каналы"
+   }
+  },
+  "remove_member": {
+   "en": {
+    "title": "Remove members",
+    "subtitle": "Remove someone from a group"
+   },
+   "ru": {
+    "title": "Удалять участников",
+    "subtitle": "Удалить человека из группы"
+   }
+  },
+  "edit_chat": {
+   "en": {
+    "title": "Edit chats",
+    "subtitle": "Rename groups, change descriptions"
+   },
+   "ru": {
+    "title": "Изменять чаты",
+    "subtitle": "Названия групп и описания"
+   }
+  },
+  "invite_link": {
+   "en": {
+    "title": "Invite links",
+    "subtitle": "Create invite links"
+   },
+   "ru": {
+    "title": "Пригласительные ссылки",
+    "subtitle": "Создавать ссылки-приглашения"
+   }
+  },
+  "chat_members": {
+   "en": {
+    "title": "Group members",
+    "subtitle": "Members and admins of groups and channels"
+   },
+   "ru": {
+    "title": "Участники групп",
+    "subtitle": "Участники и администраторы групп и каналов"
+   }
+  },
+  "removed_members": {
+   "en": {
+    "title": "Removed members",
+    "subtitle": "Users banned from a group or channel"
+   },
+   "ru": {
+    "title": "Удалённые участники",
+    "subtitle": "Заблокированные в группе или канале"
+   }
+  },
+  "join_chat": {
+   "en": {
+    "title": "Join chats",
+    "subtitle": "Join public groups, channels and invite links"
+   },
+   "ru": {
+    "title": "Вступать в чаты",
+    "subtitle": "В группы и каналы, в том числе по приглашению"
+   }
+  },
+  "leave_chat": {
+   "en": {
+    "title": "Leave chats",
+    "subtitle": "Leave groups and channels"
+   },
+   "ru": {
+    "title": "Выходить из чатов",
+    "subtitle": "Выходить из групп и каналов"
+   }
+  },
+  "search_public": {
+   "en": {
+    "title": "Find public chats",
+    "subtitle": "Public channels, groups and bots by name"
+   },
+   "ru": {
+    "title": "Искать публичные чаты",
+    "subtitle": "Каналы, группы и боты по названию"
+   }
+  },
+  "similar_channels": {
+   "en": {
+    "title": "Similar channels",
+    "subtitle": "Channels like one you read"
+   },
+   "ru": {
+    "title": "Похожие каналы",
+    "subtitle": "Каналы, похожие на читаемый"
+   }
+  },
+  "list_contacts": {
+   "en": {
+    "title": "List contacts",
+    "subtitle": "Your contacts and when they were last seen"
+   },
+   "ru": {
+    "title": "Список контактов",
+    "subtitle": "Контакты и время их посещения"
+   }
+  },
+  "send_contact": {
+   "en": {
+    "title": "Share contacts",
+    "subtitle": "Send someone's contact card"
+   },
+   "ru": {
+    "title": "Делиться контактами",
+    "subtitle": "Отправлять карточки контактов"
+   }
+  },
+  "add_contact": {
+   "en": {
+    "title": "Add contacts",
+    "subtitle": "Save people to your contacts"
+   },
+   "ru": {
+    "title": "Добавлять контакты",
+    "subtitle": "Сохранять людей в контакты"
+   }
+  },
+  "delete_contact": {
+   "en": {
+    "title": "Delete contacts",
+    "subtitle": "Remove people from your contacts"
+   },
+   "ru": {
+    "title": "Удалять контакты",
+    "subtitle": "Удалять людей из контактов"
+   }
+  },
+  "block_user": {
+   "en": {
+    "title": "Block people",
+    "subtitle": "Block and unblock users"
+   },
+   "ru": {
+    "title": "Блокировать людей",
+    "subtitle": "Блокировать и разблокировать пользователей"
+   }
+  },
+  "list_blocked": {
+   "en": {
+    "title": "Blocked list",
+    "subtitle": "People you blocked"
+   },
+   "ru": {
+    "title": "Чёрный список",
+    "subtitle": "Заблокированные вами люди"
+   }
+  },
+  "news_feed": {
+   "en": {
+    "title": "Read News",
+    "subtitle": "Posts in the News tab: Added and For you"
+   },
+   "ru": {
+    "title": "Читать новости",
+    "subtitle": "Публикации в лентах «Добавленные» и «Для вас»"
+   }
+  },
+  "search_news": {
+   "en": {
+    "title": "Search News",
+    "subtitle": "Posts like the ones in the News tab"
+   },
+   "ru": {
+    "title": "Искать новости",
+    "subtitle": "Публикации, похожие на новости из ленты"
+   }
+  },
+  "news_feedback": {
+   "en": {
+    "title": "News feedback",
+    "subtitle": "More or fewer posts like this one"
+   },
+   "ru": {
+    "title": "Оценивать новости",
+    "subtitle": "Больше или меньше похожих публикаций"
+   }
+  },
+  "news_interests": {
+   "en": {
+    "title": "News topics",
+    "subtitle": "Topics the For you feed follows"
+   },
+   "ru": {
+    "title": "Темы новостей",
+    "subtitle": "Интересы ленты «Для вас»"
+   }
+  },
+  "search_posts": {
+   "en": {
+    "title": "Search public posts",
+    "subtitle": "Global search in public channels, free searches only"
+   },
+   "ru": {
+    "title": "Искать публичные посты",
+    "subtitle": "Глобальный поиск в каналах, только бесплатные запросы"
+   }
+  },
+  "bot_commands": {
+   "en": {
+    "title": "Bot commands",
+    "subtitle": "What a bot can do"
+   },
+   "ru": {
+    "title": "Команды ботов",
+    "subtitle": "Что умеет бот"
+   }
+  },
+  "start_bot": {
+   "en": {
+    "title": "Start bots",
+    "subtitle": "Open a bot, with a start link"
+   },
+   "ru": {
+    "title": "Запускать ботов",
+    "subtitle": "Открывать бота по стартовой ссылке"
+   }
+  },
+  "press_button": {
+   "en": {
+    "title": "Press buttons",
+    "subtitle": "Buttons under bot messages"
+   },
+   "ru": {
+    "title": "Нажимать кнопки",
+    "subtitle": "Кнопки под сообщениями ботов"
+   }
+  },
+  "inline_query": {
+   "en": {
+    "title": "Inline bots",
+    "subtitle": "Ask inline bots like @gif or @wiki"
+   },
+   "ru": {
+    "title": "Инлайн-боты",
+    "subtitle": "Запросы к ботам вроде @gif или @wiki"
+   }
+  },
+  "send_inline_result": {
+   "en": {
+    "title": "Send inline results",
+    "subtitle": "Send a result from an inline bot"
+   },
+   "ru": {
+    "title": "Отправлять результаты ботов",
+    "subtitle": "Отправить результат инлайн-бота"
+   }
+  },
+  "list_stories": {
+   "en": {
+    "title": "List stories",
+    "subtitle": "Who posted stories"
+   },
+   "ru": {
+    "title": "Список историй",
+    "subtitle": "Кто опубликовал истории"
+   }
+  },
+  "search_stories": {
+   "en": {
+    "title": "Search stories",
+    "subtitle": "Public stories with a hashtag"
+   },
+   "ru": {
+    "title": "Искать истории",
+    "subtitle": "Публичные истории по хештегу"
+   }
+  },
+  "read_stories": {
+   "en": {
+    "title": "Read stories",
+    "subtitle": "Stories of a person or channel"
+   },
+   "ru": {
+    "title": "Смотреть истории",
+    "subtitle": "Истории человека или канала"
+   }
+  },
+  "post_story": {
+   "en": {
+    "title": "Post stories",
+    "subtitle": "Share a photo story"
+   },
+   "ru": {
+    "title": "Публиковать истории",
+    "subtitle": "Поделиться фотоисторией"
+   }
+  },
+  "story_viewers": {
+   "en": {
+    "title": "Story viewers",
+    "subtitle": "Who saw and reacted to your story"
+   },
+   "ru": {
+    "title": "Просмотры историй",
+    "subtitle": "Кто смотрел и реагировал на вашу историю"
+   }
+  },
+  "react_story": {
+   "en": {
+    "title": "React to stories",
+    "subtitle": "Like someone's story"
+   },
+   "ru": {
+    "title": "Реагировать на истории",
+    "subtitle": "Поставить отметку «Нравится»"
+   }
+  },
+  "reply_story": {
+   "en": {
+    "title": "Reply to stories",
+    "subtitle": "Answer someone's story"
+   },
+   "ru": {
+    "title": "Отвечать на истории",
+    "subtitle": "Отправить ответ на историю"
+   }
+  },
+  "delete_story": {
+   "en": {
+    "title": "Delete stories",
+    "subtitle": "Remove one of your stories"
+   },
+   "ru": {
+    "title": "Удалять истории",
+    "subtitle": "Удалить одну из своих историй"
+   }
+  },
+  "my_profile": {
+   "en": {
+    "title": "Your profile",
+    "subtitle": "Name, username, bio and phone"
+   },
+   "ru": {
+    "title": "Ваш профиль",
+    "subtitle": "Имя, имя пользователя, описание и телефон"
+   }
+  },
+  "premium_limits": {
+   "en": {
+    "title": "Telegram limits",
+    "subtitle": "Free and Premium limits"
+   },
+   "ru": {
+    "title": "Лимиты Telegram",
+    "subtitle": "Бесплатные лимиты и лимиты Premium"
+   }
+  },
+  "profile_photo": {
+   "en": {
+    "title": "Profile photos",
+    "subtitle": "See someone's avatar"
+   },
+   "ru": {
+    "title": "Фото профиля",
+    "subtitle": "Смотреть аватар человека"
+   }
+  },
+  "stars_balance": {
+   "en": {
+    "title": "Stars balance",
+    "subtitle": "Your Telegram Stars"
+   },
+   "ru": {
+    "title": "Баланс звёзд",
+    "subtitle": "Ваши Telegram Stars"
+   }
+  },
+  "stars_history": {
+   "en": {
+    "title": "Stars history",
+    "subtitle": "Where Stars came from and went"
+   },
+   "ru": {
+    "title": "История звёзд",
+    "subtitle": "Поступления и траты звёзд"
+   }
+  },
+  "message_counts": {
+   "en": {
+    "title": "Count messages",
+    "subtitle": "How many, by type, sender or date"
+   },
+   "ru": {
+    "title": "Подсчёт сообщений",
+    "subtitle": "Сколько — по типу, отправителю или дате"
+   }
+  },
+  "member_info": {
+   "en": {
+    "title": "Member details",
+    "subtitle": "Join date, role and who set it"
+   },
+   "ru": {
+    "title": "Сведения об участнике",
+    "subtitle": "Дата вступления, роль и кто её назначил"
+   }
+  },
+  "peer_trust_info": {
+   "en": {
+    "title": "Account check",
+    "subtitle": "Is this account legit?"
+   },
+   "ru": {
+    "title": "Проверка аккаунта",
+    "subtitle": "Можно ли доверять этому аккаунту?"
+   }
+  },
+  "audience_stats": {
+   "en": {
+    "title": "Audience statistics",
+    "subtitle": "Languages, hours, sources, trends"
+   },
+   "ru": {
+    "title": "Статистика аудитории",
+    "subtitle": "Языки, часы, источники, тренды"
+   }
+  },
+  "public_shares": {
+   "en": {
+    "title": "Public shares",
+    "subtitle": "Who reposted a post or story"
+   },
+   "ru": {
+    "title": "Публичные репосты",
+    "subtitle": "Кто репостнул пост или историю"
+   }
+  },
+  "giveaway_status": {
+   "en": {
+    "title": "Giveaway status",
+    "subtitle": "Prizes, rules and whether you won"
+   },
+   "ru": {
+    "title": "Статус розыгрыша",
+    "subtitle": "Призы, условия и выигрыш"
+   }
+  },
+  "post_author": {
+   "en": {
+    "title": "Post author",
+    "subtitle": "Who signed a channel post"
+   },
+   "ru": {
+    "title": "Автор поста",
+    "subtitle": "Кто подписал пост канала"
+   }
+  },
+  "gift_code_info": {
+   "en": {
+    "title": "Check a gift code",
+    "subtitle": "What a Premium gift link holds"
+   },
+   "ru": {
+    "title": "Проверка подарочного кода",
+    "subtitle": "Что даёт ссылка на Premium"
+   }
+  },
+  "account_checkup": {
+   "en": {
+    "title": "Security checkup",
+    "subtitle": "How well your account is protected"
+   },
+   "ru": {
+    "title": "Проверка безопасности",
+    "subtitle": "Насколько защищён аккаунт"
+   }
+  },
+  "collectible_info": {
+   "en": {
+    "title": "Fragment lookup",
+    "subtitle": "Collectible usernames and numbers"
+   },
+   "ru": {
+    "title": "Поиск на Fragment",
+    "subtitle": "Коллекционные имена и номера"
+   }
+  },
+  "export_stars_history": {
+   "en": {
+    "title": "Export Stars history",
+    "subtitle": "Save transactions to a CSV file"
+   },
+   "ru": {
+    "title": "Экспортировать историю звёзд",
+    "subtitle": "Сохранить транзакции в файл CSV"
+   }
+  },
+  "stars_subscriptions": {
+   "en": {
+    "title": "Star subscriptions",
+    "subtitle": "Paid channels and bots"
+   },
+   "ru": {
+    "title": "Подписки за звёзды",
+    "subtitle": "Платные каналы и боты"
+   }
+  },
+  "profile_gifts": {
+   "en": {
+    "title": "Gifts",
+    "subtitle": "Gifts on a profile"
+   },
+   "ru": {
+    "title": "Подарки",
+    "subtitle": "Подарки в профиле"
+   }
+  },
+  "update_profile": {
+   "en": {
+    "title": "Edit your profile",
+    "subtitle": "Change your name and bio"
+   },
+   "ru": {
+    "title": "Изменять свой профиль",
+    "subtitle": "Менять имя и описание"
+   }
+  },
+  "set_photo": {
+   "en": {
+    "title": "Profile and chat photos",
+    "subtitle": "Change your photo or a group's"
+   },
+   "ru": {
+    "title": "Фото профиля и чатов",
+    "subtitle": "Менять своё фото или фото группы"
+   }
+  },
+  "active_sessions": {
+   "en": {
+    "title": "Active sessions",
+    "subtitle": "Devices logged in to your account"
+   },
+   "ru": {
+    "title": "Активные сеансы",
+    "subtitle": "Устройства, вошедшие в ваш аккаунт"
+   }
+  },
+  "web_sessions": {
+   "en": {
+    "title": "Connected websites",
+    "subtitle": "Websites logged in with Telegram"
+   },
+   "ru": {
+    "title": "Подключённые сайты",
+    "subtitle": "Сайты с входом через Telegram"
+   }
+  },
+  "privacy_settings": {
+   "en": {
+    "title": "Privacy settings",
+    "subtitle": "Who can see and contact you"
+   },
+   "ru": {
+    "title": "Настройки конфиденциальности",
+    "subtitle": "Кто может видеть вас и связываться с вами"
+   }
+  },
+  "set_privacy": {
+   "en": {
+    "title": "Change privacy",
+    "subtitle": "Who sees your number, last seen, photo and more"
+   },
+   "ru": {
+    "title": "Менять конфиденциальность",
+    "subtitle": "Кто видит номер, время посещения, фото и другое"
+   }
+  },
+  "call": {
+   "en": {
+    "title": "Start calls",
+    "subtitle": "Voice and video calls"
+   },
+   "ru": {
+    "title": "Начинать звонки",
+    "subtitle": "Голосовые и видеозвонки"
+   }
+  },
+  "set_admin": {
+   "en": {
+    "title": "Admins",
+    "subtitle": "Promote or demote admins"
+   },
+   "ru": {
+    "title": "Администраторы",
+    "subtitle": "Назначать и снимать администраторов"
+   }
+  },
+  "member_tag": {
+   "en": {
+    "title": "Member tag",
+    "subtitle": "Set or clear a member's tag in a group"
+   },
+   "ru": {
+    "title": "Тег участника",
+    "subtitle": "Установить или убрать тег участника группы"
+   }
+  },
+  "restrict_member": {
+   "en": {
+    "title": "Restrict members",
+    "subtitle": "Mute, limit or ban someone"
+   },
+   "ru": {
+    "title": "Ограничивать участников",
+    "subtitle": "Запреты, ограничения или блокировка"
+   }
+  },
+  "chat_permissions": {
+   "en": {
+    "title": "Chat permissions",
+    "subtitle": "What members can do, slow mode"
+   },
+   "ru": {
+    "title": "Разрешения чата",
+    "subtitle": "Права участников и медленный режим"
+   }
+  },
+  "group_sticker_set": {
+   "en": {
+    "title": "Group sticker set",
+    "subtitle": "Set or remove a group's sticker set"
+   },
+   "ru": {
+    "title": "Стикеры группы",
+    "subtitle": "Установить или убрать набор стикеров группы"
+   }
+  },
+  "channel_direct_messages": {
+   "en": {
+    "title": "Channel direct messages",
+    "subtitle": "Let people message a channel and suggest posts"
+   },
+   "ru": {
+    "title": "Личные сообщения каналу",
+    "subtitle": "Сообщения каналу и предложенные публикации"
+   }
+  },
+  "suggested_posts": {
+   "en": {
+    "title": "Suggested posts",
+    "subtitle": "Posts people suggested for your channel"
+   },
+   "ru": {
+    "title": "Предложенные публикации",
+    "subtitle": "Посты, предложенные вашему каналу"
+   }
+  },
+  "review_suggested_post": {
+   "en": {
+    "title": "Review suggested posts",
+    "subtitle": "Publish or decline a suggested post"
+   },
+   "ru": {
+    "title": "Проверять предложения",
+    "subtitle": "Опубликовать или отклонить предложенный пост"
+   }
+  },
+  "my_boosts": {
+   "en": {
+    "title": "Your boosts",
+    "subtitle": "See which channels your boosts support"
+   },
+   "ru": {
+    "title": "Ваши голоса",
+    "subtitle": "Какие каналы поддерживают ваши голоса"
+   }
+  },
+  "give_boost": {
+   "en": {
+    "title": "Give boosts",
+    "subtitle": "Boost a channel or group"
+   },
+   "ru": {
+    "title": "Отдавать голоса",
+    "subtitle": "Поддержать канал или группу"
+   }
+  },
+  "join_requests": {
+   "en": {
+    "title": "Join requests",
+    "subtitle": "See who asked to join a group or channel"
+   },
+   "ru": {
+    "title": "Заявки на вступление",
+    "subtitle": "Кто хочет вступить в группу или канал"
+   }
+  },
+  "review_join_request": {
+   "en": {
+    "title": "Approve join requests",
+    "subtitle": "Let people in or decline them"
+   },
+   "ru": {
+    "title": "Одобрять заявки",
+    "subtitle": "Принимать или отклонять участников"
+   }
+  },
+  "admin_log": {
+   "en": {
+    "title": "Recent actions",
+    "subtitle": "What admins and members did in a group or channel"
+   },
+   "ru": {
+    "title": "Недавние действия",
+    "subtitle": "Действия участников и администраторов"
+   }
+  },
+  "chat_options": {
+   "en": {
+    "title": "Chat options",
+    "subtitle": "Earlier messages for new members, signed posts"
+   },
+   "ru": {
+    "title": "Параметры чата",
+    "subtitle": "История для новых участников и подписи постов"
+   }
+  },
+  "message_link": {
+   "en": {
+    "title": "Message links",
+    "subtitle": "Get a t.me link to a message"
+   },
+   "ru": {
+    "title": "Ссылки на сообщения",
+    "subtitle": "Получить ссылку t.me на сообщение"
+   }
+  },
+  "read_receipts": {
+   "en": {
+    "title": "Read receipts",
+    "subtitle": "Who read a message"
+   },
+   "ru": {
+    "title": "Кто прочитал",
+    "subtitle": "Кто прочитал сообщение"
+   }
+  },
+  "reaction_list": {
+   "en": {
+    "title": "Reaction lists",
+    "subtitle": "Who reacted, and with what"
+   },
+   "ru": {
+    "title": "Список реакций",
+    "subtitle": "Кто и как отреагировал"
+   }
+  },
+  "scheduled_messages": {
+   "en": {
+    "title": "Scheduled messages",
+    "subtitle": "See what is waiting to be sent"
+   },
+   "ru": {
+    "title": "Отложенные сообщения",
+    "subtitle": "Что ожидает отправки"
+   }
+  },
+  "common_groups": {
+   "en": {
+    "title": "Groups in common",
+    "subtitle": "Groups shared with someone"
+   },
+   "ru": {
+    "title": "Общие группы",
+    "subtitle": "Группы, в которых вы состоите вместе"
+   }
+  },
+  "set_username": {
+   "en": {
+    "title": "Usernames",
+    "subtitle": "Change your or a chat's username"
+   },
+   "ru": {
+    "title": "Имена пользователей",
+    "subtitle": "Менять своё имя пользователя или имя чата"
+   }
+  },
+  "usernames": {
+   "en": {
+    "title": "Usernames",
+    "subtitle": "List, show, hide and order extra usernames"
+   },
+   "ru": {
+    "title": "Имена пользователей",
+    "subtitle": "Список, видимость и порядок дополнительных имён"
+   }
+  },
+  "open_in_app": {
+   "en": {
+    "title": "Open in Telegram",
+    "subtitle": "Open screens, bots and links in the app"
+   },
+   "ru": {
+    "title": "Открывать в Telegram",
+    "subtitle": "Экраны, боты и ссылки в приложении"
+   }
+  },
+  "business_settings": {
+   "en": {
+    "title": "Business settings",
+    "subtitle": "Hours, location, greeting, away, intro, chatbot"
+   },
+   "ru": {
+    "title": "Настройки бизнеса",
+    "subtitle": "Часы работы, адрес, приветствие, отсутствие и бот"
+   }
+  },
+  "set_business_hours": {
+   "en": {
+    "title": "Opening hours",
+    "subtitle": "Set or remove business hours"
+   },
+   "ru": {
+    "title": "Часы работы",
+    "subtitle": "Установить или убрать часы работы"
+   }
+  },
+  "set_business_location": {
+   "en": {
+    "title": "Business location",
+    "subtitle": "Address on the profile"
+   },
+   "ru": {
+    "title": "Адрес бизнеса",
+    "subtitle": "Адрес в профиле"
+   }
+  },
+  "set_greeting_message": {
+   "en": {
+    "title": "Greeting message",
+    "subtitle": "Auto-reply to new chats"
+   },
+   "ru": {
+    "title": "Приветствие",
+    "subtitle": "Автоответ в новых чатах"
+   }
+  },
+  "set_away_message": {
+   "en": {
+    "title": "Away message",
+    "subtitle": "Auto-reply while away"
+   },
+   "ru": {
+    "title": "Нет на месте",
+    "subtitle": "Автоответ во время отсутствия"
+   }
+  },
+  "set_business_intro": {
+   "en": {
+    "title": "Business intro",
+    "subtitle": "What people see before writing"
+   },
+   "ru": {
+    "title": "Стартовая страница",
+    "subtitle": "Что видят перед началом переписки"
+   }
+  },
+  "create_quick_reply": {
+   "en": {
+    "title": "Create quick replies",
+    "subtitle": "Save a new /shortcut"
+   },
+   "ru": {
+    "title": "Создавать быстрые ответы",
+    "subtitle": "Сохранить новый /shortcut"
+   }
+  },
+  "delete_quick_reply": {
+   "en": {
+    "title": "Delete quick replies",
+    "subtitle": "Remove a /shortcut"
+   },
+   "ru": {
+    "title": "Удалять быстрые ответы",
+    "subtitle": "Удалить /shortcut"
+   }
+  },
+  "business_links": {
+   "en": {
+    "title": "Chat links",
+    "subtitle": "Business links that open a chat with you"
+   },
+   "ru": {
+    "title": "Ссылки на чат",
+    "subtitle": "Бизнес-ссылки для перехода в ваш чат"
+   }
+  },
+  "create_business_link": {
+   "en": {
+    "title": "Create chat link",
+    "subtitle": "A link that opens a chat with a prepared message"
+   },
+   "ru": {
+    "title": "Создавать ссылки на чат",
+    "subtitle": "Ссылка с готовым сообщением"
+   }
+  },
+  "edit_business_link": {
+   "en": {
+    "title": "Change chat link",
+    "subtitle": "Change a chat link's message or name"
+   },
+   "ru": {
+    "title": "Менять ссылки на чат",
+    "subtitle": "Текст сообщения или название ссылки"
+   }
+  },
+  "delete_business_link": {
+   "en": {
+    "title": "Delete chat link",
+    "subtitle": "Stop a chat link from working"
+   },
+   "ru": {
+    "title": "Удалять ссылки на чат",
+    "subtitle": "Отключить ссылку на чат"
+   }
+  },
+  "disconnect_business_bot": {
+   "en": {
+    "title": "Disconnect chatbot",
+    "subtitle": "Stop the Business chatbot"
+   },
+   "ru": {
+    "title": "Отключать чат-бота",
+    "subtitle": "Остановить бизнес-бота"
+   }
+  },
+  "mini_apps": {
+   "en": {
+    "title": "Open mini apps",
+    "subtitle": "Mini apps and web pages open in Telegram"
+   },
+   "ru": {
+    "title": "Открывать мини-приложения",
+    "subtitle": "Мини-приложения и веб-страницы в Telegram"
+   }
+  },
+  "mini_app_read": {
+   "en": {
+    "title": "Read a mini app",
+    "subtitle": "See the page and what can be clicked"
+   },
+   "ru": {
+    "title": "Читать мини-приложения",
+    "subtitle": "Содержимое страницы и доступные кнопки"
+   }
+  },
+  "mini_app_click": {
+   "en": {
+    "title": "Click in a mini app",
+    "subtitle": "Press links, buttons and tabs inside it"
+   },
+   "ru": {
+    "title": "Нажимать в мини-приложениях",
+    "subtitle": "Ссылки, кнопки и вкладки"
+   }
+  },
+  "mini_app_type": {
+   "en": {
+    "title": "Type in a mini app",
+    "subtitle": "Fill fields and search boxes"
+   },
+   "ru": {
+    "title": "Печатать в мини-приложениях",
+    "subtitle": "Заполнять поля и строки поиска"
+   }
+  },
+  "mini_app_scroll": {
+   "en": {
+    "title": "Scroll a mini app",
+    "subtitle": "Move through long pages"
+   },
+   "ru": {
+    "title": "Прокручивать мини-приложения",
+    "subtitle": "Перемещаться по длинным страницам"
+   }
+  },
+  "mini_app_button": {
+   "en": {
+    "title": "Mini app buttons",
+    "subtitle": "Telegram's main, back and settings buttons"
+   },
+   "ru": {
+    "title": "Кнопки мини-приложений",
+    "subtitle": "Главная кнопка, назад и настройки Telegram"
+   }
+  },
+  "close_mini_app": {
+   "en": {
+    "title": "Close mini app",
+    "subtitle": "Close an open mini app, website or Instant View tab"
+   },
+   "ru": {
+    "title": "Закрывать мини-приложения",
+    "subtitle": "Закрыть мини-приложение, сайт или вкладку Instant View"
+   }
+  },
+  "mini_app_script": {
+   "en": {
+    "title": "Run code in a mini app",
+    "subtitle": "JavaScript for anything the other tools can't do"
+   },
+   "ru": {
+    "title": "Код в мини-приложениях",
+    "subtitle": "JavaScript для действий, которых нет в других инструментах"
+   }
+  },
+  "folder_links": {
+   "en": {
+    "title": "Folder links",
+    "subtitle": "Invite links of a shared folder"
+   },
+   "ru": {
+    "title": "Ссылки на папки",
+    "subtitle": "Пригласительные ссылки общей папки"
+   }
+  },
+  "add_shared_folder": {
+   "en": {
+    "title": "Add a shared folder",
+    "subtitle": "Preview or join a t.me/addlist link"
+   },
+   "ru": {
+    "title": "Добавлять общие папки",
+    "subtitle": "Просмотр и добавление по ссылке t.me/addlist"
+   }
+  },
+  "share_folder": {
+   "en": {
+    "title": "Share a folder",
+    "subtitle": "Make an invite link for a folder"
+   },
+   "ru": {
+    "title": "Делиться папками",
+    "subtitle": "Создать пригласительную ссылку на папку"
+   }
+  },
+  "revoke_folder_link": {
+   "en": {
+    "title": "Delete a folder link",
+    "subtitle": "Stop a shared folder link working"
+   },
+   "ru": {
+    "title": "Удалять ссылки на папки",
+    "subtitle": "Отключить ссылку общей папки"
+   }
+  },
+  "story_archive": {
+   "en": {
+    "title": "Story archive",
+    "subtitle": "All your past stories"
+   },
+   "ru": {
+    "title": "Архив историй",
+    "subtitle": "Все ваши прошлые истории"
+   }
+  },
+  "show_story_on_profile": {
+   "en": {
+    "title": "Stories on profile",
+    "subtitle": "Pin archived stories to your profile"
+   },
+   "ru": {
+    "title": "Истории в профиле",
+    "subtitle": "Закреплять истории из архива в профиле"
+   }
+  },
+  "storage_usage": {
+   "en": {
+    "title": "Storage usage",
+    "subtitle": "How much space Telegram's cache takes"
+   },
+   "ru": {
+    "title": "Использование памяти",
+    "subtitle": "Объём кеша Telegram"
+   }
+  },
+  "clear_cache": {
+   "en": {
+    "title": "Clear cache",
+    "subtitle": "Free space taken by downloaded media"
+   },
+   "ru": {
+    "title": "Очищать кеш",
+    "subtitle": "Освободить место от загруженных медиа"
+   }
+  },
+  "set_keep_media": {
+   "en": {
+    "title": "Keep media",
+    "subtitle": "How long downloaded media stays"
+   },
+   "ru": {
+    "title": "Хранение медиа",
+    "subtitle": "Как долго хранить загруженные файлы"
+   }
+  },
+  "auto_download": {
+   "en": {
+    "title": "Auto-download settings",
+    "subtitle": "Which media downloads by itself"
+   },
+   "ru": {
+    "title": "Настройки автозагрузки",
+    "subtitle": "Какие медиа загружаются автоматически"
+   }
+  },
+  "set_auto_download": {
+   "en": {
+    "title": "Change auto-download",
+    "subtitle": "Turn automatic media download on or off"
+   },
+   "ru": {
+    "title": "Менять автозагрузку",
+    "subtitle": "Включать и выключать автоматическую загрузку медиа"
+   }
+  },
+  "invite_links": {
+   "en": {
+    "title": "Manage invite links",
+    "subtitle": "See a chat's invite links"
+   },
+   "ru": {
+    "title": "Управлять приглашениями",
+    "subtitle": "Смотреть пригласительные ссылки чата"
+   }
+  },
+  "edit_invite_link": {
+   "en": {
+    "title": "Edit invite link",
+    "subtitle": "Name, expiry, limit, approval"
+   },
+   "ru": {
+    "title": "Изменять приглашение",
+    "subtitle": "Название, срок, лимит и одобрение"
+   }
+  },
+  "revoke_invite_link": {
+   "en": {
+    "title": "Revoke invite link",
+    "subtitle": "Stop a link from working"
+   },
+   "ru": {
+    "title": "Отзывать приглашения",
+    "subtitle": "Отключить ссылку"
+   }
+  },
+  "delete_invite_link": {
+   "en": {
+    "title": "Delete revoked links",
+    "subtitle": "Remove revoked invite links for good"
+   },
+   "ru": {
+    "title": "Удалять отозванные ссылки",
+    "subtitle": "Удалить отозванные приглашения навсегда"
+   }
+  },
+  "invite_link_joins": {
+   "en": {
+    "title": "Who joined by link",
+    "subtitle": "People who used an invite link"
+   },
+   "ru": {
+    "title": "Кто вступил по ссылке",
+    "subtitle": "Кто воспользовался приглашением"
+   }
+  },
+  "report": {
+   "en": {
+    "title": "Report",
+    "subtitle": "Report spam or abuse to Telegram"
+   },
+   "ru": {
+    "title": "Жаловаться",
+    "subtitle": "Сообщить Telegram о спаме или нарушении"
+   }
+  },
+  "live_locations": {
+   "en": {
+    "title": "Live locations",
+    "subtitle": "Who shares a live location in a chat"
+   },
+   "ru": {
+    "title": "Геопозиции в реальном времени",
+    "subtitle": "Кто делится текущей геопозицией в чате"
+   }
+  },
+  "inactive_chats": {
+   "en": {
+    "title": "Inactive chats",
+    "subtitle": "Groups and channels you no longer use"
+   },
+   "ru": {
+    "title": "Неактивные чаты",
+    "subtitle": "Группы и каналы, которыми вы не пользуетесь"
+   }
+  },
+  "set_forum": {
+   "en": {
+    "title": "Topics",
+    "subtitle": "Turn topics on or off in a group"
+   },
+   "ru": {
+    "title": "Темы",
+    "subtitle": "Включать и выключать темы в группе"
+   }
+  },
+  "app_settings": {
+   "en": {
+    "title": "App settings",
+    "subtitle": "Power saving, stickers, media, calls, archive"
+   },
+   "ru": {
+    "title": "Настройки приложения",
+    "subtitle": "Энергосбережение, стикеры, медиа, звонки, архив"
+   }
+  },
+  "set_app_settings": {
+   "en": {
+    "title": "Change app settings",
+    "subtitle": "Change settings by key"
+   },
+   "ru": {
+    "title": "Менять настройки",
+    "subtitle": "Изменять настройки по ключу"
+   }
+  },
+  "search_settings": {
+   "en": {
+    "title": "Search settings",
+    "subtitle": "Find any screen or option in Settings"
+   },
+   "ru": {
+    "title": "Поиск настроек",
+    "subtitle": "Найти экран или параметр в настройках"
+   }
+  },
+  "open_setting": {
+   "en": {
+    "title": "Open a setting",
+    "subtitle": "Show a settings screen in the Telegram window"
+   },
+   "ru": {
+    "title": "Открыть настройку",
+    "subtitle": "Показать экран настроек в Telegram"
+   }
+  },
+  "app_version": {
+   "en": {
+    "title": "App version",
+    "subtitle": "Which Telegram version is running"
+   },
+   "ru": {
+    "title": "Версия приложения",
+    "subtitle": "Какая версия Telegram запущена"
+   }
+  },
+  "chat_translation": {
+   "en": {
+    "title": "Translate a chat",
+    "subtitle": "Turn on the chat's Translate bar"
+   },
+   "ru": {
+    "title": "Переводить чат",
+    "subtitle": "Включать панель перевода чата"
+   }
+  },
+  "do_not_translate": {
+   "en": {
+    "title": "Do not translate",
+    "subtitle": "Languages the Translate bar skips"
+   },
+   "ru": {
+    "title": "Не переводить",
+    "subtitle": "Языки, которые пропускает переводчик"
+   }
+  },
+  "poll_option": {
+   "en": {
+    "title": "Poll options",
+    "subtitle": "Add or remove an option in a poll"
+   },
+   "ru": {
+    "title": "Варианты опроса",
+    "subtitle": "Добавлять и удалять варианты ответа"
+   }
+  },
+  "save_media": {
+   "en": {
+    "title": "Save GIF or sticker",
+    "subtitle": "Saved GIFs and favorite stickers"
+   },
+   "ru": {
+    "title": "Сохранять GIF и стикеры",
+    "subtitle": "Сохранённые GIF и избранные стикеры"
+   }
+  },
+  "delete_member_messages": {
+   "en": {
+    "title": "Delete all from a member",
+    "subtitle": "Remove everything one member sent"
+   },
+   "ru": {
+    "title": "Удалять всё от участника",
+    "subtitle": "Удалить все сообщения одного участника"
+   }
+  },
+  "topic_action": {
+   "en": {
+    "title": "Topic actions",
+    "subtitle": "Pin, delete or mark a topic read"
+   },
+   "ru": {
+    "title": "Действия с темами",
+    "subtitle": "Закрепить, удалить или отметить прочитанной"
+   }
+  },
+  "send_as": {
+   "en": {
+    "title": "Send as",
+    "subtitle": "Post as yourself or a channel"
+   },
+   "ru": {
+    "title": "Отправлять от имени",
+    "subtitle": "Писать от себя или от канала"
+   }
+  },
+  "dismiss_chat_bar": {
+   "en": {
+    "title": "Close chat bar",
+    "subtitle": "Hide the add-contact and report bar"
+   },
+   "ru": {
+    "title": "Закрывать панель чата",
+    "subtitle": "Скрыть панель добавления контакта и жалобы"
+   }
+  },
+  "chat_settings": {
+   "en": {
+    "title": "Chat settings",
+    "subtitle": "Notifications, protection, join rules, reactions"
+   },
+   "ru": {
+    "title": "Настройки чата",
+    "subtitle": "Уведомления, защита, вступление и реакции"
+   }
+  },
+  "convert_to_supergroup": {
+   "en": {
+    "title": "Convert to supergroup",
+    "subtitle": "Upgrade a small group"
+   },
+   "ru": {
+    "title": "Преобразовать в супергруппу",
+    "subtitle": "Расширить возможности небольшой группы"
+   }
+  },
+  "start_voice_chat": {
+   "en": {
+    "title": "Start voice chat",
+    "subtitle": "Start or schedule a voice chat or stream"
+   },
+   "ru": {
+    "title": "Начинать видеочат",
+    "subtitle": "Начать или запланировать голосовой чат или трансляцию"
+   }
+  },
+  "contact_note": {
+   "en": {
+    "title": "Contact note",
+    "subtitle": "A private note about a contact"
+   },
+   "ru": {
+    "title": "Заметка о контакте",
+    "subtitle": "Личная заметка о человеке"
+   }
+  },
+  "saved_messages_view": {
+   "en": {
+    "title": "Saved Messages view",
+    "subtitle": "Group Saved Messages by chat or not"
+   },
+   "ru": {
+    "title": "Вид Избранного",
+    "subtitle": "Группировать Избранное по чатам или нет"
+   }
+  },
+  "hide_ads": {
+   "en": {
+    "title": "Hide ads",
+    "subtitle": "Sponsored messages in channels"
+   },
+   "ru": {
+    "title": "Скрывать рекламу",
+    "subtitle": "Рекламные сообщения в каналах"
+   }
+  },
+  "similar_bots": {
+   "en": {
+    "title": "Similar bots",
+    "subtitle": "Bots like this one"
+   },
+   "ru": {
+    "title": "Похожие боты",
+    "subtitle": "Боты, похожие на этого"
+   }
+  },
+  "chat_business_bot": {
+   "en": {
+    "title": "Chatbot in a chat",
+    "subtitle": "Pause or remove your chatbot in one chat"
+   },
+   "ru": {
+    "title": "Чат-бот в беседе",
+    "subtitle": "Приостановить или убрать бота в одном чате"
+   }
+  },
+  "name_color": {
+   "en": {
+    "title": "Name colors",
+    "subtitle": "Your name and profile colors, or a channel's"
+   },
+   "ru": {
+    "title": "Цвета имени",
+    "subtitle": "Цвета вашего имени и профиля или канала"
+   }
+  },
+  "affiliate_programs": {
+   "en": {
+    "title": "Bot affiliate programs",
+    "subtitle": "Earn Stars by sharing bots"
+   },
+   "ru": {
+    "title": "Партнёрские программы",
+    "subtitle": "Зарабатывать звёзды, делясь ботами"
+   }
+  },
+  "story_albums": {
+   "en": {
+    "title": "Story albums",
+    "subtitle": "Group your profile stories"
+   },
+   "ru": {
+    "title": "Альбомы историй",
+    "subtitle": "Группировать истории в профиле"
+   }
+  },
+  "main_profile_tab": {
+   "en": {
+    "title": "First profile tab",
+    "subtitle": "Which tab your profile opens on"
+   },
+   "ru": {
+    "title": "Первая вкладка профиля",
+    "subtitle": "На какой вкладке открывается профиль"
+   }
+  },
+  "suggest_birthday": {
+   "en": {
+    "title": "Suggest a birthday",
+    "subtitle": "Suggest a contact's birthday to them"
+   },
+   "ru": {
+    "title": "Предлагать день рождения",
+    "subtitle": "Подсказать контакту его дату рождения"
+   }
+  },
+  "fact_check": {
+   "en": {
+    "title": "Fact checks",
+    "subtitle": "Add or remove a message's fact check"
+   },
+   "ru": {
+    "title": "Проверка фактов",
+    "subtitle": "Добавлять и удалять проверку фактов сообщения"
+   }
+  },
+  "antispam_mistake": {
+   "en": {
+    "title": "Report anti-spam mistakes",
+    "subtitle": "Tell Telegram anti-spam was wrong"
+   },
+   "ru": {
+    "title": "Ошибки антиспама",
+    "subtitle": "Сообщить Telegram об ошибке антиспама"
+   }
+  },
+  "revenue": {
+   "en": {
+    "title": "Earnings",
+    "subtitle": "Stars and TON a channel, bot or you earned"
+   },
+   "ru": {
+    "title": "Доходы",
+    "subtitle": "Звёзды и TON, заработанные вами, каналом или ботом"
+   }
+  },
+  "notification_sounds": {
+   "en": {
+    "title": "Notification sounds",
+    "subtitle": "Custom tones for chats"
+   },
+   "ru": {
+    "title": "Звуки уведомлений",
+    "subtitle": "Свои мелодии для чатов"
+   }
+  },
+  "contact_photo": {
+   "en": {
+    "title": "Contact photos",
+    "subtitle": "Set or suggest a person's photo"
+   },
+   "ru": {
+    "title": "Фото контактов",
+    "subtitle": "Устанавливать или предлагать фото человеку"
+   }
+  },
+  "my_sticker_sets": {
+   "en": {
+    "title": "Make sticker sets",
+    "subtitle": "Create your own sticker and emoji sets"
+   },
+   "ru": {
+    "title": "Создавать стикеры",
+    "subtitle": "Свои наборы стикеров и эмодзи"
+   }
+  },
+  "import_chat": {
+   "en": {
+    "title": "Import chats",
+    "subtitle": "Bring chats over from WhatsApp and other apps"
+   },
+   "ru": {
+    "title": "Импортировать чаты",
+    "subtitle": "Перенести чаты из WhatsApp и других приложений"
+   }
+  },
+  "communities": {
+   "en": {
+    "title": "Communities",
+    "subtitle": "Groups and channels gathered in one community"
+   },
+   "ru": {
+    "title": "Сообщества",
+    "subtitle": "Группы и каналы в одном сообществе"
+   }
+  },
+  "share_live_location": {
+   "en": {
+    "title": "Share live location",
+    "subtitle": "Share a moving location in a chat"
+   },
+   "ru": {
+    "title": "Делиться геопозицией",
+    "subtitle": "Отправлять текущую геопозицию в чат"
+   }
+  },
+  "my_bots": {
+   "en": {
+    "title": "My bots",
+    "subtitle": "Bots you made with @BotFather"
+   },
+   "ru": {
+    "title": "Мои боты",
+    "subtitle": "Боты, созданные через @BotFather"
+   }
+  },
+  "network_usage": {
+   "en": {
+    "title": "Network usage",
+    "subtitle": "Data Telegram sent and received"
+   },
+   "ru": {
+    "title": "Использование сети",
+    "subtitle": "Данные, отправленные и полученные Telegram"
+   }
+  },
+  "my_location": {
+   "en": {
+    "title": "This Mac's location",
+    "subtitle": "Where the Mac is right now"
+   },
+   "ru": {
+    "title": "Местоположение Mac",
+    "subtitle": "Где сейчас находится этот Mac"
+   }
+  },
+  "qr_code": {
+   "en": {
+    "title": "QR codes",
+    "subtitle": "Telegram-style QR codes for links and chats"
+   },
+   "ru": {
+    "title": "QR-коды",
+    "subtitle": "QR-коды в стиле Telegram для ссылок и чатов"
+   }
+  },
+  "personal_channel": {
+   "en": {
+    "title": "Personal channel",
+    "subtitle": "The channel shown on your profile"
+   },
+   "ru": {
+    "title": "Личный канал",
+    "subtitle": "Канал, указанный в вашем профиле"
+   }
+  },
+  "profile_music": {
+   "en": {
+    "title": "Profile music",
+    "subtitle": "Tracks shown on your profile"
+   },
+   "ru": {
+    "title": "Музыка профиля",
+    "subtitle": "Треки, показанные в вашем профиле"
+   }
+  },
+  "poll_voters": {
+   "en": {
+    "title": "Poll results",
+    "subtitle": "Votes and voters in a poll"
+   },
+   "ru": {
+    "title": "Результаты опроса",
+    "subtitle": "Голоса и участники опроса"
+   }
+  },
+  "contact_birthdays": {
+   "en": {
+    "title": "Contact birthdays",
+    "subtitle": "Whose birthday is coming up"
+   },
+   "ru": {
+    "title": "Дни рождения",
+    "subtitle": "У кого из контактов скоро день рождения"
+   }
+  },
+  "switch_account": {
+   "en": {
+    "title": "Switch account",
+    "subtitle": "Bring this conversation's account to the front"
+   },
+   "ru": {
+    "title": "Переключать аккаунт",
+    "subtitle": "Вывести аккаунт этой беседы на первый план"
+   }
+  },
+  "search_sticker_sets": {
+   "en": {
+    "title": "Find sticker sets",
+    "subtitle": "Search Telegram's sticker and emoji packs"
+   },
+   "ru": {
+    "title": "Искать наборы стикеров",
+    "subtitle": "Поиск наборов стикеров и эмодзи Telegram"
+   }
+  },
+  "featured_sticker_sets": {
+   "en": {
+    "title": "Trending sticker sets",
+    "subtitle": "Sets Telegram features now"
+   },
+   "ru": {
+    "title": "Популярные стикеры",
+    "subtitle": "Наборы, рекомендуемые Telegram"
+   }
+  },
+  "quick_reaction": {
+   "en": {
+    "title": "Quick reaction",
+    "subtitle": "The reaction a double-click sends"
+   },
+   "ru": {
+    "title": "Быстрая реакция",
+    "subtitle": "Реакция по двойному нажатию"
+   }
+  },
+  "edit_story": {
+   "en": {
+    "title": "Edit a story",
+    "subtitle": "Change the caption of your story"
+   },
+   "ru": {
+    "title": "Изменять истории",
+    "subtitle": "Менять подпись своей истории"
+   }
+  },
+  "hide_stories": {
+   "en": {
+    "title": "Hide stories",
+    "subtitle": "Move someone's stories out of the story bar"
+   },
+   "ru": {
+    "title": "Скрывать истории",
+    "subtitle": "Убирать истории человека из панели историй"
+   }
+  },
+  "my_profile_photos": {
+   "en": {
+    "title": "Your profile photos",
+    "subtitle": "List, delete or bring back profile photos"
+   },
+   "ru": {
+    "title": "Ваши фото профиля",
+    "subtitle": "Список, удаление и восстановление фото"
+   }
+  },
+  "archive_settings": {
+   "en": {
+    "title": "Archive settings",
+    "subtitle": "How the archive treats new messages"
+   },
+   "ru": {
+    "title": "Настройки архива",
+    "subtitle": "Что делать с новыми сообщениями в архиве"
+   }
+  },
+  "reorder_folders": {
+   "en": {
+    "title": "Reorder folders",
+    "subtitle": "Change the order of chat folders"
+   },
+   "ru": {
+    "title": "Порядок папок",
+    "subtitle": "Менять порядок папок чатов"
+   }
+  },
+  "saved_stickers": {
+   "en": {
+    "title": "Saved stickers and GIFs",
+    "subtitle": "Favorites, saved GIFs, recent stickers"
+   },
+   "ru": {
+    "title": "Сохранённые стикеры и GIF",
+    "subtitle": "Избранное, сохранённые GIF и недавние стикеры"
+   }
+  },
+  "folder_tags": {
+   "en": {
+    "title": "Folder tags",
+    "subtitle": "Show folder color tags on chats"
+   },
+   "ru": {
+    "title": "Теги папок",
+    "subtitle": "Цветные теги папок на чатах"
+   }
+  },
+  "close_friends": {
+   "en": {
+    "title": "Close friends",
+    "subtitle": "Who sees close-friends stories"
+   },
+   "ru": {
+    "title": "Близкие друзья",
+    "subtitle": "Кто видит истории для близких друзей"
+   }
+  },
+  "privacy_exceptions": {
+   "en": {
+    "title": "Privacy exceptions",
+    "subtitle": "Always or never share with someone"
+   },
+   "ru": {
+    "title": "Исключения конфиденциальности",
+    "subtitle": "Всегда или никогда не делиться с человеком"
+   }
+  },
+  "frequent_contacts": {
+   "en": {
+    "title": "Frequent contacts",
+    "subtitle": "People you talk to most"
+   },
+   "ru": {
+    "title": "Частые контакты",
+    "subtitle": "С кем вы чаще всего общаетесь"
+   }
+  },
+  "clear_call_history": {
+   "en": {
+    "title": "Clear call history",
+    "subtitle": "Delete the list of calls"
+   },
+   "ru": {
+    "title": "Очищать историю звонков",
+    "subtitle": "Удалить список звонков"
+   }
+  },
+  "story_stealth": {
+   "en": {
+    "title": "Stealth mode",
+    "subtitle": "View stories without being listed"
+   },
+   "ru": {
+    "title": "Режим инкогнито",
+    "subtitle": "Смотреть истории без отметки о просмотре"
+   }
+  },
+  "arrange_profile_gift": {
+   "en": {
+    "title": "Arrange profile gifts",
+    "subtitle": "Hide, show or pin gifts on your profile"
+   },
+   "ru": {
+    "title": "Размещать подарки",
+    "subtitle": "Скрывать, показывать и закреплять подарки в профиле"
+   }
+  },
+  "reorder_sticker_sets": {
+   "en": {
+    "title": "Reorder sticker sets",
+    "subtitle": "Change the order of installed sets"
+   },
+   "ru": {
+    "title": "Порядок наборов стикеров",
+    "subtitle": "Менять порядок установленных наборов"
+   }
+  },
+  "unread_mentions": {
+   "en": {
+    "title": "Unread mentions and reactions",
+    "subtitle": "Mentions and reactions you haven't seen"
+   },
+   "ru": {
+    "title": "Непрочитанные упоминания",
+    "subtitle": "Упоминания и реакции, которых вы не видели"
+   }
+  },
+  "muted_chats": {
+   "en": {
+    "title": "Muted chats",
+    "subtitle": "Which chats are muted and until when"
+   },
+   "ru": {
+    "title": "Беззвучные чаты",
+    "subtitle": "Где и до какого времени отключены уведомления"
+   }
+  },
+  "screenshot": {
+   "en": {
+    "title": "Screenshot",
+    "subtitle": "Capture the Telegram window into the VM"
+   },
+   "ru": {
+    "title": "Скриншот",
+    "subtitle": "Снять окно Telegram и сохранить в ВМ"
+   }
+  },
+  "player_state": {
+   "en": {
+    "title": "Player",
+    "subtitle": "What Telegram's player is playing"
+   },
+   "ru": {
+    "title": "Плеер",
+    "subtitle": "Что воспроизводит плеер Telegram"
+   }
+  },
+  "player_control": {
+   "en": {
+    "title": "Player controls",
+    "subtitle": "Play, pause, seek and speed"
+   },
+   "ru": {
+    "title": "Управлять плеером",
+    "subtitle": "Воспроизведение, пауза, перемотка и скорость"
+   }
+  },
+  "call_state": {
+   "en": {
+    "title": "Call",
+    "subtitle": "The call in progress"
+   },
+   "ru": {
+    "title": "Звонок",
+    "subtitle": "Текущий звонок"
+   }
+  },
+  "call_control": {
+   "en": {
+    "title": "Call controls",
+    "subtitle": "Mute, camera and screen sharing"
+   },
+   "ru": {
+    "title": "Управлять звонком",
+    "subtitle": "Микрофон, камера и показ экрана"
+   }
+  },
+  "end_call": {
+   "en": {
+    "title": "End calls",
+    "subtitle": "Hang up the call in progress"
+   },
+   "ru": {
+    "title": "Завершать звонки",
+    "subtitle": "Завершить текущий звонок"
+   }
+  },
+  "voice_chat_state": {
+   "en": {
+    "title": "Voice chat",
+    "subtitle": "The voice chat the user is in"
+   },
+   "ru": {
+    "title": "Голосовой чат",
+    "subtitle": "Голосовой чат, в котором находится пользователь"
+   }
+  },
+  "voice_chat_control": {
+   "en": {
+    "title": "Voice chat controls",
+    "subtitle": "Mute and raise hand"
+   },
+   "ru": {
+    "title": "Управлять голосовым чатом",
+    "subtitle": "Микрофон и поднятие руки"
+   }
+  },
+  "leave_voice_chat": {
+   "en": {
+    "title": "Leave voice chats",
+    "subtitle": "Leave the voice chat"
+   },
+   "ru": {
+    "title": "Выходить из голосовых чатов",
+    "subtitle": "Покинуть голосовой чат"
+   }
+  },
+  "list_shortcuts": {
+   "en": {
+    "title": "Shortcuts",
+    "subtitle": "List the assistant's saved shortcuts"
+   },
+   "ru": {
+    "title": "Быстрые команды",
+    "subtitle": "Список сохранённых команд ассистента"
+   }
+  },
+  "save_shortcut": {
+   "en": {
+    "title": "Save shortcut",
+    "subtitle": "Create or edit an assistant shortcut"
+   },
+   "ru": {
+    "title": "Сохранять команды",
+    "subtitle": "Создать или изменить команду ассистента"
+   }
+  },
+  "pin_shortcut": {
+   "en": {
+    "title": "Show shortcut",
+    "subtitle": "Show or hide a shortcut chip in the assistant"
+   },
+   "ru": {
+    "title": "Показывать команды",
+    "subtitle": "Показывать или скрывать кнопку команды"
+   }
+  },
+  "delete_shortcut": {
+   "en": {
+    "title": "Delete shortcut",
+    "subtitle": "Delete a saved assistant shortcut"
+   },
+   "ru": {
+    "title": "Удалять команды",
+    "subtitle": "Удалить сохранённую команду ассистента"
+   }
+  },
+  "shortcut_screen": {
+   "en": {
+    "title": "Shortcut screens",
+    "subtitle": "Open the shortcut library or editor"
+   },
+   "ru": {
+    "title": "Экраны команд",
+    "subtitle": "Открыть библиотеку или редактор команд"
+   }
+  },
+  "run_shortcut": {
+   "en": {
+    "title": "Run a shortcut",
+    "subtitle": "Run a saved shortcut or starter on a chat"
+   },
+   "ru": {
+    "title": "Запускать команды",
+    "subtitle": "Запустить в чате сохранённую или готовую команду"
+   }
+  },
+  "widgets_list": {
+   "en": {
+    "title": "Chat widgets",
+    "subtitle": "Interactive widgets loaded in your chats"
+   },
+   "ru": {
+    "title": "Виджеты чатов",
+    "subtitle": "Интерактивные виджеты в ваших чатах"
+   }
+  },
+  "widget_read": {
+   "en": {
+    "title": "Read a widget",
+    "subtitle": "See its text and what can be clicked"
+   },
+   "ru": {
+    "title": "Читать виджет",
+    "subtitle": "Его текст и доступные для нажатия элементы"
+   }
+  },
+  "widget_click": {
+   "en": {
+    "title": "Click in a widget",
+    "subtitle": "Press buttons, cells and canvas points"
+   },
+   "ru": {
+    "title": "Нажимать в виджете",
+    "subtitle": "Кнопки, ячейки и точки на холсте"
+   }
+  },
+  "widget_keys": {
+   "en": {
+    "title": "Press keys in a widget",
+    "subtitle": "Arrows and keys for games"
+   },
+   "ru": {
+    "title": "Клавиши в виджете",
+    "subtitle": "Стрелки и клавиши для игр"
+   }
+  },
+  "widget_script": {
+   "en": {
+    "title": "Run code in a widget",
+    "subtitle": "JavaScript inside the widget's sandbox"
+   },
+   "ru": {
+    "title": "Код в виджете",
+    "subtitle": "JavaScript в изолированной среде виджета"
+   }
+  },
+  "ui_snapshot": {
+   "en": {
+    "title": "Read the screen's controls",
+    "subtitle": "Buttons, switches, tabs, fields and lists on screen"
+   },
+   "ru": {
+    "title": "Читать элементы экрана",
+    "subtitle": "Кнопки, переключатели, вкладки, поля и списки"
+   }
+  },
+  "ui_press": {
+   "en": {
+    "title": "Press a control",
+    "subtitle": "Press a button, tab, row or switch on screen"
+   },
+   "ru": {
+    "title": "Нажимать элементы",
+    "subtitle": "Кнопку, вкладку, строку или переключатель на экране"
+   }
+  },
+  "ui_action": {
+   "en": {
+    "title": "Use a control's action",
+    "subtitle": "Run a named action such as Reply or Pin"
+   },
+   "ru": {
+    "title": "Действия элементов",
+    "subtitle": "Выполнить действие, например ответить или закрепить"
+   }
+  },
+  "ui_set_value": {
+   "en": {
+    "title": "Fill a field or set a switch",
+    "subtitle": "Type into a field, turn a switch on or off, move a slider"
+   },
+   "ru": {
+    "title": "Заполнять поля и переключать",
+    "subtitle": "Ввод текста, переключатели и ползунки"
+   }
+  },
+  "ui_scroll": {
+   "en": {
+    "title": "Scroll a list",
+    "subtitle": "Scroll a list or page on screen"
+   },
+   "ru": {
+    "title": "Прокручивать списки",
+    "subtitle": "Прокрутить список или страницу на экране"
+   }
+  },
+  "ui_focus": {
+   "en": {
+    "title": "Focus a control",
+    "subtitle": "Move the keyboard focus to a field or control"
+   },
+   "ru": {
+    "title": "Фокусировать элемент",
+    "subtitle": "Перевести фокус клавиатуры на поле или элемент"
+   }
+  },
+  "loom_docs": {
+   "en": {
+    "title": "Interface docs",
+    "subtitle": "How Telegram's Loom screens are written"
+   },
+   "ru": {
+    "title": "Документация интерфейса",
+    "subtitle": "Как устроены экраны Loom в Telegram"
+   }
+  },
+  "loom_strings": {
+   "en": {
+    "title": "Interface strings",
+    "subtitle": "Find localised strings for screens"
+   },
+   "ru": {
+    "title": "Строки интерфейса",
+    "subtitle": "Поиск локализованных строк для экранов"
+   }
+  },
+  "loom_list_screens": {
+   "en": {
+    "title": "Interface screens",
+    "subtitle": "Screens that can be changed"
+   },
+   "ru": {
+    "title": "Экраны интерфейса",
+    "subtitle": "Экраны, которые можно изменить"
+   }
+  },
+  "loom_read_screen": {
+   "en": {
+    "title": "Read a screen",
+    "subtitle": "A screen's source and contract"
+   },
+   "ru": {
+    "title": "Прочитать экран",
+    "subtitle": "Исходный код и контракт экрана"
+   }
+  },
+  "loom_check": {
+   "en": {
+    "title": "Check a screen",
+    "subtitle": "Compile changed Loom source"
+   },
+   "ru": {
+    "title": "Проверить экран",
+    "subtitle": "Скомпилировать изменённый код Loom"
+   }
+  },
+  "loom_render": {
+   "en": {
+    "title": "Preview a screen",
+    "subtitle": "Render Loom source to a picture"
+   },
+   "ru": {
+    "title": "Предпросмотр экрана",
+    "subtitle": "Отрисовать код Loom в картинку"
+   }
+  },
+  "loom_write_screen": {
+   "en": {
+    "title": "Change Telegram's interface",
+    "subtitle": "Apply a changed screen"
+   },
+   "ru": {
+    "title": "Переделать интерфейс Telegram",
+    "subtitle": "Применить изменённый экран"
+   }
+  },
+  "loom_edit_screen": {
+   "en": {
+    "title": "Edit Telegram's interface",
+    "subtitle": "Apply a small change to a screen"
+   },
+   "ru": {
+    "title": "Изменить интерфейс Telegram",
+    "subtitle": "Внести небольшое изменение в экран"
+   }
+  },
+  "loom_revert_screen": {
+   "en": {
+    "title": "Undo an interface change",
+    "subtitle": "Bring back the original screen"
+   },
+   "ru": {
+    "title": "Отменить изменение интерфейса",
+    "subtitle": "Вернуть исходный экран"
+   }
+  },
+  "loom_version": {
+   "en": {
+    "title": "Interface versions",
+    "subtitle": "Telegram's screen version and the user's changes"
+   },
+   "ru": {
+    "title": "Версии интерфейса",
+    "subtitle": "Версия экранов Telegram и изменения пользователя"
+   }
+  },
+  "loom_pending_changes": {
+   "en": {
+    "title": "Changes to redo",
+    "subtitle": "Interface changes that need redoing after an update"
+   },
+   "ru": {
+    "title": "Изменения для повтора",
+    "subtitle": "Изменения интерфейса, которые нужно повторить после обновления"
+   }
+  },
+  "loom_read_components": {
+   "en": {
+    "title": "Interface components",
+    "subtitle": "Components shared by custom screens"
+   },
+   "ru": {
+    "title": "Компоненты интерфейса",
+    "subtitle": "Общие компоненты пользовательских экранов"
+   }
+  },
+  "loom_write_components": {
+   "en": {
+    "title": "Change components",
+    "subtitle": "Replace the shared component library"
+   },
+   "ru": {
+    "title": "Изменить компоненты",
+    "subtitle": "Заменить общую библиотеку компонентов"
+   }
+  },
+  "loom_demo": {
+   "en": {
+    "title": "Show a screen",
+    "subtitle": "Open a live preview for the user"
+   },
+   "ru": {
+    "title": "Показать экран",
+    "subtitle": "Открыть живой предпросмотр для пользователя"
+   }
+  },
+  "addon_capabilities": {
+   "en": {
+    "title": "What can be built",
+    "subtitle": "Places, data and limits for add-ons"
+   },
+   "ru": {
+    "title": "Что можно создать",
+    "subtitle": "Места, данные и ограничения дополнений"
+   }
+  },
+  "addon_list": {
+   "en": {
+    "title": "Add-ons",
+    "subtitle": "What the assistant made, drafts and installed add-ons"
+   },
+   "ru": {
+    "title": "Дополнения",
+    "subtitle": "Созданное ассистентом, черновики и установленные дополнения"
+   }
+  },
+  "addon_new": {
+   "en": {
+    "title": "Start an add-on",
+    "subtitle": "A working starter with a test"
+   },
+   "ru": {
+    "title": "Начать дополнение",
+    "subtitle": "Рабочий шаблон с тестом"
+   }
+  },
+  "addon_read": {
+   "en": {
+    "title": "Read an add-on",
+    "subtitle": "Files of a draft or of something the assistant made"
+   },
+   "ru": {
+    "title": "Прочитать дополнение",
+    "subtitle": "Файлы черновика или созданного ассистентом дополнения"
+   }
+  },
+  "addon_write": {
+   "en": {
+    "title": "Edit an add-on",
+    "subtitle": "Change draft files"
+   },
+   "ru": {
+    "title": "Изменить дополнение",
+    "subtitle": "Изменить файлы черновика"
+   }
+  },
+  "addon_check": {
+   "en": {
+    "title": "Check an add-on",
+    "subtitle": "Compile and validate without showing anything"
+   },
+   "ru": {
+    "title": "Проверить дополнение",
+    "subtitle": "Скомпилировать и проверить без показа"
+   }
+  },
+  "addon_test": {
+   "en": {
+    "title": "Test an add-on",
+    "subtitle": "Run its tests and a smoke run"
+   },
+   "ru": {
+    "title": "Протестировать дополнение",
+    "subtitle": "Запустить тесты и пробный прогон"
+   }
+  },
+  "addon_preview": {
+   "en": {
+    "title": "Preview an add-on",
+    "subtitle": "Render a draft to an image"
+   },
+   "ru": {
+    "title": "Предпросмотр дополнения",
+    "subtitle": "Отрисовать черновик в изображение"
+   }
+  },
+  "addon_inspect": {
+   "en": {
+    "title": "Inspect a running add-on",
+    "subtitle": "Live views, state, events, access journal and timings"
+   },
+   "ru": {
+    "title": "Проверить работу дополнения",
+    "subtitle": "Открытые окна, состояние, события, журнал доступа и время"
+   }
+  },
+  "addon_apply": {
+   "en": {
+    "title": "Apply an add-on",
+    "subtitle": "Install or update it in Telegram"
+   },
+   "ru": {
+    "title": "Применить дополнение",
+    "subtitle": "Установить или обновить в Telegram"
+   }
+  },
+  "addon_rollback": {
+   "en": {
+    "title": "Undo an add-on change",
+    "subtitle": "Go back to an earlier version"
+   },
+   "ru": {
+    "title": "Отменить изменение дополнения",
+    "subtitle": "Вернуться к предыдущей версии"
+   }
+  },
+  "addon_history": {
+   "en": {
+    "title": "Add-on history",
+    "subtitle": "Applied versions"
+   },
+   "ru": {
+    "title": "История дополнения",
+    "subtitle": "Применённые версии"
+   }
+  },
+  "addon_set_enabled": {
+   "en": {
+    "title": "Turn an add-on on or off",
+    "subtitle": "Keeps its data"
+   },
+   "ru": {
+    "title": "Включить или выключить дополнение",
+    "subtitle": "Данные сохраняются"
+   }
+  },
+  "addon_remove": {
+   "en": {
+    "title": "Remove an add-on",
+    "subtitle": "Deletes it and its data"
+   },
+   "ru": {
+    "title": "Удалить дополнение",
+    "subtitle": "Удаляет дополнение и его данные"
+   }
+  },
+  "addon_request_permission": {
+   "en": {
+    "title": "Ask for a permission",
+    "subtitle": "The user answers in Telegram"
+   },
+   "ru": {
+    "title": "Запросить разрешение",
+    "subtitle": "Пользователь отвечает в Telegram"
+   }
+  }
+ }
+}
