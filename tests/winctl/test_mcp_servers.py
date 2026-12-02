@@ -1,0 +1,231 @@
+import json
+import sys
+import textwrap
+
+import pytest
+
+from dictator.winctl.mcp_client import MCPError, StdioMCPClient, check_batch_args, content_text, missing_program_hint
+from dictator.winctl.mcp_import import parse
+from dictator.winctl.mcp_servers import (
+    MAX_SERVERS,
+    MCPServers,
+    ServerConfig,
+    looks_safe,
+    start_backoff,
+    suggest_id,
+    validate_server,
+)
+
+from .conftest import FakeConfirm
+
+ECHO_SERVER = textwrap.dedent("""
+    import json, sys
+    for line in sys.stdin:
+        msg = json.loads(line)
+        if "id" not in msg:
+            continue
+        m = msg["method"]
+        if m == "initialize":
+            print("banner on stdout is ignored", flush=True)
+            res = {"protocolVersion": "2024-11-05", "capabilities": {"tools": {}}, "serverInfo": {"name": "echo"}}
+        elif m == "tools/list":
+            if msg.get("params", {}).get("cursor") == "p2":
+                res = {"tools": [{"name": "fail", "inputSchema": {"type": "object"}}]}
+            else:
+                res = {"tools": [{"name": "echo", "description": "Echo", "inputSchema": {"type": "object"}},
+                                 {"name": "get_status", "inputSchema": {"type": "object"}}], "nextCursor": "p2"}
+        elif m == "tools/call":
+            name = msg["params"]["name"]
+            args = msg["params"]["arguments"]
+            print(json.dumps({"jsonrpc": "2.0", "method": "notifications/progress",
+                              "params": {"progressToken": "x", "progress": 1, "total": 2}}), flush=True)
+            if name == "fail":
+                res = {"content": [{"type": "text", "text": "boom"}], "isError": True}
+            else:
+                res = {"content": [{"type": "text", "text": "saved C:\\\\Users\\\\me\\\\out\\\\a.png " + json.dumps(args)},
+                                   {"type": "image", "mimeType": "image/png", "data": "AAAA"}]}
+        else:
+            print(json.dumps({"jsonrpc": "2.0", "id": msg["id"], "error": {"code": -32601, "message": "nope"}}), flush=True)
+            continue
+        print(json.dumps({"jsonrpc": "2.0", "id": msg["id"], "result": res}), flush=True)
+""")
+
+
+@pytest.fixture
+def echo_script(tmp_path):
+    path = tmp_path / "echo_server.py"
+    path.write_text(ECHO_SERVER, encoding="utf-8")
+    return str(path)
+
+
+async def test_stdio_client_roundtrip(echo_script):
+    notes = []
+    import os
+    client = StdioMCPClient(sys.executable, [echo_script], dict(os.environ), on_note=notes.append)
+    await client.start()
+    try:
+        assert client.server_info == {"name": "echo"}
+        tools = await client.list_tools()
+        assert [t["name"] for t in tools] == ["echo", "get_status", "fail"]     # paginated
+        text, is_error = await client.call_tool("echo", {"x": 1})
+        assert not is_error and '{"x": 1}' in text and "[image: image/png" in text
+        assert await client.call_tool("fail", {}) == ("boom", True)
+        with pytest.raises(MCPError, match="nope"):
+            await client.request("resources/list", {})
+        assert "1 of 2" in notes
+    finally:
+        await client.stop()
+    assert not client.alive
+
+
+async def test_missing_program_and_batch_guard():
+    with pytest.raises(MCPError, match="Node.js"):
+        await StdioMCPClient("npx", [], {"PATH": ""}).start()
+    assert "Node.js" in missing_program_hint("npx") and "uv" in missing_program_hint("uvx.exe")
+    check_batch_args(r"C:\npm\npx.cmd", ["-y", "@scope/pkg", r"C:\Users\me"])
+    with pytest.raises(MCPError, match="cmd launcher"):
+        check_batch_args(r"C:\npm\npx.cmd", ["pkg & calc"])
+    check_batch_args(r"C:\bin\server.exe", ["a & b"])   # real executables get exact argv
+
+
+def test_content_text():
+    assert content_text([{"type": "text", "text": "a"}, {"type": "resource", "resource": {"text": "b"}},
+                         {"type": "resource_link", "uri": "file:///x"}]) == "a\nb\n[resource file:///x]"
+    assert content_text(None) == ""
+
+
+def test_validation_and_helpers():
+    validate_server(ServerConfig(id="blender", name="Blender", command="uvx", args=["blender-mcp"]))
+    for bad in (ServerConfig(id="Bad Id", name="x", command="x"), ServerConfig(id="-x", name="x", command="x"),
+                ServerConfig(id="x", name="x"), ServerConfig(id="x", name="x", url="http://example.com"),
+                ServerConfig(id="x", name="x", command="c", env={"BAD-NAME": "1"}), ServerConfig(id="x", name=" ",
+                                                                                                 command="c")):
+        with pytest.raises(ValueError):
+            validate_server(bad)
+    validate_server(ServerConfig(id="figma", name="Figma", url="http://127.0.0.1:3845/mcp"))
+    assert start_backoff(1) == 15 and start_backoff(3) == 60 and start_backoff(10) == 600
+    assert looks_safe("list_files") and looks_safe("GetScene") and looks_safe("read") and not looks_safe("delete_file")
+    assert not looks_safe("listen") and suggest_id("Blender MCP", {"blender-mcp"}) == "blender-mcp-2"
+    assert ServerConfig(id="a", name="A", command="npx").rule("anything") == "confirm"
+
+
+def servers(tmp_path, confirm=None, **kw):
+    remembered = []
+    s = MCPServers(tmp_path / "mcp.json", confirm=confirm or FakeConfirm(), remember=remembered.append, **kw)
+    return s, remembered
+
+
+async def test_call_gating_and_always_rewrites_rules(tmp_path, echo_script):
+    confirm = FakeConfirm("approved", always=True)
+    forgotten = []
+    s, remembered = servers(tmp_path, confirm=confirm, remembered_forget=forgotten.append)
+    s.add(parse(f'"{sys.executable}" "{echo_script}"'), server_id="echo", name="Echo")
+    try:
+        text = await s.call("echo", "echo", {"path": "C:\\Users\\me\\x.txt", "_teleharness": {"id": "c"}},
+                            chat="local-1")
+        assert '"_teleharness"' not in text
+        req = confirm.requests[0]
+        assert req.kind == "mcp-tool" and req.title == "Echo: echo" and req.remember_key() == "mcp:echo.echo"
+        assert json.loads(req.text) == {"path": "C:\\Users\\me\\x.txt"}
+        assert s.find("echo").rules == {"echo": "allow"} and forgotten == ["mcp:echo.echo"]
+        assert any("a.png" in r for r in remembered)                  # results feed the file gate
+        await s.call("echo", "echo", {})                                # now allowed: no new question
+        assert len(confirm.requests) == 1
+        catalog = await s.catalog()
+        assert [t["name"] for t in catalog[0]["tools"]] == ["echo", "get_status", "fail"]
+        assert catalog[0]["tools"][0]["rule"] == "allow"
+        await s.set_rule("echo", "fail", "deny")
+        assert [t["name"] for t in (await s.catalog())[0]["tools"]] == ["echo", "get_status"]
+        with pytest.raises(MCPError, match="doesn't allow"):
+            await s.call("echo", "fail", {})
+        with pytest.raises(MCPError, match="has no tool"):
+            await s.set_rule("echo", "ghost", "allow")
+            await s.call("echo", "ghost", {})
+    finally:
+        await s.stop_all()
+
+
+async def test_declined_disabled_unknown(tmp_path, echo_script):
+    confirm = FakeConfirm("declined", "declined")
+    s, _ = servers(tmp_path, confirm=confirm)
+    s.add(parse(f'"{sys.executable}" "{echo_script}"'), server_id="echo", name="Echo")
+    try:
+        with pytest.raises(MCPError, match="declined Echo → echo"):
+            await s.call("echo", "echo", {})
+        with pytest.raises(MCPError, match="no MCP server nope"):
+            await s.call("nope", "x", {})
+        s.set_enabled("echo", False)
+        with pytest.raises(MCPError, match="turned off"):
+            await s.call("echo", "echo", {})
+    finally:
+        await s.stop_all()
+
+
+async def test_tainted_sessions_ask_for_unsafe_tools(tmp_path, echo_script):
+    confirm = FakeConfirm()
+    s, _ = servers(tmp_path, confirm=confirm)
+    s.add(parse(f'"{sys.executable}" "{echo_script}"'), server_id="echo", name="Echo")
+    await s.set_rule("echo", "echo", "allow")
+    await s.set_rule("echo", "get_status", "allow")
+    try:
+        await s.call("echo", "get_status", {}, tainted=True)
+        assert confirm.requests == []
+        await s.call("echo", "echo", {}, tainted=True)
+        assert len(confirm.requests) == 1 and confirm.requests[0].allow_always is False
+    finally:
+        await s.stop_all()
+
+
+async def test_start_failure_backoff(tmp_path):
+    clock = [100.0]
+    s, _ = servers(tmp_path, now=lambda: clock[0])
+    s.add(parse("definitely-not-a-program-xyz --stdio"), server_id="ghost", name="Ghost")
+    await s.set_rule("ghost", "t", "allow")
+    with pytest.raises(MCPError, match="wasn't found"):
+        await s.call("ghost", "t", {})
+    with pytest.raises(MCPError, match="next try in 15 s"):
+        await s.call("ghost", "t", {})
+    clock[0] += 16
+    with pytest.raises(MCPError, match="wasn't found"):
+        await s.call("ghost", "t", {})
+    catalog = await s.catalog()
+    assert "next try in 30 s" in catalog[0]["error"]
+    s.add(parse("other-missing-program"), server_id="ghost2", name="Ghost 2")
+    s.save(ServerConfig(id="ghost", name="Ghost", command="changed-program"))   # a config change resets backoff
+    with pytest.raises(MCPError, match="wasn't found"):
+        await s.call("ghost", "t", {})
+
+
+async def test_agent_adds_and_loosens_with_approval(tmp_path):
+    confirm = FakeConfirm("declined", "approved", "declined")
+    s, _ = servers(tmp_path, confirm=confirm)
+    with pytest.raises(ValueError, match="declined adding"):
+        await s.add_by_agent(parse("uvx blender-mcp"))
+    server = await s.add_by_agent(parse("uvx blender-mcp"), chat="local-1")
+    assert server.id == "blender" and confirm.requests[1].text == "uvx blender-mcp"
+    with pytest.raises(ValueError, match="declined loosening"):
+        await s.set_rule("blender", "render", "allow", by_agent=True)
+    await s.set_rule("blender", "render", "deny", by_agent=True)       # tightening never asks
+    assert len(confirm.requests) == 3 and s.find("blender").rule("render") == "deny"
+
+
+def test_limits_and_persistence(tmp_path):
+    s, _ = servers(tmp_path)
+    for i in range(MAX_SERVERS):
+        s.add(parse(f"uvx server-{i}"))
+    with pytest.raises(ValueError, match="at most 20"):
+        s.add(parse("uvx one-more"))
+    data = json.loads((tmp_path / "mcp.json").read_text())
+    assert len(data["servers"]) == MAX_SERVERS and data["builtIns"] == []
+    assert s.remove("0") is True and s.remove("0") is False
+    s2, _ = servers(tmp_path)
+    assert len(s2.all) == MAX_SERVERS - 1
+
+
+def test_environment_and_args(tmp_path, monkeypatch):
+    s, _ = servers(tmp_path, secret=lambda name: {"GITHUB_TOKEN": "t0k"}.get(name))
+    server = ServerConfig(id="gh", name="GH", command="npx", env={"MODE": "x"}, secrets=["GITHUB_TOKEN", "MISSING"])
+    env = s.environment(server)
+    assert env["MODE"] == "x" and env["GITHUB_TOKEN"] == "t0k" and "MISSING" not in env
+    expanded = s.expand_args(["~", "~/a", "~\\b", "x~"])
+    assert expanded[0].endswith(("me", "user")) or expanded[0] and expanded[1].endswith("a") and expanded[3] == "x~"
