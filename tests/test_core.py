@@ -6,8 +6,8 @@ import pytest
 from dictator.contracts import ConfirmRequest, ConfirmResult
 from dictator.core.approvals import ApprovalCenter, RememberedAnswers
 from dictator.core.config import ConfigStore, HarnessConfig
-from dictator.core.jsonstore import JsonStore, load_json
 from dictator.core.journal import Journal
+from dictator.core.jsonstore import JsonStore, load_json
 from dictator.core.paths import Paths
 from dictator.core.secrets import SecretStore
 

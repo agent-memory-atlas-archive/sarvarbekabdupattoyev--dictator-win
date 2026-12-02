@@ -25,10 +25,10 @@ class Paths:
     home: Path
 
     @classmethod
-    def default(cls) -> "Paths":
+    def default(cls) -> Paths:
         return cls(default_home())
 
-    def ensure(self) -> "Paths":
+    def ensure(self) -> Paths:
         for d in (self.home, self.state, self.vm, self.cache, self.logs, self.seals, self.secrets, self.widgets,
                   self.uploads):
             d.mkdir(parents=True, exist_ok=True)

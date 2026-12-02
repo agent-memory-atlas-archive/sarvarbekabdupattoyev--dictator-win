@@ -32,7 +32,7 @@ class Journal:
         return text
 
     def write(self, category: str, message: str) -> str:
-        stamp = _dt.datetime.now(_dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
+        stamp = _dt.datetime.now(_dt.UTC).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
         clean = self.redact(re.sub(r"[\r\n]+", " ⏎ ", message))
         line = f"{stamp} {category} {clean}"
         with self._lock:

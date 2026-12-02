@@ -12,8 +12,7 @@ import threading
 from dataclasses import dataclass, field
 from typing import Any, Awaitable, Callable, Coroutine, TypeVar
 
-from ..contracts import (AgentLink, AssistantMessage, Deliverer, TelegramExecutor, ToolService, Transcriber,
-                         TurnService)
+from ..contracts import AgentLink, AssistantMessage, Deliverer, TelegramExecutor, ToolService, Transcriber, TurnService
 from .approvals import ApprovalCenter, RememberedAnswers
 from .config import ConfigStore, HarnessConfig
 from .journal import Journal

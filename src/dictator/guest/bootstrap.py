@@ -196,7 +196,7 @@ def bootstrap_script(config: HarnessConfig, agent_api_key: str, *, services: lis
         'fetch harness-guard/__init__.py "$HOME/.hermes/plugins/harness-guard/__init__.py"',
     ]
     if guard_digests:
-        for digest, name in zip(guard_digests, ("plugin.yaml", "__init__.py")):
+        for digest, name in zip(guard_digests, ("plugin.yaml", "__init__.py"), strict=True):
             what = "manifest" if name == "plugin.yaml" else "code"
             lines.append(
                 f"printf '%s  %s\\n' {q(digest)} \"$HOME/.hermes/plugins/harness-guard/{name}\" | sha256sum -c --status "

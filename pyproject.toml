@@ -28,7 +28,12 @@ dictation = [
 ui = ["PySide6>=6.7"]
 winctl = ["uiautomation>=2.0.20; sys_platform == 'win32'"]
 memory = []
-dev = ["pytest>=8", "pytest-asyncio>=0.24", "ruff>=0.6"]
+dev = [
+    "pytest>=8",
+    "pytest-aiohttp>=1.1.1",
+    "pytest-asyncio>=0.24",
+    "ruff>=0.6",
+]
 all = ["dictator-win[telegram,dictation,ui,winctl,memory]"]
 
 [project.scripts]
@@ -53,3 +58,13 @@ asyncio_default_fixture_loop_scope = "function"
 [tool.ruff]
 line-length = 120
 target-version = "py312"
+extend-exclude = ["src/dictator/guest/files"]   # verbatim upstream guest files
+
+# Explicit rule set so a user-level ruff config can't change what "ruff clean" means for this repo.
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B"]
+ignore = ["UP035", "UP041", "B008"]
+
+[tool.ruff.lint.per-file-ignores]
+"src/dictator/guest/soul.py" = ["E501"]        # prose for the agent, one paragraph per line
+"src/dictator/guest/bootstrap.py" = ["E501"]   # generated shell lines
