@@ -1,7 +1,7 @@
 [project]
 name = "dictator-win"
 version = "0.1.0"
-description = "Dictator for Windows: an AI agent (Hermes) in an isolated Docker container, wired to Telegram, with system-wide dictation."
+description = "Dictator for Windows: an AI agent (Hermes) on your PC or in an isolated Docker container, wired to Telegram, with system-wide dictation."
 requires-python = ">=3.12,<3.13"
 readme = "README.md"
 license = { text = "Apache-2.0" }
@@ -24,6 +24,12 @@ dictation = [
     "faster-whisper>=1.0",
     "pycaw>=20240210; sys_platform == 'win32'",
     "comtypes>=1.4; sys_platform == 'win32'",
+    "soxr>=0.3",
+    "truststore>=0.9",
+    "PySide6>=6.7",
+    # CUDA 12 runtime DLLs for CTranslate2 on NVIDIA GPUs (Whisper falls back to CPU int8 without a GPU)
+    "nvidia-cublas-cu12>=12.4,<12.9.3; sys_platform == 'win32'",   # 12.9.3 ships no Windows wheel
+    "nvidia-cudnn-cu12>=9,<10; sys_platform == 'win32'",
 ]
 ui = ["PySide6>=6.7"]
 winctl = [
@@ -51,7 +57,7 @@ dev = [
     "pytest-asyncio>=0.24",
     "ruff>=0.6",
 ]
-all = ["dictator-win[telegram,dictation,ui,winctl,memory]"]
+all = ["dictator-win[telegram,dictation,ui,winctl,memory,proxy,bot]"]
 
 [project.scripts]
 dictator = "dictator.cli.dictator_tool:main"

@@ -1,0 +1,217 @@
+"""Microphone capture: WASAPI shared mode via sounddevice, downmixed and resampled to 16 kHz mono
+(study 05 §3.3, §5.2). Opened only while dictating by default (cold mic).
+"""
+from __future__ import annotations
+
+import threading
+import time
+from collections.abc import Callable
+from dataclasses import dataclass
+
+import numpy as np
+
+from .audio_core import SAMPLE_RATE, StreamResampler
+from .clock import MS, SECOND
+
+BLOCK_FRAMES = 1024
+LOGGED_GAP = 50 * MS
+GAP_LOG_INTERVAL = 2 * SECOND
+BLUETOOTH_HINTS = ("hands-free", "handsfree", "bluetooth", "bthhfenum", "bthenum", "airpods", "headset")
+
+
+@dataclass(frozen=True)
+class InputDevice:
+    index: int
+    name: str
+    channels: int
+    rate: int
+    is_default: bool = False
+
+    @property
+    def bluetooth(self) -> bool:
+        lowered = self.name.lower()
+        return any(h in lowered for h in BLUETOOTH_HINTS)
+
+
+def _sd():
+    import sounddevice as sd
+    return sd
+
+
+def wasapi_index() -> int | None:
+    sd = _sd()
+    for i, api in enumerate(sd.query_hostapis()):
+        if "WASAPI" in api["name"]:
+            return i
+    return None
+
+
+def input_devices() -> list[InputDevice]:
+    sd = _sd()
+    host = wasapi_index()
+    devices = sd.query_devices()
+    default = sd.query_hostapis(host)["default_input_device"] if host is not None else sd.default.device[0]
+    out = []
+    for i, d in enumerate(devices):
+        if d["max_input_channels"] <= 0 or (host is not None and d["hostapi"] != host):
+            continue
+        out.append(InputDevice(i, d["name"], int(d["max_input_channels"]), int(d["default_samplerate"]), i == default))
+    return out
+
+
+def pick_device(devices: list[InputDevice], preferred: str | None, avoid_bluetooth: bool) -> tuple[InputDevice, str] | None:
+    """DictationInputDevice.pick: preferred (by name or endpoint-id-mapped name) → system default → first input;
+    a Bluetooth default is replaced by a wired input when `avoid_bluetooth` (HFP degrades playback)."""
+    if not devices:
+        return None
+    if preferred:
+        match = next((d for d in devices if d.name == preferred), None) or \
+            next((d for d in devices if preferred.lower() in d.name.lower()), None)
+        if match:
+            return match, "picked"
+    default = next((d for d in devices if d.is_default), devices[0])
+    if avoid_bluetooth and default.bluetooth:
+        wired = next((d for d in devices if not d.bluetooth), None)
+        if wired:
+            return wired, "avoids the Bluetooth headset microphone"
+    return default, "system default" if default.is_default else "first input"
+
+
+def endpoint_name(endpoint_id: str) -> str | None:
+    """Friendly name of an MMDevice endpoint ID (what settings store), via pycaw."""
+    try:
+        from pycaw.pycaw import AudioUtilities
+        for device in AudioUtilities.GetAllDevices():
+            if device.id == endpoint_id:
+                return device.FriendlyName
+    except Exception:  # noqa: BLE001 - COM / pycaw version differences: fall back to the system default
+        return None
+    return None
+
+
+class Microphone:
+    def __init__(self, on_samples: Callable[[np.ndarray, int], None], on_failure: Callable[[str], None],
+                 log: Callable[[str], None] | None = None):
+        self.on_samples = on_samples
+        self.on_failure = on_failure
+        self.log = log or (lambda _m: None)
+        self.meter_callback: Callable[[np.ndarray, int], None] | None = None
+        self._stream = None
+        self._lock = threading.Lock()
+        self._resampler: StreamResampler | None = None
+        self._last_end: int | None = None
+        self._last_gap_log = 0
+        self.device: InputDevice | None = None
+        self.zero_blocks = 0
+        self.blocks = 0
+        self.opened_at = 0
+
+    @property
+    def is_open(self) -> bool:
+        return self._stream is not None
+
+    def open(self, preferred: str | None = None, avoid_bluetooth: bool = True) -> None:
+        with self._lock:
+            if self._stream is not None:
+                return
+            sd = _sd()
+            name = endpoint_name(preferred) if preferred and preferred.startswith("{") else preferred
+            last_error: Exception | None = None
+            for attempt in range(2):
+                choice = pick_device(input_devices(), name, avoid_bluetooth)
+                if choice is None:
+                    raise OSError("The microphone isn't available.")
+                device, reason = choice
+                try:
+                    channels = min(2, device.channels)
+                    self._resampler = StreamResampler(device.rate)
+                    extra = sd.WasapiSettings(exclusive=False) if wasapi_index() is not None else None
+                    stream = sd.InputStream(device=device.index, samplerate=device.rate, channels=channels,
+                                            dtype="float32", blocksize=BLOCK_FRAMES, latency="low",
+                                            callback=self._callback, finished_callback=self._finished,
+                                            extra_settings=extra)
+                    stream.start()
+                except Exception as e:
+                    last_error = e
+                    if attempt == 0:
+                        self._refresh_devices()
+                        continue
+                    raise OSError(f"The microphone isn't available. ({e})") from e
+                self._stream = stream
+                self.device = device
+                self._last_end = None
+                self.zero_blocks = self.blocks = 0
+                self.opened_at = time.perf_counter_ns()
+                self.log(f"dictation microphone opened: {device.name} at {device.rate} Hz ({reason})")
+                return
+            raise OSError(f"The microphone isn't available. ({last_error})")
+
+    def close(self) -> None:
+        with self._lock:
+            stream, self._stream = self._stream, None
+        if stream is not None:
+            try:
+                stream.stop()
+                stream.close()
+            except Exception as e:  # noqa: BLE001
+                self.log(f"dictation microphone close failed: {e}")
+
+    @staticmethod
+    def _refresh_devices() -> None:
+        """PortAudio caches the device list; re-initialize to see new / changed devices (no stream open)."""
+        sd = _sd()
+        try:
+            sd._terminate()
+            sd._initialize()
+        except Exception as e:  # noqa: BLE001
+            print(f"dictation: PortAudio re-initialization failed: {e}")
+
+    def _callback(self, indata, frames, _time_info, status) -> None:
+        now = time.perf_counter_ns()
+        mono = indata.mean(axis=1) if indata.ndim == 2 and indata.shape[1] > 1 else indata.reshape(-1)
+        self.blocks += 1
+        if not np.any(mono):
+            self.zero_blocks += 1
+        resampler = self._resampler
+        samples = resampler.process(mono) if resampler else np.asarray(mono, dtype=np.float32)
+        if samples.size == 0:
+            return
+        duration = int(samples.size * 1e9 / SAMPLE_RATE)
+        start = now - duration
+        if self._last_end is not None:
+            gap = start - self._last_end
+            if gap > LOGGED_GAP and now - self._last_gap_log > GAP_LOG_INTERVAL:
+                self._last_gap_log = now
+                self.log(f"dictation microphone gap of {gap // MS} ms")
+            if abs(gap) < 20 * MS:              # jitter: keep the stream contiguous
+                start = self._last_end
+        self._last_end = start + duration
+        if self.meter_callback is not None:
+            self.meter_callback(samples, start + duration)
+        self.on_samples(samples, start)
+
+    def _finished(self) -> None:
+        if self._stream is not None:            # not closed by us: the device went away
+            self._stream = None
+            self.on_failure("The microphone stopped.")
+
+    @property
+    def delivers_only_zeros(self) -> bool:
+        """Privacy denial often yields a working stream of zeros (study 05 §5.2)."""
+        return self.blocks >= 10 and self.zero_blocks == self.blocks
+
+
+def test_capture(seconds: float = 1.0, preferred: str | None = None) -> tuple[bool, float, str]:
+    """Open the mic for `seconds`; returns (all_zero, loudest dBFS, device name) for onboarding."""
+    from .audio_core import Levels
+    chunks: list[np.ndarray] = []
+    failure: list[str] = []
+    mic = Microphone(lambda s, _t: chunks.append(s), failure.append)
+    mic.open(preferred)
+    try:
+        time.sleep(seconds)
+    finally:
+        mic.close()
+    data = np.concatenate(chunks) if chunks else np.zeros(0, dtype=np.float32)
+    zero = data.size == 0 or not np.any(data)
+    return zero, Levels.loudest_window_dbfs(data) if data.size else -120.0, mic.device.name if mic.device else ""
