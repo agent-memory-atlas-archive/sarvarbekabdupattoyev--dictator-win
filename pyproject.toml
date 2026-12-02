@@ -34,7 +34,15 @@ winctl = [
     "winrt-Windows.UI.Notifications>=2.3; sys_platform == 'win32'",
     "winrt-Windows.Data.Xml.Dom>=2.3; sys_platform == 'win32'",
 ]
-memory = []
+memory = [
+    "winrt-runtime>=2.3; sys_platform == 'win32'",
+    "winrt-Windows.Media.Ocr>=2.3; sys_platform == 'win32'",
+    "winrt-Windows.Graphics.Imaging>=2.3; sys_platform == 'win32'",
+    "winrt-Windows.Storage.Streams>=2.3; sys_platform == 'win32'",
+    "winrt-Windows.Globalization>=2.3; sys_platform == 'win32'",
+    "winrt-Windows.Foundation>=2.3; sys_platform == 'win32'",
+    "winrt-Windows.Foundation.Collections>=2.3; sys_platform == 'win32'",
+]
 dev = [
     "pytest>=8",
     "pytest-aiohttp>=1.1.1",
