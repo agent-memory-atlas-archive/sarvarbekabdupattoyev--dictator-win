@@ -1,0 +1,98 @@
+# Dictator for Windows — architecture
+
+Port of [TelegramMessenger/Dictator](https://github.com/TelegramMessenger/Dictator) (macOS, Swift, ~113k lines) to
+Windows 11. The upstream study is in `docs/study/01..08-*.md`; every module below names the study section it ports.
+Read the relevant study file before working on a module: it has the exact constants, routes and rules.
+
+## What changes and what stays
+
+| macOS upstream | Windows port |
+|---|---|
+| Debian 13 VM (Virtualization.framework), vsock | Docker container `dictator-agent` (Debian 13 / trixie-slim, amd64) + relay sidecar `dictator-relay`, Unix sockets on a shared volume (study 01 §5) |
+| Hermes Agent + opencode in the VM | same, inside the container (study 08) |
+| Host proxy on vsock 8080, key from Keychain | `dictator.proxy` (aiohttp) on 127.0.0.1:<random>, requests must carry the relay token; key from DPAPI (study 02) |
+| Keychain | `core.secrets` (DPAPI blobs per user) |
+| Telegram for macOS AI Assistant chat + action service polling `agent.sock` | **Telethon user client** executes the agent's Telegram actions in the user's own account under the same Allow/Ask/Never policy (`dictator.telegram`); the conversation happens in the **desktop chat window** and the **remote-control bot** (study 03, 04) |
+| Loom widgets, Telegram add-ons/screen edits, App Intents | not possible in Telegram Desktop: widgets become HTML/PNG cards in the desktop chat and images/notes in the bot; add-ons are dropped (study 03 §5.2) |
+| AppleScript Mac scripts, agent-desktop | fixed PowerShell/COM scripts and UI Automation (`dictator.winctl`, study 07 §3, §5) |
+| System dictation (Apple Speech, Whisper in VM) | `dictator.dictation`: low-level keyboard hook, WASAPI capture, faster-whisper on the host (+ Whisper in the container as fallback), Qt HUD, clipboard + SendInput paste (study 05) |
+| AppKit menu bar app + settings window | PySide6: tray icon, settings window, chat window, approval dialogs, dictation HUD (`dictator.app`) |
+| `agent.sock` HTTP API | same HTTP+NDJSON API on 127.0.0.1 with DPAPI-protected bearer tokens (full / setup scope) (`dictator.api`) |
+| `agent-harness`, `dictator` CLIs + `dictator mcp` | same commands (`dictator.cli`) |
+| UI languages en, es, fa, it, ru, uk | uz (default), en, ru |
+
+## Process and network layout
+
+```
+ Windows (one process: dictator-app, Qt main thread + asyncio "harness-loop" thread)
+ ┌───────────────────────────────────────────────────────────────────────────────────────┐
+ │ app (PySide6): tray, settings, chat window, approvals, dictation HUD                  │
+ │ api: 127.0.0.1:<api>  /v1/status /v1/message (NDJSON) /v1/command ... (bearer token)  │
+ │ turns: per-chat sessions -> AgentLink (Hermes API)                                    │
+ │ proxy: 127.0.0.1:<proxy>  /llm/v1/* (adds real key)  /harness/* (tools, bootstrap)    │
+ │ telegram: Telethon executor + policy;  bot: Bot API long-poll runner                  │
+ │ dictation: hook + mic + faster-whisper + paste     winctl: scripts + UI Automation     │
+ └───────▲───────────────────────────────────────────────────────┬───────────────────────┘
+         │ host.docker.internal:<proxy>  (+ X-Harness-Relay token)│ 127.0.0.1:<hermes> (published by relay)
+ ┌───────┴───────────────────────────────────────────────────────▼───────────────────────┐
+ │ dictator-relay (python:3.12-slim): holds per-boot tokens, never the model key          │
+ │   /run/harness/proxy.sock       -> host proxy, adds X-Harness-Relay: <token>           │
+ │   /run/harness/root/proxy.sock  -> host proxy, adds X-Harness-Relay: <root token>      │
+ │   0.0.0.0:8642 (published 127.0.0.1 only) -> /run/harness/agent.sock                   │
+ └───────────────────────────────────────▲───────────────────────────────────────────────┘
+                     shared volume dictator-run:/run/harness (AF_UNIX)
+ ┌───────────────────────────────────────┴───────────────────────────────────────────────┐
+ │ dictator-agent: --network none (internet off) | bridge + NET_ADMIN egress guard (on)   │
+ │   socat 127.0.0.1:8080 -> /run/harness/proxy.sock ;  /run/harness/agent.sock -> :8642  │
+ │   hermes gateway (API server :8642, bearer key per boot), harness_mcp.py x13 services  │
+ └───────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+Guest URLs stay exactly as upstream (`http://127.0.0.1:8080/llm/v1`, `/harness/...`), so `bootstrap.sh`,
+`harness_mcp.py`, `request_context.py` and the skills port with minimal changes.
+
+## Package layout and ownership
+
+| Package | Owns | Study |
+|---|---|---|
+| `dictator.contracts` | interfaces between areas — change only additively | — |
+| `dictator.core` | paths, config, journal, secrets (DPAPI), approvals, seals, harness composition root | 01 §4, 02 §3 |
+| `dictator.proxy` | proxy server, `/llm/*` policy, providers, ChatGPT sign-in + Responses bridge, `/harness/*` routes, injection guard, tool learning | 02 |
+| `dictator.agent` | Docker runtime (build, create, start/stop, reset, snapshots via `docker commit`, health, crash marker), bootstrap.sh generation, AgentLink (Hermes API + SSE), sessions | 01, 08 |
+| `dictator.guest` | files served to the guest: `harness_mcp.py`, `request_context.py`, SOUL/guides, skills | 01 §1.5–1.6 |
+| `docker/agent`, `docker/relay` | images | 01 §5, 08 |
+| `dictator.tools` | tool service registry + services: tasks, memory, secrets, web, media, plugins, harness | 06 |
+| `dictator.telegram` | action catalog, permissions (Allow/Ask/Never, Full Access, hard rules), Telethon executor, fast path | 03 |
+| `dictator.telegram.bot` | remote-control bot (raw httpx Bot API) | 04 |
+| `dictator.memory` | memory.json, embeddings index, recall, Deep Memory sync | 06 §4 |
+| `dictator.automation` | automations, timers, loops, goals, background tasks, custom agents, groups, missions, hooks | 06 §5 |
+| `dictator.api` | client API server, turns (LiveTurns, chat locks, NDJSON), chat commands | 03 §1–2, §4 |
+| `dictator.dictation` | gestures, session state machine, audio, engines, cleanup, paste, settings | 05 |
+| `dictator.winctl` | fixed Windows scripts, UI Automation control, file grants, keep-awake, login item | 07 §3, §5 |
+| `dictator.app` | PySide6 UI | 07 §1–2 |
+| `dictator.cli` | `agent-harness`, `dictator`, `dictator mcp` | 07 §4 |
+
+Rules for parallel work: each area edits only its own package (and its own `tests/<area>/`), adds dependencies only
+to its own optional group in `pyproject.toml`, and talks to other areas only through `dictator.contracts` or the
+`Harness` registry. Every area exposes `install(harness: Harness) -> None` in its `__init__.py`.
+
+## Security model on Windows (what is kept, what is weaker)
+
+- The model key never enters the container: only the host proxy adds it (unchanged).
+- vsock was unreachable from other Mac processes; Windows localhost is reachable by every local process, so: the
+  proxy rejects any request without the per-boot relay token; root-only routes need the root token; the Hermes API
+  keeps its per-boot bearer key and is published on 127.0.0.1 only; the client API needs a DPAPI-protected token.
+- Code-signature peer checks: Windows has no audit-token equivalent over TCP. Tokens are per user (DPAPI), so another
+  user can't read them; a process running as the same user could. This is weaker than upstream and documented in the
+  Settings → About page.
+- Seals: security settings (pairing, permissions, Lockdown, internet, auto-approve, daily limit) are HMAC-sealed with
+  a DPAPI-held key; an outside edit that loosens is ignored and reported, one that tightens is kept (study 02 §3.3).
+- Telethon session string is a full account credential: DPAPI only, never in config, journal or the container.
+
+## Running
+
+```powershell
+uv sync --all-extras
+uv run agent-harness provision     # builds the images (first time ~5-10 min)
+uv run dictator-app                # tray app
+```

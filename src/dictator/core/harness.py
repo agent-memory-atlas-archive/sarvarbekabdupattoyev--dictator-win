@@ -1,0 +1,160 @@
+"""The composition root: one Harness object owns the asyncio loop and every part.
+
+Parts register themselves on the Harness (each area exposes `install(harness)`), so the core
+never imports the optional areas (Telegram, dictation, UI, ...). Wiring order lives in
+`dictator.app.main` (desktop app) and `dictator.cli.agent_harness` (headless `run`).
+"""
+from __future__ import annotations
+
+import asyncio
+import concurrent.futures
+import threading
+from dataclasses import dataclass, field
+from typing import Any, Awaitable, Callable, Coroutine, TypeVar
+
+from ..contracts import (AgentLink, AssistantMessage, Deliverer, TelegramExecutor, ToolService, Transcriber,
+                         TurnService)
+from .approvals import ApprovalCenter, RememberedAnswers
+from .config import ConfigStore, HarnessConfig
+from .journal import Journal
+from .paths import Paths
+from .secrets import SecretStore
+
+T = TypeVar("T")
+
+
+@dataclass
+class Status:
+    """What /v1/status and the UI show (subset of Harness.statusJSON upstream)."""
+    phase: str = "stopped"        # stopped | provisioning | starting | ready | stopping | failed
+    detail: str = ""
+    progress: dict[str, Any] | None = None
+    agent_version: str = ""
+    extra: dict[str, Any] = field(default_factory=dict)
+
+
+class Harness:
+    def __init__(self, paths: Paths | None = None):
+        self.paths = (paths or Paths.default()).ensure()
+        self.config_store = ConfigStore(self.paths)
+        self.journal = Journal(self.paths.journal)
+        self.secrets = SecretStore(self.paths.secrets)
+        self.approvals = ApprovalCenter(RememberedAnswers(self.paths.state_file("remembered-answers.json")),
+                                        lockdown=lambda: self.config.lockdown)
+        self.status = Status()
+
+        # Filled in by the areas' install() functions.
+        self.tool_services: dict[str, ToolService] = {}
+        self.telegram: TelegramExecutor | None = None
+        self.agent_link: AgentLink | None = None
+        self.turns: TurnService | None = None
+        self.transcribers: list[Transcriber] = []
+        self.deliverers: list[Deliverer] = []
+        self.components: dict[str, Any] = {}       # free-form registry: "proxy", "runtime", "bot", ...
+
+        self._status_listeners: list[Callable[[Status], None]] = []
+        self._loop: asyncio.AbstractEventLoop | None = None
+        self._thread: threading.Thread | None = None
+        self._startup: list[Callable[[], Awaitable[None]]] = []
+        self._shutdown: list[Callable[[], Awaitable[None]]] = []
+
+    # --- config ---
+    @property
+    def config(self) -> HarnessConfig:
+        return self.config_store.config
+
+    # --- registration ---
+    def register_service(self, service: ToolService) -> None:
+        self.tool_services[service.name] = service
+
+    def on_startup(self, fn: Callable[[], Awaitable[None]]) -> None:
+        self._startup.append(fn)
+
+    def on_shutdown(self, fn: Callable[[], Awaitable[None]]) -> None:
+        self._shutdown.append(fn)
+
+    def on_status(self, fn: Callable[[Status], None]) -> Callable[[], None]:
+        self._status_listeners.append(fn)
+        return lambda: self._status_listeners.remove(fn) if fn in self._status_listeners else None
+
+    def set_status(self, phase: str | None = None, detail: str | None = None, **extra: Any) -> None:
+        if phase is not None:
+            self.status.phase = phase
+        if detail is not None:
+            self.status.detail = detail
+        for k, v in extra.items():
+            if hasattr(self.status, k):
+                setattr(self.status, k, v)
+            else:
+                self.status.extra[k] = v
+        for fn in list(self._status_listeners):
+            try:
+                fn(self.status)
+            except Exception:
+                pass
+
+    def log(self, category: str, message: str) -> None:
+        self.journal.write(category, message)
+
+    # --- out-of-band messages ---
+    async def deliver(self, message: AssistantMessage) -> bool:
+        for deliverer in list(self.deliverers):
+            try:
+                if await deliverer(message):
+                    return True
+            except Exception as e:  # one broken deliverer must not hide the message
+                self.log("deliver", f"{getattr(deliverer, '__name__', deliverer)} failed: {e}")
+        self.log("deliver", f"undelivered message for chat {message.chat}")
+        return False
+
+    # --- loop ownership ---
+    @property
+    def loop(self) -> asyncio.AbstractEventLoop:
+        if self._loop is None:
+            raise RuntimeError("harness loop is not running")
+        return self._loop
+
+    async def start(self) -> None:
+        self._loop = asyncio.get_running_loop()
+        for fn in self._startup:
+            try:
+                await fn()
+            except Exception as e:
+                self.log("startup", f"{getattr(fn, '__qualname__', fn)} failed: {e!r}")
+
+    async def stop(self) -> None:
+        for fn in reversed(self._shutdown):
+            try:
+                await fn()
+            except Exception as e:
+                self.log("shutdown", f"{getattr(fn, '__qualname__', fn)} failed: {e!r}")
+
+    def start_in_thread(self) -> None:
+        """Run the loop in a daemon thread (desktop app: Qt owns the main thread)."""
+        ready = threading.Event()
+
+        def runner() -> None:
+            loop = asyncio.new_event_loop()
+            asyncio.set_event_loop(loop)
+            self._loop = loop
+            loop.run_until_complete(self.start())
+            ready.set()
+            loop.run_forever()
+
+        self._thread = threading.Thread(target=runner, name="harness-loop", daemon=True)
+        self._thread.start()
+        ready.wait()
+
+    def stop_thread(self, timeout: float = 45.0) -> None:
+        if self._loop is None:
+            return
+        fut = asyncio.run_coroutine_threadsafe(self.stop(), self._loop)
+        try:
+            fut.result(timeout)
+        except Exception:
+            pass
+        self._loop.call_soon_threadsafe(self._loop.stop)
+
+    def submit(self, coro: Coroutine[Any, Any, T]) -> concurrent.futures.Future[T]:
+        """Run a coroutine on the harness loop from any thread (UI callbacks)."""
+        return asyncio.run_coroutine_threadsafe(coro, self.loop)
