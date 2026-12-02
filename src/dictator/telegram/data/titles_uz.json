@@ -1,0 +1,1403 @@
+{
+ "groups": {
+  "chats": "Chatlar va jildlar",
+  "messages": "O'qish va qidiruv",
+  "writing": "Yozish",
+  "media": "Fayllar va media",
+  "organize": "Tartibga solish",
+  "groups": "Guruhlar va kanallar",
+  "people": "Odamlar va kontaktlar",
+  "news": "Yangiliklar va ommaviy postlar",
+  "bots": "Botlar va tugmalar",
+  "stories": "Hikoyalar",
+  "account": "Akkauntingiz",
+  "business": "Telegram Business",
+  "miniapps": "Mini ilovalar va veb-sahifalar",
+  "storage": "Ma'lumotlar va xotira",
+  "widgets": "Chat vidjetlari",
+  "screen": "Ekrandagi boshqaruv elementlari",
+  "addons": "Interfeys qo'shimchalari"
+ },
+ "tools": {
+  "batch": {
+   "title": "Bir nechta amalni bajarish",
+   "subtitle": "Telegramdagi ko'p amal bir qadamda"
+  },
+  "list_chats": {
+   "title": "Chatlar ro'yxati",
+   "subtitle": "Chat nomlari, turlari va o'qilmagan soni"
+  },
+  "search_chats": {
+   "title": "Chatlarni qidirish",
+   "subtitle": "Chatni nomi yoki username bo'yicha topish"
+  },
+  "unread_count": {
+   "title": "O'qilmaganlar soni",
+   "subtitle": "O'qilmagan xabarlar va chatlarning umumiy soni"
+  },
+  "unread_chats": {
+   "title": "O'qilmagan chatlar",
+   "subtitle": "O'qilmagan xabarli chatlar va ularning mazmuni"
+  },
+  "list_folders": {
+   "title": "Jildlar ro'yxati",
+   "subtitle": "Chat jildlaringiz va ulardagi chatlar"
+  },
+  "saved_tags": {
+   "title": "Saqlangan teglar",
+   "subtitle": "Saqlangan xabarlardagi teglar"
+  },
+  "name_saved_tag": {
+   "title": "Saqlangan teglarni nomlash",
+   "subtitle": "Saqlangan xabarlar tegini qayta nomlash"
+  },
+  "chat_info": {
+   "title": "Chat tafsilotlari",
+   "subtitle": "Bio, tavsif, a'zolar soni va oxirgi marta onlayn bo'lgan vaqt"
+  },
+  "open_chat": {
+   "title": "Chatni ochish",
+   "subtitle": "Chatni Telegram oynasida ko'rsatish"
+  },
+  "select_messages": {
+   "title": "Xabarlarni belgilash",
+   "subtitle": "Tanlangan xabarlarni chatda belgilab ko'rsatish"
+  },
+  "open_profile": {
+   "title": "Profilni ochish",
+   "subtitle": "Profilni, xohlasa media bo'limi bilan, ko'rsatish"
+  },
+  "open_media": {
+   "title": "Rasm yoki videoni ochish",
+   "subtitle": "Xabardagi mediani ko'rish oynasida ko'rsatish"
+  },
+  "recognize_text": {
+   "title": "Rasmdagi matnni o'qish",
+   "subtitle": "Qurilmada matn va QR-kodni aniqlash"
+  },
+  "open_qr_studio": {
+   "title": "QR-kodni ochish",
+   "subtitle": "Chat QR-kodini QR Studioda ko'rsatish"
+  },
+  "show_search": {
+   "title": "Qidiruvni ko'rsatish",
+   "subtitle": "Telegram qidiruvini so'rov bilan ochish"
+  },
+  "recent_searches": {
+   "title": "So'nggi qidiruvlar",
+   "subtitle": "Qidiruvdagi \"So'nggi\" bo'limidagi chatlar"
+  },
+  "clear_recent_searches": {
+   "title": "So'nggi qidiruvlarni tozalash",
+   "subtitle": "Qidiruvdagi \"So'nggi\" ro'yxatini bo'shatish"
+  },
+  "show_folder": {
+   "title": "Jildni ko'rsatish",
+   "subtitle": "Chatlar ro'yxatini jildga almashtirish"
+  },
+  "show_chat_search": {
+   "title": "Chatda ekranda qidirish",
+   "subtitle": "Chatni qidiruv paneli to'ldirilgan holda ochish"
+  },
+  "open_invoice_checkout": {
+   "title": "Hisob-faktura to'lovini ochish",
+   "subtitle": "Foydalanuvchi Telegramda karta qo'shib to'lasin"
+  },
+  "payment_receipt": {
+   "title": "To'lov kvitansiyasi",
+   "subtitle": "To'lov kvitansiyasini o'qish"
+  },
+  "current_screen": {
+   "title": "Joriy ekran",
+   "subtitle": "Telegramda nima ochiq"
+  },
+  "read_messages": {
+   "title": "Xabarlarni o'qish",
+   "subtitle": "Chat xabarlari, eskilari ham"
+  },
+  "get_messages": {
+   "title": "Xabarlarni olish",
+   "subtitle": "Aniq xabarlar id bo'yicha"
+  },
+  "message_context": {
+   "title": "Xabar konteksti",
+   "subtitle": "Bitta xabar atrofidagi xabarlar"
+  },
+  "read_comments": {
+   "title": "Izohlarni o'qish",
+   "subtitle": "Kanal postlari ostidagi izohlar"
+  },
+  "transcribe_voice": {
+   "title": "Ovozni matnga aylantirish",
+   "subtitle": "Ovozli va video xabarlar matn ko'rinishida"
+  },
+  "summarize_message": {
+   "title": "Xabarlarni qisqartirish",
+   "subtitle": "Uzun matnning Telegram AI qisqacha mazmuni"
+  },
+  "resolve_link": {
+   "title": "Havolalarni ochish",
+   "subtitle": "t.me havolalarini chat va xabarlarga aylantirish"
+  },
+  "search_messages": {
+   "title": "Xabarlarni qidirish",
+   "subtitle": "Chatlar bo'ylab xabarlarni topish"
+  },
+  "list_topics": {
+   "title": "Forum mavzulari",
+   "subtitle": "Forum guruhlari mavzulari"
+  },
+  "translate": {
+   "title": "Tarjima qilish",
+   "subtitle": "Xabarlar yoki matnni tarjima qilish"
+  },
+  "draft_message": {
+   "title": "Xabar qoralamasi",
+   "subtitle": "Matnni yubormasdan kiritish maydoniga qo'yish"
+  },
+  "read_draft": {
+   "title": "Qoralamani o'qish",
+   "subtitle": "Foydalanuvchi chatga yozgan, lekin yubormagan matn"
+  },
+  "quick_replies": {
+   "title": "Tezkor javoblar",
+   "subtitle": "Telegram Business yorliqlari"
+  },
+  "send_quick_reply": {
+   "title": "Tezkor javoblarni yuborish",
+   "subtitle": "Saqlangan /yorliqni yuborish"
+  },
+  "send_message": {
+   "title": "Xabarlarni yuborish",
+   "subtitle": "Javob, ovozsiz va rejalashtirilgan xabarlar ham"
+  },
+  "edit_message": {
+   "title": "Xabarlarni tahrirlash",
+   "subtitle": "O'zingiz yuborgan xabarlarni o'zgartirish"
+  },
+  "delete_messages": {
+   "title": "Xabarlarni o'chirish",
+   "subtitle": "Faqat o'zingiz uchun yoki hamma uchun"
+  },
+  "manage_scheduled": {
+   "title": "Rejalashtirilgan xabarlarni boshqarish",
+   "subtitle": "Hozir yuborish yoki bekor qilish"
+  },
+  "forward_messages": {
+   "title": "Xabarlarni uzatish",
+   "subtitle": "Bir chatdan boshqasiga"
+  },
+  "react": {
+   "title": "Reaktsiya bildirish",
+   "subtitle": "Xabarlarga emoji reaktsiyalar"
+  },
+  "send_poll": {
+   "title": "So'rovnomalar yuborish",
+   "subtitle": "So'rovnomalar va viktorinalar"
+  },
+  "send_checklist": {
+   "title": "Cheklistlar yuborish",
+   "subtitle": "Odamlar belgilay oladigan vazifalar ro'yxati"
+  },
+  "update_checklist": {
+   "title": "Cheklistlarni yangilash",
+   "subtitle": "Vazifalarni belgilash yoki qo'shish"
+  },
+  "send_location": {
+   "title": "Joylashuv yuborish",
+   "subtitle": "Xaritadagi nuqta yoki joy"
+  },
+  "send_sticker": {
+   "title": "Stikerlar yuborish",
+   "subtitle": "Emojiga mos stiker"
+  },
+  "send_custom_emoji": {
+   "title": "Maxsus emoji yuborish",
+   "subtitle": "Maxsus emoji to'plamidagi emojilardan iborat xabar"
+  },
+  "send_dice": {
+   "title": "Kubik yuborish",
+   "subtitle": "Animatsion kubik, dart va boshqalar"
+  },
+  "sticker_sets": {
+   "title": "Stiker to'plamlari",
+   "subtitle": "Stiker va emoji to'plamlaringiz"
+  },
+  "add_sticker_set": {
+   "title": "Stiker to'plamlarini qo'shish",
+   "subtitle": "Stiker yoki emojilarni o'rnatish"
+  },
+  "remove_sticker_set": {
+   "title": "Stiker to'plamlarini olib tashlash",
+   "subtitle": "To'plamni olib tashlash yoki arxivlash"
+  },
+  "set_emoji_status": {
+   "title": "Emoji holatini o'zgartirish",
+   "subtitle": "Premium holat emojisini o'rnatish yoki olib tashlash"
+  },
+  "chat_themes": {
+   "title": "Chat mavzularini ko'rish",
+   "subtitle": "Mavzular va chat ko'rinishi ro'yxati"
+  },
+  "set_chat_theme": {
+   "title": "Chat mavzularini o'zgartirish",
+   "subtitle": "Chat mavzusini o'rnatish yoki olib tashlash"
+  },
+  "wallpapers": {
+   "title": "Fon rasmlarini ko'rish",
+   "subtitle": "Telegram fon rasmlari ro'yxati"
+  },
+  "set_chat_wallpaper": {
+   "title": "Chat fon rasmlarini o'zgartirish",
+   "subtitle": "Chat fonini o'rnatish yoki olib tashlash"
+  },
+  "app_appearance": {
+   "title": "Ilova ko'rinishini ko'rish",
+   "subtitle": "Mavzu, ranglar, fon, matn o'lchami"
+  },
+  "set_app_appearance": {
+   "title": "Ilova ko'rinishini o'zgartirish",
+   "subtitle": "Mavzu, ranglar, fon, kun yoki tun rejimi, matn o'lchamini almashtirish"
+  },
+  "create_app_theme": {
+   "title": "Mavzular yaratish",
+   "subtitle": "Foydalanuvchining o'z mavzusini yaratib qo'llash"
+  },
+  "remove_app_theme": {
+   "title": "Mavzularni olib tashlash",
+   "subtitle": "Bulutli mavzuni mavzular ro'yxatidan olib tashlash"
+  },
+  "app_icon": {
+   "title": "Ilova ikonkasi",
+   "subtitle": "Telegramning Dock ikonkasini ko'rish yoki o'zgartirish"
+  },
+  "app_language": {
+   "title": "Ilova tili",
+   "subtitle": "Telegram interfeysi tili"
+  },
+  "set_app_language": {
+   "title": "Ilova tilini o'zgartirish",
+   "subtitle": "Interfeys tilini almashtirish"
+  },
+  "boost_status": {
+   "title": "Boostlarni ko'rish",
+   "subtitle": "Kanalning boost darajasi"
+  },
+  "boosters": {
+   "title": "Boost qiluvchilar",
+   "subtitle": "Kanal yoki guruhni kim boost qiladi"
+  },
+  "chat_stats": {
+   "title": "Statistikani ko'rish",
+   "subtitle": "Kanal va guruh statistikasi"
+  },
+  "message_stats": {
+   "title": "Post statistikasini ko'rish",
+   "subtitle": "Postning ko'rishlari, uzatishlari va reaktsiyalari"
+  },
+  "recent_calls": {
+   "title": "So'nggi qo'ng'iroqlarni ko'rish",
+   "subtitle": "Qo'ng'iroqlar tarixi"
+  },
+  "voice_chat": {
+   "title": "Ovozli chatlarni ko'rish",
+   "subtitle": "Chatning jonli ovozli chati"
+  },
+  "join_voice_chat": {
+   "title": "Ovozli chatlarga qo'shilish",
+   "subtitle": "Jonli ovozli chatni ochish va qo'shilish"
+  },
+  "vote_poll": {
+   "title": "So'rovnomalarda ovoz berish",
+   "subtitle": "So'rovnomada javoblarni tanlash"
+  },
+  "close_poll": {
+   "title": "So'rovnomalarni yopish",
+   "subtitle": "O'zingiz boshlagan so'rovnomani to'xtatish"
+  },
+  "send_file": {
+   "title": "Fayllar yuborish",
+   "subtitle": "VM dagi fayllarni hujjat, rasm yoki ovoz sifatida"
+  },
+  "download_media": {
+   "title": "Mediani yuklab olish",
+   "subtitle": "Xabar fayllarini VMga saqlash"
+  },
+  "downloads": {
+   "title": "Yuklab olinganlar",
+   "subtitle": "Telegram yuklab olgan fayllar"
+  },
+  "download_control": {
+   "title": "Yuklab olishni to'xtatish yoki bekor qilish",
+   "subtitle": "Yuklanayotgan faylni to'xtatish, davom ettirish yoki bekor qilish"
+  },
+  "start_download": {
+   "title": "Faylni yuklab olish",
+   "subtitle": "Xabardagi faylni shu Macga yuklab olish"
+  },
+  "reveal_download": {
+   "title": "Finderda ko'rsatish",
+   "subtitle": "Yuklab olingan faylni Finderda ko'rsatish"
+  },
+  "export_chat": {
+   "title": "Chatlarni eksport qilish",
+   "subtitle": "Chat tarixini faylga saqlash"
+  },
+  "export_chat_html": {
+   "title": "Chatni HTML sifatida eksport qilish",
+   "subtitle": "Telegramning mediali to'liq HTML eksporti"
+  },
+  "mark_read": {
+   "title": "O'qilgan deb belgilash",
+   "subtitle": "Chatning o'qilmagan belgisini tozalash"
+  },
+  "mark_unread": {
+   "title": "O'qilmagan deb belgilash",
+   "subtitle": "Chatga o'qilmagan belgisini qo'yish"
+  },
+  "mark_all_read": {
+   "title": "Hammasini o'qilgan deb belgilash",
+   "subtitle": "Barcha o'qilmagan belgilarni tozalash"
+  },
+  "mute_chat": {
+   "title": "Chatlarni ovozsiz qilish",
+   "subtitle": "Chat bildirishnomalarini o'zgartirish"
+  },
+  "notification_settings": {
+   "title": "Bildirishnoma sozlamalari",
+   "subtitle": "Umumiy bildirishnoma parametrlarini ko'rish"
+  },
+  "notification_exceptions": {
+   "title": "Bildirishnoma istisnolari",
+   "subtitle": "O'z bildirishnoma sozlamasi bor chatlar"
+  },
+  "set_notifications": {
+   "title": "Bildirishnoma standartlarini o'zgartirish",
+   "subtitle": "Muayyan turdagi barcha chatlar uchun bildirishnomalar"
+  },
+  "set_reaction_notifications": {
+   "title": "Reaktsiya bildirishnomalari",
+   "subtitle": "Kimning reaktsiyalari sizga xabar beradi"
+  },
+  "archive_chat": {
+   "title": "Chatlarni arxivlash",
+   "subtitle": "Chatlarni arxivga o'tkazish va qaytarish"
+  },
+  "pin_chat": {
+   "title": "Chatlarni mahkamlash",
+   "subtitle": "Chatlar ro'yxatida chatlarni mahkamlash va yechish"
+  },
+  "pin_message": {
+   "title": "Xabarlarni mahkamlash",
+   "subtitle": "Chatlarda xabarlarni mahkamlash va yechish"
+  },
+  "unpin_all": {
+   "title": "Hammasini yechish",
+   "subtitle": "Chatning mahkamlangan xabarlarini tozalash"
+  },
+  "create_folder": {
+   "title": "Jildlar yaratish",
+   "subtitle": "Tanlangan chatlar bilan yangi chat jildlari"
+  },
+  "edit_folder": {
+   "title": "Jildlarni tahrirlash",
+   "subtitle": "Jildlarni qayta nomlash, chat qo'shish va olib tashlash"
+  },
+  "delete_folder": {
+   "title": "Jildlarni o'chirish",
+   "subtitle": "Jildni olib tashlash; chatlar qoladi"
+  },
+  "clear_history": {
+   "title": "Tarixni tozalash",
+   "subtitle": "Chatning barcha xabarlarini o'chirish"
+  },
+  "auto_delete": {
+   "title": "Xabarlarni avtomatik o'chirish",
+   "subtitle": "Chatning avtomatik o'chirish taymerini o'rnatish"
+  },
+  "default_auto_delete": {
+   "title": "Standart avtomatik o'chirish",
+   "subtitle": "Yangi chatlar uchun avtomatik o'chirish taymeri"
+  },
+  "delete_chat": {
+   "title": "Chatlarni o'chirish",
+   "subtitle": "Chatlarni tark etish va o'chirish"
+  },
+  "create_topic": {
+   "title": "Mavzular yaratish",
+   "subtitle": "Forum guruhlarida yangi mavzular"
+  },
+  "edit_topic": {
+   "title": "Mavzularni tahrirlash",
+   "subtitle": "Forum mavzularini qayta nomlash, yopish va qayta ochish"
+  },
+  "create_group": {
+   "title": "Guruhlar yaratish",
+   "subtitle": "Tanlangan odamlar bilan yangi guruhlar"
+  },
+  "create_channel": {
+   "title": "Kanallar yaratish",
+   "subtitle": "Yangi e'lon kanallari"
+  },
+  "add_members": {
+   "title": "A'zolar qo'shish",
+   "subtitle": "Odamlarni guruh va kanallarga taklif qilish"
+  },
+  "remove_member": {
+   "title": "A'zolarni chiqarish",
+   "subtitle": "Guruhdan kimnidir chiqarish"
+  },
+  "edit_chat": {
+   "title": "Chatlarni tahrirlash",
+   "subtitle": "Guruhlarni qayta nomlash, tavsifni o'zgartirish"
+  },
+  "invite_link": {
+   "title": "Taklif havolalari",
+   "subtitle": "Taklif havolalarini yaratish"
+  },
+  "chat_members": {
+   "title": "Guruh a'zolari",
+   "subtitle": "Guruh va kanallarning a'zolari va adminlari"
+  },
+  "removed_members": {
+   "title": "Chiqarilgan a'zolar",
+   "subtitle": "Guruh yoki kanaldan bloklangan foydalanuvchilar"
+  },
+  "join_chat": {
+   "title": "Chatlarga qo'shilish",
+   "subtitle": "Ommaviy guruh, kanal va taklif havolalari orqali qo'shilish"
+  },
+  "leave_chat": {
+   "title": "Chatlarni tark etish",
+   "subtitle": "Guruh va kanallarni tark etish"
+  },
+  "search_public": {
+   "title": "Ommaviy chatlarni topish",
+   "subtitle": "Ommaviy kanal, guruh va botlarni nomi bo'yicha"
+  },
+  "similar_channels": {
+   "title": "O'xshash kanallar",
+   "subtitle": "O'qiydigan kanalingizga o'xshash kanallar"
+  },
+  "list_contacts": {
+   "title": "Kontaktlar ro'yxati",
+   "subtitle": "Kontaktlaringiz va ularning oxirgi onlayn vaqti"
+  },
+  "send_contact": {
+   "title": "Kontaktlarni ulashish",
+   "subtitle": "Kimningdir kontakt kartasini yuborish"
+  },
+  "add_contact": {
+   "title": "Kontaktlar qo'shish",
+   "subtitle": "Odamlarni kontaktlaringizga saqlash"
+  },
+  "delete_contact": {
+   "title": "Kontaktlarni o'chirish",
+   "subtitle": "Odamlarni kontaktlaringizdan olib tashlash"
+  },
+  "block_user": {
+   "title": "Odamlarni bloklash",
+   "subtitle": "Foydalanuvchilarni bloklash va blokdan chiqarish"
+  },
+  "list_blocked": {
+   "title": "Bloklanganlar ro'yxati",
+   "subtitle": "Siz bloklagan odamlar"
+  },
+  "news_feed": {
+   "title": "Yangiliklarni o'qish",
+   "subtitle": "Yangiliklar bo'limidagi postlar: Qo'shilgan va Siz uchun"
+  },
+  "search_news": {
+   "title": "Yangiliklarni qidirish",
+   "subtitle": "Yangiliklar bo'limidagiga o'xshash postlar"
+  },
+  "news_feedback": {
+   "title": "Yangiliklar bo'yicha fikr",
+   "subtitle": "Shunday postlar ko'proq yoki kamroq bo'lsin"
+  },
+  "news_interests": {
+   "title": "Yangiliklar mavzulari",
+   "subtitle": "\"Siz uchun\" lentasi kuzatadigan mavzular"
+  },
+  "search_posts": {
+   "title": "Ommaviy postlarni qidirish",
+   "subtitle": "Ommaviy kanallarda umumiy qidiruv, faqat bepul qidiruvlar"
+  },
+  "bot_commands": {
+   "title": "Bot buyruqlari",
+   "subtitle": "Bot nimalar qila oladi"
+  },
+  "start_bot": {
+   "title": "Botlarni ishga tushirish",
+   "subtitle": "Botni start havolasi bilan ochish"
+  },
+  "press_button": {
+   "title": "Tugmalarni bosish",
+   "subtitle": "Bot xabarlari ostidagi tugmalar"
+  },
+  "inline_query": {
+   "title": "Inline botlar",
+   "subtitle": "@gif yoki @wiki kabi inline botlardan so'rash"
+  },
+  "send_inline_result": {
+   "title": "Inline natijalarni yuborish",
+   "subtitle": "Inline botdan natijani yuborish"
+  },
+  "list_stories": {
+   "title": "Hikoyalar ro'yxati",
+   "subtitle": "Kim hikoya joylagan"
+  },
+  "search_stories": {
+   "title": "Hikoyalarni qidirish",
+   "subtitle": "Hashtegli ommaviy hikoyalar"
+  },
+  "read_stories": {
+   "title": "Hikoyalarni o'qish",
+   "subtitle": "Odam yoki kanal hikoyalari"
+  },
+  "post_story": {
+   "title": "Hikoyalar joylash",
+   "subtitle": "Rasmli hikoya ulashish"
+  },
+  "story_viewers": {
+   "title": "Hikoya ko'ruvchilari",
+   "subtitle": "Hikoyangizni kim ko'rgan va reaktsiya bildirgan"
+  },
+  "react_story": {
+   "title": "Hikoyalarga reaktsiya bildirish",
+   "subtitle": "Kimningdir hikoyasiga yoqtirish bildirish"
+  },
+  "reply_story": {
+   "title": "Hikoyalarga javob berish",
+   "subtitle": "Kimningdir hikoyasiga javob yozish"
+  },
+  "delete_story": {
+   "title": "Hikoyalarni o'chirish",
+   "subtitle": "Hikoyalaringizdan birini olib tashlash"
+  },
+  "my_profile": {
+   "title": "Profilingiz",
+   "subtitle": "Ism, username, bio va telefon raqam"
+  },
+  "premium_limits": {
+   "title": "Telegram limitlari",
+   "subtitle": "Bepul va Premium limitlar"
+  },
+  "profile_photo": {
+   "title": "Profil rasmlari",
+   "subtitle": "Kimningdir avatarini ko'rish"
+  },
+  "stars_balance": {
+   "title": "Stars balansi",
+   "subtitle": "Telegram Stars hisobingiz"
+  },
+  "stars_history": {
+   "title": "Stars tarixi",
+   "subtitle": "Stars qayerdan kelgan va qayerga ketgan"
+  },
+  "message_counts": {
+   "title": "Xabarlarni sanash",
+   "subtitle": "Nechta, turi, yuboruvchisi yoki sanasi bo'yicha"
+  },
+  "member_info": {
+   "title": "A'zo tafsilotlari",
+   "subtitle": "Qo'shilgan sana, rol va kim tayinlagani"
+  },
+  "peer_trust_info": {
+   "title": "Akkauntni tekshirish",
+   "subtitle": "Bu akkaunt ishonchlimi?"
+  },
+  "audience_stats": {
+   "title": "Auditoriya statistikasi",
+   "subtitle": "Tillar, soatlar, manbalar, tendentsiyalar"
+  },
+  "public_shares": {
+   "title": "Ommaviy ulashishlar",
+   "subtitle": "Postni yoki hikoyani kim qayta joylagan"
+  },
+  "giveaway_status": {
+   "title": "Giveaway holati",
+   "subtitle": "Sovrinlar, qoidalar va yutgan-yutmaganingiz"
+  },
+  "post_author": {
+   "title": "Post muallifi",
+   "subtitle": "Kanal postini kim imzolagan"
+  },
+  "gift_code_info": {
+   "title": "Sovg'a kodini tekshirish",
+   "subtitle": "Premium sovg'a havolasida nima borligi"
+  },
+  "account_checkup": {
+   "title": "Xavfsizlik tekshiruvi",
+   "subtitle": "Akkauntingiz qanchalik himoyalangan"
+  },
+  "collectible_info": {
+   "title": "Fragment qidiruvi",
+   "subtitle": "Kolleksion usernamelar va raqamlar"
+  },
+  "export_stars_history": {
+   "title": "Stars tarixini eksport qilish",
+   "subtitle": "Tranzaktsiyalarni CSV faylga saqlash"
+  },
+  "stars_subscriptions": {
+   "title": "Stars obunalari",
+   "subtitle": "Pullik kanallar va botlar"
+  },
+  "profile_gifts": {
+   "title": "Sovg'alar",
+   "subtitle": "Profildagi sovg'alar"
+  },
+  "update_profile": {
+   "title": "Profilni tahrirlash",
+   "subtitle": "Ism va bioni o'zgartirish"
+  },
+  "set_photo": {
+   "title": "Profil va chat rasmlari",
+   "subtitle": "O'zingizning yoki guruh rasmini o'zgartirish"
+  },
+  "active_sessions": {
+   "title": "Faol seanslar",
+   "subtitle": "Akkauntingizga kirgan qurilmalar"
+  },
+  "web_sessions": {
+   "title": "Ulangan veb-saytlar",
+   "subtitle": "Telegram orqali kirgan veb-saytlar"
+  },
+  "privacy_settings": {
+   "title": "Maxfiylik sozlamalari",
+   "subtitle": "Sizni kim ko'ra oladi va yoza oladi"
+  },
+  "set_privacy": {
+   "title": "Maxfiylikni o'zgartirish",
+   "subtitle": "Raqamingiz, oxirgi onlayn vaqt, rasm va boshqalarni kim ko'radi"
+  },
+  "call": {
+   "title": "Qo'ng'iroqlarni boshlash",
+   "subtitle": "Ovozli va video qo'ng'iroqlar"
+  },
+  "set_admin": {
+   "title": "Adminlar",
+   "subtitle": "Adminlikka tayinlash yoki olib tashlash"
+  },
+  "member_tag": {
+   "title": "A'zo tegi",
+   "subtitle": "Guruhda a'zo tegini o'rnatish yoki olib tashlash"
+  },
+  "restrict_member": {
+   "title": "A'zolarni cheklash",
+   "subtitle": "Kimnidir ovozsiz qilish, cheklash yoki bloklash"
+  },
+  "chat_permissions": {
+   "title": "Chat ruxsatlari",
+   "subtitle": "A'zolar nima qila oladi, sekin rejim"
+  },
+  "group_sticker_set": {
+   "title": "Guruh stiker to'plami",
+   "subtitle": "Guruh stiker to'plamini o'rnatish yoki olib tashlash"
+  },
+  "channel_direct_messages": {
+   "title": "Kanal to'g'ridan-to'g'ri xabarlari",
+   "subtitle": "Odamlar kanalga yozishi va post taklif qilishi mumkin"
+  },
+  "suggested_posts": {
+   "title": "Taklif qilingan postlar",
+   "subtitle": "Odamlar kanalingiz uchun taklif qilgan postlar"
+  },
+  "review_suggested_post": {
+   "title": "Taklif qilingan postlarni ko'rib chiqish",
+   "subtitle": "Taklif qilingan postni nashr etish yoki rad etish"
+  },
+  "my_boosts": {
+   "title": "Sizning boostlaringiz",
+   "subtitle": "Boostlaringiz qaysi kanallarni qo'llab-quvvatlashini ko'rish"
+  },
+  "give_boost": {
+   "title": "Boost berish",
+   "subtitle": "Kanal yoki guruhni boost qilish"
+  },
+  "join_requests": {
+   "title": "Qo'shilish so'rovlari",
+   "subtitle": "Guruh yoki kanalga qo'shilmoqchi bo'lganlarni ko'rish"
+  },
+  "review_join_request": {
+   "title": "Qo'shilish so'rovlarini tasdiqlash",
+   "subtitle": "Odamlarni kiritish yoki rad etish"
+  },
+  "admin_log": {
+   "title": "So'nggi harakatlar",
+   "subtitle": "Guruh yoki kanalda adminlar va a'zolar nima qilgan"
+  },
+  "chat_options": {
+   "title": "Chat parametrlari",
+   "subtitle": "Yangi a'zolar uchun avvalgi xabarlar, imzolangan postlar"
+  },
+  "message_link": {
+   "title": "Xabar havolalari",
+   "subtitle": "Xabarga t.me havolasini olish"
+  },
+  "read_receipts": {
+   "title": "O'qilganlik belgilari",
+   "subtitle": "Xabarni kim o'qigan"
+  },
+  "reaction_list": {
+   "title": "Reaktsiyalar ro'yxati",
+   "subtitle": "Kim va qanday reaktsiya bildirgan"
+  },
+  "scheduled_messages": {
+   "title": "Rejalashtirilgan xabarlar",
+   "subtitle": "Yuborilishini kutayotganlarni ko'rish"
+  },
+  "common_groups": {
+   "title": "Umumiy guruhlar",
+   "subtitle": "Kimdir bilan umumiy guruhlar"
+  },
+  "set_username": {
+   "title": "Usernamelar",
+   "subtitle": "O'zingizning yoki chatning usernameini o'zgartirish"
+  },
+  "usernames": {
+   "title": "Usernamelar",
+   "subtitle": "Qo'shimcha usernamelarni ko'rish, yashirish, ko'rsatish va tartiblash"
+  },
+  "open_in_app": {
+   "title": "Telegramda ochish",
+   "subtitle": "Ekran, bot va havolalarni ilovada ochish"
+  },
+  "business_settings": {
+   "title": "Biznes sozlamalari",
+   "subtitle": "Ish vaqti, manzil, salomlashish, javob, intro, chatbot"
+  },
+  "set_business_hours": {
+   "title": "Ish vaqti",
+   "subtitle": "Ish vaqtini o'rnatish yoki olib tashlash"
+  },
+  "set_business_location": {
+   "title": "Biznes manzili",
+   "subtitle": "Profildagi manzil"
+  },
+  "set_greeting_message": {
+   "title": "Salomlashish xabari",
+   "subtitle": "Yangi chatlarga avtomatik javob"
+  },
+  "set_away_message": {
+   "title": "Yo'qlik xabari",
+   "subtitle": "Yo'qligingizda avtomatik javob"
+  },
+  "set_business_intro": {
+   "title": "Biznes intro",
+   "subtitle": "Odamlar yozishdan oldin ko'radigan matn"
+  },
+  "create_quick_reply": {
+   "title": "Tezkor javoblar yaratish",
+   "subtitle": "Yangi /yorliq saqlash"
+  },
+  "delete_quick_reply": {
+   "title": "Tezkor javoblarni o'chirish",
+   "subtitle": "/yorliqni olib tashlash"
+  },
+  "business_links": {
+   "title": "Chat havolalari",
+   "subtitle": "Siz bilan chat ochadigan biznes havolalari"
+  },
+  "create_business_link": {
+   "title": "Chat havolasini yaratish",
+   "subtitle": "Tayyor xabar bilan chat ochadigan havola"
+  },
+  "edit_business_link": {
+   "title": "Chat havolasini o'zgartirish",
+   "subtitle": "Chat havolasining xabari yoki nomini o'zgartirish"
+  },
+  "delete_business_link": {
+   "title": "Chat havolasini o'chirish",
+   "subtitle": "Chat havolasini ishlamaydigan qilish"
+  },
+  "disconnect_business_bot": {
+   "title": "Chatbotni uzish",
+   "subtitle": "Business chatbotni to'xtatish"
+  },
+  "mini_apps": {
+   "title": "Mini ilovalarni ochish",
+   "subtitle": "Mini ilovalar va veb-sahifalar Telegramda ochiladi"
+  },
+  "mini_app_read": {
+   "title": "Mini ilovani o'qish",
+   "subtitle": "Sahifani va bosish mumkin bo'lgan narsalarni ko'rish"
+  },
+  "mini_app_click": {
+   "title": "Mini ilovada bosish",
+   "subtitle": "Ichidagi havola, tugma va tablarni bosish"
+  },
+  "mini_app_type": {
+   "title": "Mini ilovada yozish",
+   "subtitle": "Maydonlar va qidiruv qutilarini to'ldirish"
+  },
+  "mini_app_scroll": {
+   "title": "Mini ilovani aylantirish",
+   "subtitle": "Uzun sahifalar bo'ylab yurish"
+  },
+  "mini_app_button": {
+   "title": "Mini ilova tugmalari",
+   "subtitle": "Telegramning asosiy, orqaga va sozlamalar tugmalari"
+  },
+  "close_mini_app": {
+   "title": "Mini ilovani yopish",
+   "subtitle": "Ochiq mini ilova, veb-sayt yoki Instant View tabini yopish"
+  },
+  "mini_app_script": {
+   "title": "Mini ilovada kod ishga tushirish",
+   "subtitle": "Boshqa vositalar uddalay olmaydigan ishlar uchun JavaScript"
+  },
+  "folder_links": {
+   "title": "Jild havolalari",
+   "subtitle": "Ulashilgan jildning taklif havolalari"
+  },
+  "add_shared_folder": {
+   "title": "Ulashilgan jild qo'shish",
+   "subtitle": "t.me/addlist havolasini ko'rish yoki unga qo'shilish"
+  },
+  "share_folder": {
+   "title": "Jildni ulashish",
+   "subtitle": "Jild uchun taklif havolasi yaratish"
+  },
+  "revoke_folder_link": {
+   "title": "Jild havolasini o'chirish",
+   "subtitle": "Ulashilgan jild havolasini ishlamaydigan qilish"
+  },
+  "story_archive": {
+   "title": "Hikoyalar arxivi",
+   "subtitle": "Barcha o'tgan hikoyalaringiz"
+  },
+  "show_story_on_profile": {
+   "title": "Profildagi hikoyalar",
+   "subtitle": "Arxivdagi hikoyalarni profilga mahkamlash"
+  },
+  "storage_usage": {
+   "title": "Xotira ishlatilishi",
+   "subtitle": "Telegram keshi qancha joy egallaydi"
+  },
+  "clear_cache": {
+   "title": "Keshni tozalash",
+   "subtitle": "Yuklab olingan media egallagan joyni bo'shatish"
+  },
+  "set_keep_media": {
+   "title": "Mediani saqlash",
+   "subtitle": "Yuklab olingan media qancha vaqt saqlanadi"
+  },
+  "auto_download": {
+   "title": "Avtomatik yuklab olish sozlamalari",
+   "subtitle": "Qaysi media o'zi yuklanadi"
+  },
+  "set_auto_download": {
+   "title": "Avtomatik yuklab olishni o'zgartirish",
+   "subtitle": "Mediani avtomatik yuklashni yoqish yoki o'chirish"
+  },
+  "invite_links": {
+   "title": "Taklif havolalarini boshqarish",
+   "subtitle": "Chatning taklif havolalarini ko'rish"
+  },
+  "edit_invite_link": {
+   "title": "Taklif havolasini tahrirlash",
+   "subtitle": "Nomi, muddati, limiti, tasdiqlash"
+  },
+  "revoke_invite_link": {
+   "title": "Taklif havolasini bekor qilish",
+   "subtitle": "Havolani ishlamaydigan qilish"
+  },
+  "delete_invite_link": {
+   "title": "Bekor qilingan havolalarni o'chirish",
+   "subtitle": "Bekor qilingan taklif havolalarini butunlay olib tashlash"
+  },
+  "invite_link_joins": {
+   "title": "Havola orqali kim qo'shilgan",
+   "subtitle": "Taklif havolasidan foydalangan odamlar"
+  },
+  "report": {
+   "title": "Shikoyat qilish",
+   "subtitle": "Telegramga spam yoki suiiste'mol haqida xabar berish"
+  },
+  "live_locations": {
+   "title": "Jonli joylashuvlar",
+   "subtitle": "Chatda kim jonli joylashuv ulashmoqda"
+  },
+  "inactive_chats": {
+   "title": "Nofaol chatlar",
+   "subtitle": "Endi foydalanmaydigan guruh va kanallaringiz"
+  },
+  "set_forum": {
+   "title": "Mavzular",
+   "subtitle": "Guruhda mavzularni yoqish yoki o'chirish"
+  },
+  "app_settings": {
+   "title": "Ilova sozlamalari",
+   "subtitle": "Quvvat tejash, stikerlar, media, qo'ng'iroqlar, arxiv"
+  },
+  "set_app_settings": {
+   "title": "Ilova sozlamalarini o'zgartirish",
+   "subtitle": "Sozlamalarni kalit bo'yicha o'zgartirish"
+  },
+  "search_settings": {
+   "title": "Sozlamalarni qidirish",
+   "subtitle": "Sozlamalardagi istalgan ekran yoki parametrni topish"
+  },
+  "open_setting": {
+   "title": "Sozlamani ochish",
+   "subtitle": "Sozlamalar ekranini Telegram oynasida ko'rsatish"
+  },
+  "app_version": {
+   "title": "Ilova versiyasi",
+   "subtitle": "Telegramning qaysi versiyasi ishlayapti"
+  },
+  "chat_translation": {
+   "title": "Chatni tarjima qilish",
+   "subtitle": "Chatning Tarjima panelini yoqish"
+  },
+  "do_not_translate": {
+   "title": "Tarjima qilinmasin",
+   "subtitle": "Tarjima paneli o'tkazib yuboradigan tillar"
+  },
+  "poll_option": {
+   "title": "So'rovnoma variantlari",
+   "subtitle": "So'rovnomaga variant qo'shish yoki olib tashlash"
+  },
+  "save_media": {
+   "title": "GIF yoki stikerni saqlash",
+   "subtitle": "Saqlangan GIFlar va sevimli stikerlar"
+  },
+  "delete_member_messages": {
+   "title": "A'zoning hammasini o'chirish",
+   "subtitle": "Bir a'zo yuborgan hamma narsani olib tashlash"
+  },
+  "topic_action": {
+   "title": "Mavzu amallari",
+   "subtitle": "Mavzuni mahkamlash, o'chirish yoki o'qilgan deb belgilash"
+  },
+  "send_as": {
+   "title": "Sifatida yuborish",
+   "subtitle": "O'zingiz yoki kanal nomidan joylash"
+  },
+  "dismiss_chat_bar": {
+   "title": "Chat panelini yopish",
+   "subtitle": "Kontakt qo'shish va shikoyat panelini yashirish"
+  },
+  "chat_settings": {
+   "title": "Chat sozlamalari",
+   "subtitle": "Bildirishnomalar, himoya, qo'shilish qoidalari, reaktsiyalar"
+  },
+  "convert_to_supergroup": {
+   "title": "Superguruhga aylantirish",
+   "subtitle": "Kichik guruhni yangilash"
+  },
+  "start_voice_chat": {
+   "title": "Ovozli chatni boshlash",
+   "subtitle": "Ovozli chat yoki efirni boshlash yoki rejalashtirish"
+  },
+  "contact_note": {
+   "title": "Kontakt izohi",
+   "subtitle": "Kontakt haqida shaxsiy izoh"
+  },
+  "saved_messages_view": {
+   "title": "Saqlangan xabarlar ko'rinishi",
+   "subtitle": "Saqlangan xabarlarni chat bo'yicha guruhlash yoki guruhlamaslik"
+  },
+  "hide_ads": {
+   "title": "Reklamani yashirish",
+   "subtitle": "Kanallardagi homiylik xabarlari"
+  },
+  "similar_bots": {
+   "title": "O'xshash botlar",
+   "subtitle": "Shunga o'xshash botlar"
+  },
+  "chat_business_bot": {
+   "title": "Chatdagi chatbot",
+   "subtitle": "Bitta chatda chatbotingizni to'xtatish yoki olib tashlash"
+  },
+  "name_color": {
+   "title": "Ism ranglari",
+   "subtitle": "Ismingiz va profil ranglari yoki kanalniki"
+  },
+  "affiliate_programs": {
+   "title": "Botlar hamkorlik dasturlari",
+   "subtitle": "Botlarni ulashib Stars ishlash"
+  },
+  "story_albums": {
+   "title": "Hikoya albomlari",
+   "subtitle": "Profildagi hikoyalarni guruhlash"
+  },
+  "main_profile_tab": {
+   "title": "Profilning birinchi tabi",
+   "subtitle": "Profilingiz qaysi tabda ochiladi"
+  },
+  "suggest_birthday": {
+   "title": "Tug'ilgan kunni taklif qilish",
+   "subtitle": "Kontaktga uning tug'ilgan kunini taklif qilish"
+  },
+  "fact_check": {
+   "title": "Faktlarni tekshirish",
+   "subtitle": "Xabarga faktlarni tekshirishni qo'shish yoki olib tashlash"
+  },
+  "antispam_mistake": {
+   "title": "Antispam xatolari haqida xabar berish",
+   "subtitle": "Telegramga antispam xato qilganini aytish"
+  },
+  "revenue": {
+   "title": "Daromad",
+   "subtitle": "Kanal, bot yoki siz ishlagan Stars va TON"
+  },
+  "notification_sounds": {
+   "title": "Bildirishnoma ovozlari",
+   "subtitle": "Chatlar uchun maxsus ohanglar"
+  },
+  "contact_photo": {
+   "title": "Kontakt rasmlari",
+   "subtitle": "Kimningdir rasmini o'rnatish yoki taklif qilish"
+  },
+  "my_sticker_sets": {
+   "title": "Stiker to'plamlari yaratish",
+   "subtitle": "O'zingizning stiker va emoji to'plamlaringizni yaratish"
+  },
+  "import_chat": {
+   "title": "Chatlarni import qilish",
+   "subtitle": "WhatsApp va boshqa ilovalardan chatlarni ko'chirish"
+  },
+  "communities": {
+   "title": "Hamjamiyatlar",
+   "subtitle": "Bitta hamjamiyatga yig'ilgan guruh va kanallar"
+  },
+  "share_live_location": {
+   "title": "Jonli joylashuvni ulashish",
+   "subtitle": "Chatda harakatlanuvchi joylashuvni ulashish"
+  },
+  "my_bots": {
+   "title": "Mening botlarim",
+   "subtitle": "@BotFather bilan yaratgan botlaringiz"
+  },
+  "network_usage": {
+   "title": "Tarmoq ishlatilishi",
+   "subtitle": "Telegram yuborgan va qabul qilgan ma'lumotlar"
+  },
+  "my_location": {
+   "title": "Bu Macning joylashuvi",
+   "subtitle": "Mac hozir qayerda"
+  },
+  "qr_code": {
+   "title": "QR-kodlar",
+   "subtitle": "Havola va chatlar uchun Telegram uslubidagi QR-kodlar"
+  },
+  "personal_channel": {
+   "title": "Shaxsiy kanal",
+   "subtitle": "Profilingizda ko'rsatiladigan kanal"
+  },
+  "profile_music": {
+   "title": "Profil musiqasi",
+   "subtitle": "Profilingizda ko'rsatiladigan treklar"
+  },
+  "poll_voters": {
+   "title": "So'rovnoma natijalari",
+   "subtitle": "So'rovnomadagi ovozlar va ovoz berganlar"
+  },
+  "contact_birthdays": {
+   "title": "Kontaktlarning tug'ilgan kunlari",
+   "subtitle": "Kimning tug'ilgan kuni yaqinlashmoqda"
+  },
+  "switch_account": {
+   "title": "Akkauntni almashtirish",
+   "subtitle": "Shu suhbat akkauntini oldinga chiqarish"
+  },
+  "search_sticker_sets": {
+   "title": "Stiker to'plamlarini topish",
+   "subtitle": "Telegramning stiker va emoji to'plamlarini qidirish"
+  },
+  "featured_sticker_sets": {
+   "title": "Trenddagi stiker to'plamlari",
+   "subtitle": "Telegram hozir tavsiya qilayotgan to'plamlar"
+  },
+  "quick_reaction": {
+   "title": "Tezkor reaktsiya",
+   "subtitle": "Ikki marta bosganda yuboriladigan reaktsiya"
+  },
+  "edit_story": {
+   "title": "Hikoyani tahrirlash",
+   "subtitle": "Hikoyangiz izohini o'zgartirish"
+  },
+  "hide_stories": {
+   "title": "Hikoyalarni yashirish",
+   "subtitle": "Kimningdir hikoyalarini hikoyalar panelidan chiqarish"
+  },
+  "my_profile_photos": {
+   "title": "Profil rasmlaringiz",
+   "subtitle": "Profil rasmlarini ko'rish, o'chirish yoki qaytarish"
+  },
+  "archive_settings": {
+   "title": "Arxiv sozlamalari",
+   "subtitle": "Arxiv yangi xabarlarga qanday munosabatda bo'ladi"
+  },
+  "reorder_folders": {
+   "title": "Jildlar tartibini o'zgartirish",
+   "subtitle": "Chat jildlari tartibini o'zgartirish"
+  },
+  "saved_stickers": {
+   "title": "Saqlangan stikerlar va GIFlar",
+   "subtitle": "Sevimlilar, saqlangan GIFlar, so'nggi stikerlar"
+  },
+  "folder_tags": {
+   "title": "Jild teglari",
+   "subtitle": "Chatlarda jildning rangli teglarini ko'rsatish"
+  },
+  "close_friends": {
+   "title": "Yaqin do'stlar",
+   "subtitle": "Yaqin do'stlar hikoyalarini kim ko'radi"
+  },
+  "privacy_exceptions": {
+   "title": "Maxfiylik istisnolari",
+   "subtitle": "Kimdir bilan doim yoki hech qachon ulashish"
+  },
+  "frequent_contacts": {
+   "title": "Tez-tez yozishadigan kontaktlar",
+   "subtitle": "Eng ko'p gaplashadigan odamlaringiz"
+  },
+  "clear_call_history": {
+   "title": "Qo'ng'iroqlar tarixini tozalash",
+   "subtitle": "Qo'ng'iroqlar ro'yxatini o'chirish"
+  },
+  "story_stealth": {
+   "title": "Yashirin rejim",
+   "subtitle": "Hikoyalarni ro'yxatga tushmasdan ko'rish"
+  },
+  "arrange_profile_gift": {
+   "title": "Profil sovg'alarini tartiblash",
+   "subtitle": "Profildagi sovg'alarni yashirish, ko'rsatish yoki mahkamlash"
+  },
+  "reorder_sticker_sets": {
+   "title": "Stiker to'plamlari tartibini o'zgartirish",
+   "subtitle": "O'rnatilgan to'plamlar tartibini o'zgartirish"
+  },
+  "unread_mentions": {
+   "title": "O'qilmagan eslatmalar va reaktsiyalar",
+   "subtitle": "Siz ko'rmagan eslatmalar va reaktsiyalar"
+  },
+  "muted_chats": {
+   "title": "Ovozsiz chatlar",
+   "subtitle": "Qaysi chatlar ovozsiz va qachongacha"
+  },
+  "screenshot": {
+   "title": "Skrinshot",
+   "subtitle": "Telegram oynasini VMga suratga olish"
+  },
+  "player_state": {
+   "title": "Pleyer",
+   "subtitle": "Telegram pleyeri nimani ijro etmoqda"
+  },
+  "player_control": {
+   "title": "Pleyer boshqaruvi",
+   "subtitle": "Ijro, pauza, o'tkazish va tezlik"
+  },
+  "call_state": {
+   "title": "Qo'ng'iroq",
+   "subtitle": "Davom etayotgan qo'ng'iroq"
+  },
+  "call_control": {
+   "title": "Qo'ng'iroq boshqaruvi",
+   "subtitle": "Ovozni o'chirish, kamera va ekranni ulashish"
+  },
+  "end_call": {
+   "title": "Qo'ng'iroqlarni tugatish",
+   "subtitle": "Davom etayotgan qo'ng'iroqni yakunlash"
+  },
+  "voice_chat_state": {
+   "title": "Ovozli chat",
+   "subtitle": "Foydalanuvchi ishtirok etayotgan ovozli chat"
+  },
+  "voice_chat_control": {
+   "title": "Ovozli chat boshqaruvi",
+   "subtitle": "Ovozni o'chirish va qo'l ko'tarish"
+  },
+  "leave_voice_chat": {
+   "title": "Ovozli chatlarni tark etish",
+   "subtitle": "Ovozli chatdan chiqish"
+  },
+  "list_shortcuts": {
+   "title": "Yorliqlar",
+   "subtitle": "Yordamchining saqlangan yorliqlari ro'yxati"
+  },
+  "save_shortcut": {
+   "title": "Yorliqni saqlash",
+   "subtitle": "Yordamchi yorlig'ini yaratish yoki tahrirlash"
+  },
+  "pin_shortcut": {
+   "title": "Yorliqni ko'rsatish",
+   "subtitle": "Yordamchida yorliq chipini ko'rsatish yoki yashirish"
+  },
+  "delete_shortcut": {
+   "title": "Yorliqni o'chirish",
+   "subtitle": "Yordamchining saqlangan yorlig'ini o'chirish"
+  },
+  "shortcut_screen": {
+   "title": "Yorliq ekranlari",
+   "subtitle": "Yorliqlar kutubxonasi yoki tahrirlagichni ochish"
+  },
+  "run_shortcut": {
+   "title": "Yorliqni ishga tushirish",
+   "subtitle": "Saqlangan yorliq yoki namunani chatda ishga tushirish"
+  },
+  "widgets_list": {
+   "title": "Chat vidjetlari",
+   "subtitle": "Chatlaringizda yuklangan interaktiv vidjetlar"
+  },
+  "widget_read": {
+   "title": "Vidjetni o'qish",
+   "subtitle": "Uning matni va bosish mumkin bo'lgan narsalarni ko'rish"
+  },
+  "widget_click": {
+   "title": "Vidjetda bosish",
+   "subtitle": "Tugma, katak va canvas nuqtalarini bosish"
+  },
+  "widget_keys": {
+   "title": "Vidjetda tugmalarni bosish",
+   "subtitle": "O'yinlar uchun strelkalar va tugmalar"
+  },
+  "widget_script": {
+   "title": "Vidjetda kod ishga tushirish",
+   "subtitle": "Vidjet sandboxi ichida JavaScript"
+  },
+  "ui_snapshot": {
+   "title": "Ekran boshqaruv elementlarini o'qish",
+   "subtitle": "Ekrandagi tugmalar, o'tkazgichlar, tablar, maydonlar va ro'yxatlar"
+  },
+  "ui_press": {
+   "title": "Boshqaruv elementini bosish",
+   "subtitle": "Ekrandagi tugma, tab, qator yoki o'tkazgichni bosish"
+  },
+  "ui_action": {
+   "title": "Boshqaruv elementi amalidan foydalanish",
+   "subtitle": "\"Javob\" yoki \"Mahkamlash\" kabi nomli amalni bajarish"
+  },
+  "ui_set_value": {
+   "title": "Maydonni to'ldirish yoki o'tkazgichni o'rnatish",
+   "subtitle": "Maydonga yozish, o'tkazgichni yoqish yoki o'chirish, slayderni surish"
+  },
+  "ui_scroll": {
+   "title": "Ro'yxatni aylantirish",
+   "subtitle": "Ekrandagi ro'yxat yoki sahifani aylantirish"
+  },
+  "ui_focus": {
+   "title": "Boshqaruv elementiga fokus berish",
+   "subtitle": "Klaviatura fokusini maydon yoki elementga o'tkazish"
+  },
+  "loom_docs": {
+   "title": "Interfeys hujjatlari",
+   "subtitle": "Telegramning Loom ekranlari qanday yoziladi"
+  },
+  "loom_strings": {
+   "title": "Interfeys matnlari",
+   "subtitle": "Ekranlar uchun mahalliylashtirilgan matnlarni topish"
+  },
+  "loom_list_screens": {
+   "title": "Interfeys ekranlari",
+   "subtitle": "O'zgartirish mumkin bo'lgan ekranlar"
+  },
+  "loom_read_screen": {
+   "title": "Ekranni o'qish",
+   "subtitle": "Ekranning manbasi va shartnomasi"
+  },
+  "loom_check": {
+   "title": "Ekranni tekshirish",
+   "subtitle": "O'zgartirilgan Loom manbasini kompilyatsiya qilish"
+  },
+  "loom_render": {
+   "title": "Ekranni oldindan ko'rish",
+   "subtitle": "Loom manbasini rasmga aylantirish"
+  },
+  "loom_write_screen": {
+   "title": "Telegram interfeysini o'zgartirish",
+   "subtitle": "O'zgartirilgan ekranni qo'llash"
+  },
+  "loom_edit_screen": {
+   "title": "Telegram interfeysini tahrirlash",
+   "subtitle": "Ekranga kichik o'zgartirish kiritish"
+  },
+  "loom_revert_screen": {
+   "title": "Interfeys o'zgarishini bekor qilish",
+   "subtitle": "Asl ekranni qaytarish"
+  },
+  "loom_version": {
+   "title": "Interfeys versiyalari",
+   "subtitle": "Telegramning ekran versiyasi va foydalanuvchi o'zgarishlari"
+  },
+  "loom_pending_changes": {
+   "title": "Qayta qo'llanadigan o'zgarishlar",
+   "subtitle": "Yangilanishdan keyin qayta qo'llash kerak bo'lgan interfeys o'zgarishlari"
+  },
+  "loom_read_components": {
+   "title": "Interfeys komponentlari",
+   "subtitle": "Maxsus ekranlar umumiy ishlatadigan komponentlar"
+  },
+  "loom_write_components": {
+   "title": "Komponentlarni o'zgartirish",
+   "subtitle": "Umumiy komponentlar kutubxonasini almashtirish"
+  },
+  "loom_demo": {
+   "title": "Ekranni ko'rsatish",
+   "subtitle": "Foydalanuvchi uchun jonli ko'rinishni ochish"
+  },
+  "addon_capabilities": {
+   "title": "Nimalar yaratish mumkin",
+   "subtitle": "Qo'shimchalar uchun joylar, ma'lumotlar va cheklovlar"
+  },
+  "addon_list": {
+   "title": "Qo'shimchalar",
+   "subtitle": "Yordamchi yaratganlari, qoralamalar va o'rnatilgan qo'shimchalar"
+  },
+  "addon_new": {
+   "title": "Qo'shimcha boshlash",
+   "subtitle": "Testi bilan ishlaydigan boshlang'ich shablon"
+  },
+  "addon_read": {
+   "title": "Qo'shimchani o'qish",
+   "subtitle": "Qoralama yoki yordamchi yaratgan narsaning fayllari"
+  },
+  "addon_write": {
+   "title": "Qo'shimchani tahrirlash",
+   "subtitle": "Qoralama fayllarini o'zgartirish"
+  },
+  "addon_check": {
+   "title": "Qo'shimchani tekshirish",
+   "subtitle": "Hech narsa ko'rsatmasdan kompilyatsiya va tekshiruv"
+  },
+  "addon_test": {
+   "title": "Qo'shimchani sinash",
+   "subtitle": "Testlari va tezkor sinovni ishga tushirish"
+  },
+  "addon_preview": {
+   "title": "Qo'shimchani oldindan ko'rish",
+   "subtitle": "Qoralamani rasmga aylantirish"
+  },
+  "addon_inspect": {
+   "title": "Ishlayotgan qo'shimchani tekshirish",
+   "subtitle": "Jonli ko'rinishlar, holat, hodisalar, kirish jurnali va vaqtlar"
+  },
+  "addon_apply": {
+   "title": "Qo'shimchani qo'llash",
+   "subtitle": "Uni Telegramga o'rnatish yoki yangilash"
+  },
+  "addon_rollback": {
+   "title": "Qo'shimcha o'zgarishini bekor qilish",
+   "subtitle": "Oldingi versiyaga qaytish"
+  },
+  "addon_history": {
+   "title": "Qo'shimcha tarixi",
+   "subtitle": "Qo'llangan versiyalar"
+  },
+  "addon_set_enabled": {
+   "title": "Qo'shimchani yoqish yoki o'chirish",
+   "subtitle": "Ma'lumotlari saqlanib qoladi"
+  },
+  "addon_remove": {
+   "title": "Qo'shimchani olib tashlash",
+   "subtitle": "Uni va uning ma'lumotlarini o'chiradi"
+  },
+  "addon_request_permission": {
+   "title": "Ruxsat so'rash",
+   "subtitle": "Foydalanuvchi Telegramda javob beradi"
+  }
+ }
+}
