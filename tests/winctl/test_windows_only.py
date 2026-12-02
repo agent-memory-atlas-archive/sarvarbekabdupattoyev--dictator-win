@@ -2,6 +2,7 @@
 HKCU\\Software\\DictatorTests (deleted), a power request released on stop, a uniquely named mutex."""
 import asyncio
 import json
+import os
 import subprocess
 import sys
 import textwrap
@@ -30,7 +31,12 @@ FORM_APP = textwrap.dedent("""
 
 @pytest.fixture
 def form_window(tmp_path):
-    """A private WinForms window (standard controls expose full UI Automation)."""
+    """A private WinForms window (standard controls expose full UI Automation).
+
+    Opt-in (DICTATOR_LIVE_UI=1): the window takes keyboard focus, so whatever the person at the PC types
+    while it is open lands in it and breaks the test (and their typing)."""
+    if os.environ.get("DICTATOR_LIVE_UI") != "1":
+        pytest.skip("live UI test: set DICTATOR_LIVE_UI=1 to run")
     script = tmp_path / "form.ps1"
     script.write_text(FORM_APP, encoding="utf-8")
     title = f"DictatorTest-{uuid.uuid4().hex[:8]}"

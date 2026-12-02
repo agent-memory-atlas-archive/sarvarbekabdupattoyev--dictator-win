@@ -86,7 +86,7 @@ extend-exclude = ["src/dictator/guest/files"]   # verbatim upstream guest files
 # Explicit rule set so a user-level ruff config can't change what "ruff clean" means for this repo.
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "UP", "B"]
-ignore = ["UP035", "UP041", "B008"]
+ignore = ["UP035", "UP041", "B008", "E501", "E731"]   # long prose strings and named lambdas are fine here
 
 [tool.ruff.lint.per-file-ignores]
 "src/dictator/guest/soul.py" = ["E501"]        # prose for the agent, one paragraph per line

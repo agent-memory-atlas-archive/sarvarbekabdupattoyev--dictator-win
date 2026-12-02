@@ -202,13 +202,13 @@ class ShortcutModifiers:
         return ShortcutModifiers(either(self.control), either(self.alt), either(self.shift), either(self.win))
 
     def contains(self, required: ShortcutModifiers) -> bool:
-        return all(_covers(h, r) for h, r in zip(self.sided, required.sided))
+        return all(_covers(h, r) for h, r in zip(self.sided, required.sided, strict=False))
 
     def holds_exactly(self, required: ShortcutModifiers) -> bool:
-        return all(_exact(h, r) for h, r in zip(self.sided, required.sided))
+        return all(_exact(h, r) for h, r in zip(self.sided, required.sided, strict=False))
 
     def overlaps(self, other: ShortcutModifiers) -> bool:
-        return all(_overlap(a, b) for a, b in zip(self.sided, other.sided))
+        return all(_overlap(a, b) for a, b in zip(self.sided, other.sided, strict=False))
 
     @property
     def keycaps(self) -> list[str]:
