@@ -80,7 +80,7 @@ class HarnessConfig:
         return {f.name for f in fields(cls)}
 
     @classmethod
-    def from_json(cls, data: dict[str, Any]) -> "HarnessConfig":
+    def from_json(cls, data: dict[str, Any]) -> HarnessConfig:
         known = cls.field_names()
         kwargs: dict[str, Any] = {}
         defaults = cls()

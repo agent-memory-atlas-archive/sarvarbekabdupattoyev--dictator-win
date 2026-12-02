@@ -43,7 +43,9 @@ def tools():
 
 
 def widget_bundle(folder, name, source):
-    import base64, io, tarfile
+    import base64
+    import io
+    import tarfile
     data = io.BytesIO()
     entry = name + "/widget.loom"
 
@@ -67,7 +69,9 @@ def widget_bundle(folder, name, source):
 
 
 def attach_widget(arguments, send):
-    import contextlib, re, stat
+    import contextlib
+    import re
+    import stat
     root = os.path.expanduser("~/widgets")
     reference = arguments.get("name")
     if not isinstance(reference, str) or "loom" in arguments or "bundle" in arguments or "project" in arguments:
@@ -125,7 +129,9 @@ def attach_file(arguments):
 
 
 def voice_info(path):
-    import array, base64, subprocess
+    import array
+    import base64
+    import subprocess
     try:
         raw = subprocess.run(["ffmpeg", "-v", "quiet", "-i", path, "-f", "s16le", "-ac", "1", "-ar", "8000", "-"], capture_output=True, timeout=120).stdout
     except (OSError, subprocess.SubprocessError):
@@ -165,7 +171,8 @@ def review_files(arguments):
 
 
 def image_inputs(arguments):
-    import base64, mimetypes
+    import base64
+    import mimetypes
     arguments = dict(arguments)
     inputs = []
     for item in (arguments.pop("images", None) or [])[:4]:
@@ -182,7 +189,8 @@ def image_inputs(arguments):
 
 
 def file_upload(arguments):
-    import base64, uuid
+    import base64
+    import uuid
     path = os.path.realpath(os.path.expanduser(str(arguments.get("path") or "")))
     if not os.path.isfile(path):
         return None, "no file at %s" % arguments.get("path")
@@ -237,7 +245,7 @@ def open_attachment(arguments):
     try:
         with urllib.request.urlopen(BASE + "uploads/" + upload, timeout=120) as response:
             payload = json.loads(response.read().decode() or "{}")
-    except urllib.error.HTTPError as error:
+    except urllib.error.HTTPError:
         return False, "no attachment %s; it may have expired" % upload
     except (urllib.error.URLError, OSError, ValueError) as error:
         return False, "harness unreachable: %s" % error

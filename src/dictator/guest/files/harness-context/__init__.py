@@ -2,7 +2,6 @@ import hashlib
 import json
 import re
 
-
 EXPAND = "mcp__harness__expand_history"
 TURN_BUDGET = 96 * 1024
 CATALOG = "\n\nDeferred tool catalog (call schemas via "

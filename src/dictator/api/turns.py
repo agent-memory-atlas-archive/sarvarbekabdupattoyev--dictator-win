@@ -13,10 +13,10 @@ import itertools
 import time
 from typing import Any, AsyncIterator
 
-from ..contracts import AgentEvent, TurnLine
-from ..core.harness import Harness
 from ..agent.link import AgentError, HermesLink, SessionGone
 from ..agent.sessions import AgentSessions, chat_session_key
+from ..contracts import AgentEvent, TurnLine
+from ..core.harness import Harness
 from .history import ChatHistory
 from .uploads import FileUploadStore, UploadLimit
 

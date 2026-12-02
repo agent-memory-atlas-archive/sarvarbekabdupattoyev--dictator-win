@@ -38,7 +38,7 @@ class FakeHermes:
         await resp.prepare(request)
         await resp.write(sse("hermes.tool.progress", {"toolCallId": "c1", "status": "running", "tool": "terminal",
                                                       "emoji": "💻", "label": "ls"}))
-        for i, part in enumerate([self.reply[:3], self.reply[3:]]):
+        for part in [self.reply[:3], self.reply[3:]]:
             await resp.write(sse(data={"id": "chatcmpl-1", "choices": [{"delta": {"content": part}}]}))
             if "chatcmpl-1" in self.stopped:
                 break
@@ -80,8 +80,8 @@ async def test_turn_streams_and_stores_session(setup):
     lines = await collect(turns.message("local-1", "salom"))
     assert lines[0]["turn"]
     assert {"started": True} in lines
-    assert any(l.get("progress", {}).get("tool") == "terminal" for l in lines)
-    assert "".join(l["delta"] for l in lines if "delta" in l) == "Salom!"
+    assert any(x.get("progress", {}).get("tool") == "terminal" for x in lines)
+    assert "".join(x["delta"] for x in lines if "delta" in x) == "Salom!"
     assert lines[-1] == {"reply": "Salom!"}
     assert turns.sessions.get("telegram-chat-local-1") == fake.requests[0]["headers"]["X-Hermes-Session-Id"]
     assert [m["role"] for m in turns.history.messages("local-1")] == ["user", "assistant"]
