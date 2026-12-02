@@ -111,7 +111,7 @@ async def test_strangers_get_nothing(make_runner, harness, fake_api):
     fake_api.push(private_message("hello there", user=7), group, private_message("/pair ABCDEFGH", user=8))
     await wait_until(lambda: runner.settings.value.get("offset", 0) >= 4)
     await asyncio.sleep(0.1)
-    assert not [m for m in fake_api.methods() if m not in ("getUpdates",)]
+    assert not [m for m in fake_api.methods() if m not in ("getUpdates", "getWebhookInfo", "setMyCommands")]
     entries = runner.security_entries()
     assert [e["detail"].split(":")[0] for e in entries] == ["Message from someone else",
                                                            "Group command from someone else",

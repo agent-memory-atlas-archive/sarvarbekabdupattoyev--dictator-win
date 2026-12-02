@@ -61,6 +61,7 @@ class Question:
     answering: bool = False
     answer: str | None = None      # approved | declined (tap made here)
     outcome: str | None = None
+    post_task: asyncio.Task | None = None
     future: asyncio.Future = field(default_factory=lambda: asyncio.get_running_loop().create_future())
 
     def card(self, last_line: str) -> Formatted:
@@ -84,11 +85,14 @@ class BotDesk:
         token = self.by_request.get(request.id) if request.id else None
         q = self.questions.get(token) if token else None
         if q is None:
-            q = await self._post(request)
+            q = self._post(request)
             if q is None:
                 return None
         elif q.answer is not None:
             return ConfirmResult(answer=q.answer, answered_by="bot")  # type: ignore[arg-type]
+        # The card is posted by its own task: cancelling this ask never leaves a half-posted question behind.
+        if q.post_task is not None and not await asyncio.shield(q.post_task):
+            return None
         answer = await asyncio.shield(q.future)
         if answer is None:
             return None
@@ -115,7 +119,7 @@ class BotDesk:
         return (request.kind in REMOTE_KINDS and r.is_running and r.owner is not None
                 and (r.turn_running or request.chat == BOT_CHAT) and not r.lockdown())
 
-    async def _post(self, request: ConfirmRequest) -> Question | None:
+    def _post(self, request: ConfirmRequest) -> Question | None:
         r = self.runner
         if not self.can_ask(request) or r.api is None or r.owner is None:
             return None
@@ -138,16 +142,22 @@ class BotDesk:
             {"text": "✅ " + action[:ACTION_LIMIT], "callback_data": f"y:{token}", "style": "success"},
             {"text": tr("cancel"), "callback_data": f"n:{token}", "style": "danger"},
         ]]}
+        q.post_task = asyncio.ensure_future(self._send_card(q, markup))
+        return q
+
+    async def _send_card(self, q: Question, markup: dict[str, Any]) -> bool:
         try:
             q.message_id = await q.api.send_message(q.owner_chat, q.card(q.footer), reply_markup=markup)
             q.posted = True
         except APIError as e:
             self._forget(q)
-            r.log(f"couldn't post a confirmation to the bot chat: {e}")
-            return None
+            if not q.future.done():
+                q.future.set_result(None)
+            self.runner.log(f"couldn't post a confirmation to the bot chat: {e}")
+            return False
         if q.outcome is not None:  # settled while posting
             await self._edit(q, q.outcome)
-        return q
+        return True
 
     # --- callbacks ---
     async def handle_callback(self, callback: dict[str, Any]) -> bool:
@@ -214,9 +224,10 @@ class BotDesk:
         for q in questions:
             if not q.future.done():
                 q.future.set_result(None)
-            if q.posted and q.outcome is None:
-                q.outcome = "expired"
-                await self._edit(q, "expired")
+            if q.outcome is None:
+                q.outcome = "expired"  # a card still being posted gets the ⌛ edit right after it lands
+                if q.posted:
+                    await self._edit(q, "expired")
 
 
 class NoticeDesk:
