@@ -13,7 +13,6 @@ import time
 from pathlib import Path
 from typing import Any, Callable
 
-
 _locks: dict[Path, threading.RLock] = {}
 _locks_guard = threading.Lock()
 

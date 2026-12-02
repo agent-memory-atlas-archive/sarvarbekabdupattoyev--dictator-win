@@ -70,6 +70,8 @@ def build_harness(mode: str | None = None, headless: bool = False, harness: Harn
         _install_area(h, module, label)
 
     from ..api import server
+    from . import setup
 
+    setup.install(h)
     server.install(h)
     return h
