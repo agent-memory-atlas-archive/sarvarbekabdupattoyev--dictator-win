@@ -1,0 +1,24 @@
+"""Settings pages for the areas (Telegram, bot, dictation, Windows, memory).
+
+`register(harness)` puts a page factory `factory(harness, bridge) -> QWidget` at harness.components["ui.<key>"],
+which window.AreaPage shows. An area that registered its own page keeps it. Each factory shows
+tr("area.unavailable") when its component is missing.
+"""
+from __future__ import annotations
+
+from typing import Any
+
+from . import bot, dictation, memory, telegram, windows
+
+FACTORIES = {
+    "ui.telegram": telegram.build,
+    "ui.bot": bot.build,
+    "ui.dictation": dictation.build,
+    "ui.winctl": windows.build,
+    "ui.memory": memory.build,
+}
+
+
+def register(harness: Any) -> None:
+    for key, factory in FACTORIES.items():
+        harness.components.setdefault(key, factory)

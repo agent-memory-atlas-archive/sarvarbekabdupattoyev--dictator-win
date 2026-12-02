@@ -50,6 +50,26 @@ PROVIDERS = [
 ]
 
 
+def provider_rows() -> list[tuple[str, str, str, str, str]]:
+    """(id, title, base URL, default model, key page) from the proxy's catalog, or the built-in list."""
+    try:
+        from ..proxy.providers import PROVIDERS as CATALOG
+
+        return [(p.id, p.title, p.base_url, p.default_model, p.key_page) for p in CATALOG.values()]
+    except ImportError:
+        return [(pid, title, url, model, "") for pid, title, url, model in PROVIDERS]
+
+
+def has_model_key(h: Harness) -> bool:
+    proxy = h.components.get("proxy")
+    try:
+        if proxy is not None and hasattr(proxy, "llm_key"):
+            return proxy.llm_key() is not None
+        return h.secrets.get("llm") is not None
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def page_title(text: str) -> QLabel:
     lbl = QLabel(text)
     lbl.setStyleSheet("font-size: 20px; font-weight: 600; margin-bottom: 8px;")
@@ -98,15 +118,12 @@ class HomePage(QWidget):
             (cfg.providerConfigured or bool(self._has_key()), tr("home.step.model")),
             (st.phase == "ready", tr("home.step.agent")),
             (bool(tg and tg.connected), tr("home.step.telegram")),
-            (bool(bot and getattr(bot, "paired", False)), tr("home.step.bot")),
+            (bool(bot and (bot.identity() or {}).get("paired")), tr("home.step.bot")),
         ]
         self.steps.setText("<br>".join(f"{'✅' if ok else '⬜'} {text}" for ok, text in steps))
 
     def _has_key(self) -> bool:
-        try:
-            return self.h.secrets.get("llm") is not None
-        except Exception:  # noqa: BLE001
-            return False
+        return has_model_key(self.h)
 
 
 class ChatInput(QPlainTextEdit):
@@ -246,7 +263,7 @@ class ModelPage(QWidget):
         lay.addWidget(page_title(tr("page.model")))
         form = QFormLayout()
         self.provider = QComboBox()
-        for pid, title, _url, _m in PROVIDERS:
+        for pid, title, _url, _m, _page in provider_rows():
             self.provider.addItem(title, pid)
         self.model = QLineEdit(h.config.model)
         self.base = QLineEdit(h.config.llmBaseURL)
@@ -277,40 +294,63 @@ class ModelPage(QWidget):
         self.provider_changed()
 
     def _has_key(self) -> bool:
-        try:
-            return self.h.secrets.get("llm") is not None
-        except Exception:  # noqa: BLE001
-            return False
+        return has_model_key(self.h)
 
     def provider_changed(self) -> None:
         pid = self.provider.currentData()
-        for p, _t, url, model in PROVIDERS:
+        for p, _t, url, model, key_page in provider_rows():
             if p == pid:
-                if url and pid != self.h.config.provider:
+                if pid != self.h.config.provider:
                     self.base.setText(url)
-                    self.model.setText(model)
+                    if model:
+                        self.model.setText(model)
+                self.note.setText(f'<a href="{key_page}">{key_page}</a>' if key_page else "")
+                self.note.setOpenExternalLinks(True)
         self.chatgpt.setVisible(pid == "chatgpt")
-        self.key.setEnabled(pid not in ("chatgpt",))
+        self.key.setEnabled(pid != "chatgpt")
 
     def save(self) -> None:
         pid = self.provider.currentData()
         key = self.key.text().strip()
         if key:
-            self.h.secrets.set("llm", key)
+            try:
+                from ..proxy.providers import key_account
+
+                account = key_account(pid)
+            except ImportError:
+                account = "llm"
+            self.h.secrets.set(account, key)
             self.key.clear()
             self.key.setPlaceholderText(tr("model.key_saved"))
         self.h.config_store.set(provider=pid, model=self.model.text().strip() or self.h.config.model,
                                 llmBaseURL=self.base.text().strip(), providerConfigured=True)
         self.h.log("settings", f"provider {pid}, model {self.h.config.model}")
-        self.note.setText(tr("agent.restart_needed"))
+        runtime = self.h.components.get("runtime")
+        if runtime is not None and self.h.status.phase == "ready":
+            self.note.setText(tr("phase.starting") + "…")
+            self.bridge.run_async(runtime.restart())
+        elif runtime is not None and self.h.status.phase in ("stopped", "failed") and has_model_key(self.h):
+            self.bridge.run_async(runtime.start())
+        else:
+            self.note.setText(tr("agent.restart_needed"))
 
     def chatgpt_sign_in(self) -> None:
-        proxy = self.h.components.get("proxy")
-        fn = getattr(proxy, "chatgpt_sign_in", None) or self.h.components.get("chatgpt_sign_in")
-        if fn is None:
+        import webbrowser
+
+        account = getattr(self.h.components.get("proxy"), "chatgpt", None)
+        if account is None:
             self.note.setText(tr("area.unavailable"))
             return
-        self.bridge.run_async(fn(), lambda r: self.note.setText(str(r)))
+        self.note.setText("Brauzerda ChatGPT'ga kiring…")
+
+        def done(result) -> None:
+            if isinstance(result, BaseException):
+                self.note.setText(f"ChatGPT: {result}")
+                return
+            self.h.config_store.set(provider="chatgpt", providerConfigured=True)
+            self.note.setText("ChatGPT ulandi.")
+
+        self.bridge.run_async(account.sign_in(open_url=webbrowser.open), done)
 
 
 class AgentPage(QWidget):

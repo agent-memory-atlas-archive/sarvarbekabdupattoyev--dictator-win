@@ -12,6 +12,7 @@ from PySide6.QtGui import QAction, QColor, QFont, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import QApplication, QMenu, QMessageBox, QSystemTrayIcon
 
 from ..core.harness import Harness, Status
+from . import pages
 from .approvals import UiDesk
 from .bridge import Bridge
 from .i18n import set_language, tr
@@ -46,6 +47,8 @@ class TrayApp:
         self.app, self.h = app, harness
         self.bridge = Bridge(harness)
         harness.approvals.add_desk(UiDesk(self.bridge))
+        pages.register(harness)               # idempotent; main() registers right after build_harness too
+        self.hud = self._attach_dictation_hud()
         self.window = MainWindow(harness, self.bridge)
         self.tray = QSystemTrayIcon(make_icon(), app)
         menu = QMenu()
@@ -69,6 +72,21 @@ class TrayApp:
         self.tray.show()
         self.bridge.status_changed.connect(self.on_status)
         self.on_status(harness.status)
+
+    def _attach_dictation_hud(self):
+        """The dictation HUD lives on the Qt main thread; the service calls it from its own threads."""
+        service = self.h.components.get("dictation")
+        if service is None:
+            return None
+        try:
+            from ..dictation.hud import DictationHUD
+
+            hud = DictationHUD()
+            service.attach_hud(hud)
+            return hud
+        except Exception as e:  # noqa: BLE001 - dictation without a HUD still works
+            self.h.log("ui", f"dictation HUD unavailable: {e!r}")
+            return None
 
     def on_tray(self, reason: QSystemTrayIcon.ActivationReason) -> None:
         if reason in (QSystemTrayIcon.ActivationReason.Trigger, QSystemTrayIcon.ActivationReason.DoubleClick):
@@ -99,6 +117,8 @@ class TrayApp:
             except Exception:  # noqa: BLE001 - quitting anyway
                 pass
         self.h.stop_thread()
+        if self.hud is not None:
+            self.hud.close()
         self.app.quit()
 
 
@@ -116,12 +136,15 @@ def main() -> int:
         return 0
     set_language(harness.config.language)
     build_harness(harness=harness)
+    pages.register(harness)
     harness.start_in_thread()
     tray = TrayApp(app, harness)
     cfg = harness.config
     has_key = False
     try:
-        has_key = harness.secrets.get("llm") is not None or cfg.provider in ("ollama", "lmstudio", "chatgpt")
+        from .window import has_model_key
+
+        has_key = has_model_key(harness) and cfg.providerConfigured
     except Exception:  # noqa: BLE001
         pass
     if has_key and harness.components.get("runtime") is not None:
