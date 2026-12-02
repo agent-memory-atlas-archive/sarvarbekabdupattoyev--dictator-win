@@ -1,0 +1,5 @@
+name: harness-context
+version: 1.0.0
+description: Compact the model's view of this conversation.
+provides_middleware:
+  - llm_request

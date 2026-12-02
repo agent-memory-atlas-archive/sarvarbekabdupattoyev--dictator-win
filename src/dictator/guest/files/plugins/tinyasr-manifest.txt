@@ -1,0 +1,17 @@
+[package]
+name = "tinyasr-service"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "tinyasr-service"
+path = "src/main.rs"
+
+[dependencies]
+tinyasr = { path = "../repo" }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+panic = "unwind"

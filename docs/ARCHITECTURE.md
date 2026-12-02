@@ -21,7 +21,20 @@ Read the relevant study file before working on a module: it has the exact consta
 | `agent-harness`, `dictator` CLIs + `dictator mcp` | same commands (`dictator.cli`) |
 | UI languages en, es, fa, it, ru, uk | uz (default), en, ru |
 
-## Process and network layout
+## Run modes
+
+- **native (default)**: Hermes Agent runs natively on Windows (official `install.ps1`, pinned version) with
+  `HERMES_HOME=%LOCALAPPDATA%\Dictator\hermes`, so it never touches a Hermes the user installed themselves. Its terminal
+  and file tools act directly on the PC (full control, as the user asked). The gateway listens on 127.0.0.1:<random> with
+  a per-boot bearer key. `harness_mcp.py` and the Hermes plugins reach the proxy at `HARNESS_URL` with the per-boot token
+  in `HARNESS_TOKEN` (sent as `X-Harness-Relay`); the model `api_key` is that same token, which the proxy accepts as
+  `Authorization: Bearer <token>` on `/llm/*` and replaces with the real key. No isolation: the agent runs as the user,
+  so protection is policy-level (injection guard, Allow/Ask/Never, command approvals), and it could in principle read
+  Dictator's DPAPI secrets. The UI says so.
+- **docker (optional, "isolated")**: the container layout below; the model key and Telegram session are out of the
+  agent's reach.
+
+## Process and network layout (docker mode)
 
 ```
  Windows (one process: dictator-app, Qt main thread + asyncio "harness-loop" thread)

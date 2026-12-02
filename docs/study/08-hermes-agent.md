@@ -10,7 +10,7 @@ Sources read:
 - A real build and run: `D:\Dev\harness\study\hermes-docker\` (Dockerfile, entrypoint.sh, build.log).
 
 Line references like `api_server.py:1545` are into the cloned `main`; the container runs `v0.22.7`, and
-section 9 records which parts were confirmed against the running v0.22.7.
+section 8.4 records what was confirmed against the running v0.22.7.
 
 ---
 
@@ -203,7 +203,7 @@ X-Hermes-Session-Key: telegram-chat-<chat>    (optional: conversation/memory sco
 `usage`. Headers: `X-Hermes-Session-Id` (echo), `X-Hermes-Session-Key`; on partial runs
 `X-Hermes-Completed: false`, `X-Hermes-Partial`, `X-Hermes-Error`, and a `hermes` extras object.
 Hard failure with no text: **502** `{"error": {..., "code": "agent_incomplete", "hermes": {...}}}`.
-429-style concurrency limit when too many runs are in flight.
+A concurrency limiter rejects new turns when too many runs are in flight (`_concurrency_limited_response`; not exercised).
 
 ### 4.5 Streaming (SSE, `Content-Type: text/event-stream`)
 Frames are `data: <json>\n\n`; named events add an `event: <name>` line before `data:`.
@@ -371,7 +371,7 @@ Raw HTTP/1.1 over the vsock-forwarded socket, `Host: 127.0.0.1:8642`, `Authoriza
 Notes:
 - The host proxy must listen on an address the container can reach (`host.docker.internal` maps to
   the Windows host; on Docker Desktop that reaches services bound to 127.0.0.1 on the host too —
-  verify with Dictator's proxy, and keep the proxy key-free as today).
+  confirmed in 8.4 with a throwaway server; the container never needs the real LLM key).
 - Keep the API key random and >= 16 chars; the server refuses placeholders.
 - Persist `/home/hermes/.hermes` (minus `hermes-agent`, `tools`, `installs`, which belong to the
   image) or the whole home in a named volume; a bind mount from NTFS is slow for SQLite and breaks
@@ -381,4 +381,203 @@ Notes:
 
 Files: `D:\Dev\harness\study\hermes-docker\Dockerfile`, `entrypoint.sh`, `build.log`.
 
-TEST_RESULTS_PLACEHOLDER
+### 8.1 Design
+- `debian:trixie-slim` (Debian 13), apt: `curl git ca-certificates libatomic1 xz-utils unzip
+  build-essential python3 procps tini` (VM package list minus socat/nftables, plus python3 for
+  `harness_mcp.py`, tini as PID 1).
+- User `hermes`, home `/home/hermes` — the exact VM layout, so Dictator's bootstrap, probe and update
+  scripts can run unchanged via `docker exec -u hermes`.
+- Runs the **same installer with the same flags** as the VM:
+  `install.sh --non-interactive --skip-browser --skip-computer-use --channel stable --commit <sha>`,
+  script fetched from the tag (`ARG HERMES_TAG=v0.22.7`, `HERMES_COMMIT=b200f5bc...`), 3 attempts.
+- Build-time warm-up of `hermes gateway run` against `/health` (as the VM provisioning does), then
+  the temporary key is unset.
+- `entrypoint.sh` = a reduced `GuestScripts.bootstrap`: sets `API_SERVER_KEY/HOST/PORT`, model and
+  auxiliary routes from `LLM_BASE_URL/LLM_API_KEY/LLM_MODEL`, toolsets, approvals off, memory off,
+  then `exec hermes gateway run --replace`.
+
+### 8.2 Dockerfile (as built)
+```dockerfile
+FROM debian:trixie-slim
+ARG HERMES_TAG=v0.22.7
+ARG HERMES_COMMIT=b200f5bc60e31588ba2cb60e288029c4a54ba5fa
+ARG HERMES_CHANNEL=stable
+ENV DEBIAN_FRONTEND=noninteractive LANG=C.UTF-8 LC_ALL=C.UTF-8
+RUN apt-get -o Acquire::Retries=5 update && \
+    apt-get -o Acquire::Retries=5 install -y --no-install-recommends \
+        curl git ca-certificates libatomic1 xz-utils unzip build-essential \
+        python3 procps tini && \
+    rm -rf /var/lib/apt/lists/*
+RUN useradd -m -s /bin/bash -c "Hermes Agent" hermes
+USER hermes
+WORKDIR /home/hermes
+ENV HOME=/home/hermes \
+    PATH=/home/hermes/.local/bin:/home/hermes/.opencode/bin:/usr/local/bin:/usr/bin:/bin
+RUN set -eu; \
+    commit_arg=""; [ -n "${HERMES_COMMIT}" ] && commit_arg="--commit ${HERMES_COMMIT}"; \
+    for attempt in 1 2 3; do \
+        if curl -fsSL --connect-timeout 20 --max-time 180 --retry 3 --retry-delay 5 \
+               "https://raw.githubusercontent.com/NousResearch/hermes-agent/${HERMES_TAG}/scripts/install.sh" \
+               -o /tmp/hermes-install.sh && \
+           bash /tmp/hermes-install.sh --non-interactive --skip-browser --skip-computer-use \
+               --channel "${HERMES_CHANNEL}" ${commit_arg}; then break; fi; \
+        [ "$attempt" = 3 ] && { echo "hermes install failed 3 times" >&2; exit 1; }; \
+        echo "install attempt $attempt failed; retrying"; sleep $((attempt * 15)); \
+    done; \
+    rm -f /tmp/hermes-install.sh; \
+    if [ ! -x "$HOME/.local/bin/hermes" ]; then \
+        launcher="$(find "$HOME/.hermes" -maxdepth 5 -path '*/.hermes/bin/hermes' -type f -executable | head -n 1)"; \
+        mkdir -p "$HOME/.local/bin"; ln -sf "$launcher" "$HOME/.local/bin/hermes"; \
+    fi; \
+    hermes --version
+# Stop the warm-up gateway by PID: `pkill -f "gateway run"` also matches (and kills) the RUN shell.
+RUN set -eu; \
+    hermes config set API_SERVER_KEY build-warmup-0123456789abcdef >/dev/null; \
+    timeout 120 hermes gateway run >/tmp/warmup.log 2>&1 & gw=$!; \
+    ok=0; for i in $(seq 1 200); do \
+        if curl -fsS --max-time 2 http://127.0.0.1:8642/health; then ok=1; break; fi; sleep 0.5; done; \
+    kill -INT "$gw" 2>/dev/null || true; wait "$gw" 2>/dev/null || true; \
+    echo; tail -n 15 /tmp/warmup.log; \
+    hermes config unset API_SERVER_KEY >/dev/null 2>&1 || true; \
+    rm -f /tmp/warmup.log; \
+    [ "$ok" = 1 ] || { echo "api server warm-up failed" >&2; exit 1; }
+COPY --chown=hermes:hermes entrypoint.sh /home/hermes/entrypoint.sh
+EXPOSE 8642
+ENTRYPOINT ["/usr/bin/tini", "--", "/bin/bash", "/home/hermes/entrypoint.sh"]
+CMD ["hermes", "gateway", "run", "--replace"]
+```
+(`entrypoint.sh` is in the same folder; it needs LF line endings — the build ran `sed -i 's/\r$//'`
+on it first. A `.gitattributes` with `*.sh text eol=lf` would make that unnecessary.)
+
+### 8.3 Commands
+```bash
+cd D:/Dev/harness/study/hermes-docker
+docker build --progress=plain -t dictator-hermes:0.22.7 .            # ~6 min cold
+KEY=$(openssl rand -hex 32)
+docker run -d --name hermes-test -p 127.0.0.1:8642:8642 \
+  -e API_SERVER_KEY="$KEY" \
+  -e LLM_BASE_URL=http://host.docker.internal:8080/llm/v1 -e LLM_API_KEY=vm-placeholder \
+  -e LLM_MODEL=anthropic/claude-sonnet-5.5 \
+  dictator-hermes:0.22.7
+curl http://127.0.0.1:8642/health
+curl -H "Authorization: Bearer $KEY" http://127.0.0.1:8642/v1/models
+curl -N -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
+  -H "X-Hermes-Session-Key: telegram-chat-42" -H "X-Hermes-Session-Id: dictator-test-0001" \
+  http://127.0.0.1:8642/v1/chat/completions \
+  -d '{"model":"hermes-agent","stream":true,"messages":[{"role":"user","content":"Say hi"}]}'
+docker exec -u hermes hermes-test bash -lc 'hermes config get model'   # VM-style shell access
+```
+Build-arg overrides: `--build-arg HERMES_TAG=v0.23.6 --build-arg HERMES_COMMIT=a6d60eda2aa6d0bf59189a79647ca8e35600a141`
+(or `HERMES_COMMIT=` to take the channel's latest).
+
+### 8.4 Results (2026-12-02, Docker Desktop 29.9.2, WSL2, amd64)
+
+Build
+- Cold build ~6 min: apt ~45 s; installer ~200 s per clean attempt (git clone of the full repo
+  ~60-130 s, uv 0.13.5 + Python 3.14.9 + venv ~40 s, ffmpeg/node/npm/ripgrep via pm, "Building the
+  hermes command and apps" ~25 s); warm-up 6 s (`/health` answered after ~4.7 s).
+- `hermes --version` in the image: `Hermes Agent v0.22.7 (2026.9.24) · stable · local b200f5bc60e3`,
+  Python 3.14.9, OpenAI SDK 2.54.0.
+- Image size **4.7 GB**: `~/.hermes/hermes-agent` 1.1 GB (full git history), `~/.hermes/tools`
+  986 MB (uv, Python, node, npm, ffmpeg, ripgrep), `~/.hermes/installs` 427 MB (venv), plus
+  build-essential.
+- Two failed builds before the retry loop: TLS verification failed intermittently on this machine
+  (curl exit 60 "unable to get local issuer certificate" for raw.githubusercontent.com, gnutls
+  "certificate signer not trusted" for github.com, Python `CERTIFICATE_VERIFY_FAILED` for nodejs.org
+  and registry.npmjs.org). 30/30 back-to-back probes from both `docker run` and a BuildKit step
+  later passed with the normal public chains, so it is transient, not a CA-config problem. The
+  3-attempt loop (same as the VM) got through. Worth keeping in Dictator's Windows build too.
+- A first warm-up attempt killed its own build shell with `pkill -f "gateway run"` (the RUN shell's
+  argv matches); fixed by stopping the gateway by PID.
+
+Run
+- Container start to `/health` 200: **13-14 s** (most of it is the ~20 `hermes config set` calls in
+  the entrypoint, ~0.5 s each; the gateway itself is up in ~4 s). The VM bootstrap's
+  "skip lines already applied" stamp would remove that on restarts.
+- Log: `API server is network-accessible (0.0.0.0) AND the terminal backend is 'local'` warning (expected).
+- `GET /health` (no auth) -> 200 `{"status": "ok", "platform": "hermes-agent", "version": "0.22.7"}`.
+- `GET /v1/models` without/with a wrong key -> 401
+  `{"error": {"message": "Invalid gateway API key (API_SERVER_KEY)", "type": "gateway_auth_error", "code": "gateway_auth_failed"}}`;
+  with the key -> 200 `{"object":"list","data":[{"id":"hermes-agent",...}]}`.
+- `GET /v1/capabilities` on v0.22.7 lists exactly the features/endpoints in section 4 (chat
+  completions + streaming, responses, runs + stop/steer/approval/events, sessions CRUD/fork/chat,
+  `session_continuity_header: X-Hermes-Session-Id`, `session_key_header: X-Hermes-Session-Key`,
+  `run_unknown_resolution: true`, `cors: false`).
+- Streaming turn with no model reachable (base URL `host.docker.internal:8080`, nothing listening):
+  200 `text/event-stream`, headers echo `X-Hermes-Session-Id: dictator-test-0001` and
+  `X-Hermes-Session-Key`, first frame `{"id":"chatcmpl-<29 hex>",...,"delta":{"role":"assistant"}}`.
+  The gateway log shows `openai.APIConnectionError` to `http://host.docker.internal:8080/llm/v1`,
+  3 attempts, then "Provider temporarily unavailable — retrying automatically in 60s (cycle 4/5)"
+  (`agent.auto_recovery_cycles`): a dead proxy keeps a turn open for minutes — Dictator's
+  `apiRetries`/`recoveryCycles` settings matter.
+- `POST /v1/runs/<chatcmpl id>/stop` `{}` -> 200
+  `{"run_id":"chatcmpl-c112...","status":"stopping","admission_id":"..."}`; the stream then sent
+  `delta.content "Operation interrupted: retrying API call after error (retry 2/3)."`, a final chunk
+  `finish_reason: "cancelled"` with `"hermes": {"completed": false, ..., "error_code": "agent_error"}`,
+  and `data: [DONE]`. (Note: the interruption notice arrives as ordinary content.)
+
+Beyond the brief — a 60-line mock OpenAI server on the host (`127.0.0.1:18090`, scratch only, not
+kept) let one full tool-using turn run, to confirm tool-call visibility:
+```
+event: hermes.tool.progress
+data: {"tool": "terminal", "emoji": "\ud83d\udcbb", "label": "echo hello-from-container + 1 command", "toolCallId": "call_mock1", "status": "running"}
+event: hermes.tool.progress
+data: {"tool": "terminal", "toolCallId": "call_mock1", "status": "completed"}
+data: {... "delta": {"content": "\n\nMock reply: the command ran."} ...}
+data: {... "delta": {}, "finish_reason": "stop", "usage": {...}}
+data: [DONE]
+```
+- The model saw 14 tools: `delegate_task execute_code patch read_file search_files skill_manage
+  skill_view skills_list terminal vision_analyze write_file` + `tool_search tool_describe tool_call`
+  — i.e. `todo_list`, `cronjob_manage`, `process_manage` were deferred behind tool search by default.
+  Requests carried `Authorization: Bearer vm-placeholder` and `"stream": true`.
+- A third, non-streaming, tool-less call followed (title generation through the main model).
+- Continuation (same `X-Hermes-Session-Id`, non-streaming, body with only "again"): the model
+  received 6 messages, so history came from `state.db`; response 200 `chat.completion`, session
+  headers echoed, security headers (CSP, HSTS, nosniff, DENY) on JSON responses.
+- `GET /api/sessions` -> the session with `source: "api_server"`, `message_count`, `tool_call_count`,
+  tokens, `title`, `preview`. `GET /api/sessions/<id>/messages` -> `{object, session_id, data,
+  pagination}` with roles user/assistant/tool/session_meta (tool output was real:
+  `hello-from-container\nLinux ...`).
+- `DELETE /api/sessions/<id>` -> 200 `{"object":"hermes.session.deleted","id":...,"deleted":true}`;
+  `GET` afterwards -> 404 `session_not_found`.
+- Container reachability: from a container, `host.docker.internal:<port>` reached a Windows-host
+  server bound to **127.0.0.1** as well as one bound to 0.0.0.0 (Docker Desktop forwards to host
+  loopback), so Dictator's proxy can stay loopback-only.
+- In-container state after the run: `~/.hermes/config.yaml` (`_config_version: 52`, our keys
+  present; `model.api_key: vm-placeholder` stayed literal), `.env` holds `API_SERVER_*`, plus
+  `state.db`, `response_store.db`, `runs_idempotency.db`, `kanban.db`, `gateway.pid/.lock/.sock`.
+
+## 9. Gaps, risks, and recommendations for the Windows port
+
+1. **Proxy address.** Either run `socat TCP-LISTEN:8080,bind=127.0.0.1,fork,reuseaddr
+   TCP:host.docker.internal:8080` inside the container (add `socat` to apt; zero changes to
+   `GuestScripts`, `GuestFiles.openCodeConfig`, `harness_mcp.py`), or parameterize
+   `guestProxyURL`. The socat route keeps the bootstrap byte-for-byte.
+2. **Bootstrap reuse.** The real `GuestScripts.bootstrap` output can be the container entrypoint
+   (curl from the proxy, then `exec hermes gateway run --replace`). It writes `API_SERVER_HOST
+   127.0.0.1`; in a container that must be `0.0.0.0` (or keep 127.0.0.1 and add an in-container
+   `socat TCP-LISTEN:8642,bind=0.0.0.0 -> 127.0.0.1:8642`, the analogue of `harness-agent-listener`).
+3. **Persistence.** Use a named volume for `/home/hermes/.hermes` state but not for
+   `hermes-agent/`, `tools/`, `installs/` (they belong to the image version); simplest is
+   a volume for the whole home and an image-version check that re-runs the installer like
+   `AgentUpdater` does. Avoid NTFS bind mounts for `state.db` (SQLite WAL on 9p/drvfs).
+4. **Image size/time.** 4.7 GB and ~6 min. Cheap wins: `git clone --depth 1` is not an installer
+   option, but `rm -rf ~/.hermes/hermes-agent/.git` breaks `hermes update`/Dictator's probe (it
+   reads `git describe`), so instead consider shipping a pre-built image to users rather than
+   building on their machine; drop build-essential after install if no native wheels are needed
+   at runtime (opencode does not need it; some MCP servers might).
+5. **opencode** was not installed in this study image; add
+   `curl -fsSL https://opencode.ai/install | bash -s -- --no-modify-path` as user hermes and the
+   `OPENCODE_DISABLE_AUTOUPDATE=1`, `OPENCODE_DISABLE_MODELS_FETCH=1` env, as in the VM.
+6. **Process supervision.** systemd `Restart=always` -> `docker run --restart unless-stopped`;
+   `RestartPreventExitStatus=78` has no Docker equivalent (Docker restarts on any exit), so the
+   guardian's "gateway blocked" state must be enforced by the entrypoint refusing to start.
+7. **Egress control / guardian / integrity watch** rely on nftables per-uid rules, systemd
+   drop-ins and `/proc` scanning inside the VM. In a container: nftables needs `NET_ADMIN`
+   (possible, inside the container's netns), systemd is absent. Plan these separately.
+8. **Version drift.** The clone here is `main` (post-0.23.6); everything in section 4 that Dictator
+   uses was confirmed live on v0.22.7. Dictator's `HermesCompatibility.tested` is 0.22.7 while
+   upstream stable is 0.23.6 — pin the image to the tested tag and bump deliberately.
+9. **Security.** The API server is terminal-capable RCE by design. Publish it on `127.0.0.1` only
+   (`-p 127.0.0.1:8642:8642`), keep a random 32-byte key, and keep the LLM key on the host side.

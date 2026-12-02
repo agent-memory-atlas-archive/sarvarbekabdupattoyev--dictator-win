@@ -1,0 +1,1 @@
+Put extra root CA certificates (*.crt, PEM) here; they are trusted during the build.

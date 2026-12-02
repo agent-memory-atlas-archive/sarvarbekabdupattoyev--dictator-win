@@ -1,0 +1,6 @@
+name: harness-guard
+version: 1.0.0
+description: "Asks Dictator before built-in tools that could change the agent's computer for later."
+author: Dictator
+provides_hooks:
+  - pre_tool_call

@@ -1,0 +1,7 @@
+name: harness-web
+version: 1.0.0
+description: "Web search and page reading through the Dictator host."
+author: Dictator
+kind: backend
+provides_web_providers:
+  - harness

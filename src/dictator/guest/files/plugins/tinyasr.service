@@ -1,0 +1,649 @@
+use std::collections::BTreeMap;
+use std::fs;
+use std::io::{BufRead, BufReader, ErrorKind, Read, Write};
+use std::net::{Shutdown, TcpListener, TcpStream};
+use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant, SystemTime};
+
+use tinyasr::{Event, Files, Models, Options, Session, Word};
+
+const SAMPLE_RATE: u64 = 16_000;
+const HEADER_LIMIT: usize = 1024;
+const PUSH_SAMPLES: usize = 3_200;
+const LEAD_IN_SAMPLES: usize = 3_200;
+const END_MARK: u32 = 0x7fc0_dead;
+const CONNECTION_CAP: usize = 32;
+const VAD_FILE: &str = "silero_vad.onnx";
+
+struct Config {
+    port: u16,
+    models: PathBuf,
+    commit: String,
+    read_timeout: Duration,
+    max_seconds: u64,
+    max_loaded: usize,
+    max_connections: usize,
+    threads: usize,
+}
+
+struct Header {
+    chunk_ms: u32,
+    langs: Vec<String>,
+}
+
+struct Entry {
+    name: String,
+    path: PathBuf,
+    header: Header,
+}
+
+type Stamp = (u64, Option<SystemTime>);
+
+struct Loaded {
+    name: String,
+    stamp: Stamp,
+    models: Arc<Models>,
+    used: u64,
+}
+
+#[derive(Default)]
+struct Cache {
+    loaded: Vec<Loaded>,
+    bad: BTreeMap<String, Stamp>,
+    tick: u64,
+}
+
+struct Shared {
+    config: Config,
+    cache: Mutex<Cache>,
+    active: AtomicUsize,
+}
+
+enum Failure {
+    Message(&'static str),
+    Gone,
+}
+
+const LEGACY_CODES: [&str; 9] = ["en", "ru", "uk", "es", "it", "pt", "uz", "fa", "km"];
+
+fn known_langs(count: i32) -> Vec<String> {
+    let codes: &[&str] = match count {
+        3 => &["en", "ru", "uk"],
+        4 => &["en", "es", "it", "pt"],
+        _ => &[],
+    };
+    codes.iter().map(|code| code.to_string()).collect()
+}
+
+fn preferred(lang: &str) -> &'static str {
+    match lang {
+        "en" | "ru" | "uk" => "en-ru-uk",
+        "es" | "it" | "pt" => "en-es-it-pt",
+        "fa" => "en-fa",
+        "km" => "en-km",
+        code if code == "uz" || code.starts_with("uz_") => "uz",
+        _ => "",
+    }
+}
+
+fn read_header(path: &Path, name: &str) -> Option<Header> {
+    let file = fs::File::open(path).ok()?;
+    let mut bytes = Vec::new();
+    file.take(65_536).read_to_end(&mut bytes).ok()?;
+    if bytes.len() < 8 || (&bytes[..4] != b"TZF1" && &bytes[..4] != b"TZF2" && &bytes[..4] != b"TZF3") {
+        return None;
+    }
+    let with_text = &bytes[..4] == b"TZF3";
+    let mut at = 4;
+    let mut take = |n: usize| -> Option<&[u8]> {
+        let slice = bytes.get(at..at + n)?;
+        at += n;
+        Some(slice)
+    };
+    let count = u32::from_le_bytes(take(4)?.try_into().ok()?);
+    if count > 1_024 {
+        return None;
+    }
+    let mut cfg = BTreeMap::new();
+    for _ in 0..count {
+        let length = u16::from_le_bytes(take(2)?.try_into().ok()?) as usize;
+        let key = std::str::from_utf8(take(length)?).ok()?.to_string();
+        let value = i32::from_le_bytes(take(4)?.try_into().ok()?);
+        cfg.insert(key, value);
+    }
+    let mut text = BTreeMap::new();
+    if with_text {
+        let pairs = u32::from_le_bytes(take(4)?.try_into().ok()?);
+        if pairs > 1_024 {
+            return None;
+        }
+        for _ in 0..pairs {
+            let length = u16::from_le_bytes(take(2)?.try_into().ok()?) as usize;
+            let key = std::str::from_utf8(take(length)?).ok()?.to_string();
+            let length = u16::from_le_bytes(take(2)?.try_into().ok()?) as usize;
+            let value = std::str::from_utf8(take(length)?).ok()?.to_string();
+            text.insert(key, value);
+        }
+    }
+    let chunk = *cfg.get("chunk")?;
+    if !(1..=200).contains(&chunk) {
+        return None;
+    }
+    let count = *cfg.get("n_langs")?;
+    if !(1..=64).contains(&count) {
+        return None;
+    }
+    let mut langs = Vec::new();
+    if with_text {
+        for index in 0..count {
+            langs.push(text.get(&format!("lang.{index}")).filter(|code| !code.is_empty())?.clone());
+        }
+    } else if cfg.contains_key("lang.0") {
+        for index in 0..count {
+            let code = *cfg.get(&format!("lang.{index}"))?;
+            langs.push(LEGACY_CODES.get(usize::try_from(code).ok()?)?.to_string());
+        }
+    } else {
+        langs = known_langs(count);
+    }
+    if langs.is_empty() {
+        eprintln!("tinyasr-service: {name} names no languages");
+        return None;
+    }
+    Some(Header { chunk_ms: chunk as u32 * 20, langs })
+}
+
+fn catalog(dir: &Path) -> Vec<Entry> {
+    let mut entries = Vec::new();
+    if let Ok(listing) = fs::read_dir(dir) {
+        for item in listing.flatten() {
+            let path = item.path();
+            if path.extension().and_then(|e| e.to_str()) != Some("tzf") {
+                continue;
+            }
+            let Some(name) = path.file_stem().and_then(|s| s.to_str()).map(String::from) else { continue };
+            if let Some(header) = read_header(&path, &name) {
+                entries.push(Entry { name, path, header });
+            }
+        }
+    }
+    entries.sort_by(|a, b| a.name.cmp(&b.name));
+    entries
+}
+
+fn pick<'a>(entries: &'a [Entry], lang: &str) -> Option<&'a Entry> {
+    let covers = |entry: &&Entry| entry.header.langs.iter().any(|code| code == lang);
+    entries.iter().filter(covers).find(|entry| entry.name == preferred(lang)).or_else(|| entries.iter().find(covers))
+}
+
+fn stamp(path: &Path) -> Option<Stamp> {
+    let meta = fs::metadata(path).ok()?;
+    Some((meta.len(), meta.modified().ok()))
+}
+
+fn load(entry: &Entry, dir: &Path, threads: usize) -> Result<Models, &'static str> {
+    let asr = fs::read(&entry.path).map_err(|_| "model file unreadable")?;
+    let vad = fs::read(dir.join(VAD_FILE)).map_err(|_| "voice detector file missing")?;
+    match catch_unwind(AssertUnwindSafe(|| Models::load(Files { asr: &asr, vad: &vad }))) {
+        Ok(Ok(mut models)) => {
+            models.set_threads(threads);
+            Ok(models)
+        }
+        Ok(Err(reason)) => Err(reason),
+        Err(_) => Err("model does not match this build"),
+    }
+}
+
+impl Shared {
+    fn models(&self, entry: &Entry) -> Result<Arc<Models>, Failure> {
+        let current = stamp(&entry.path).ok_or(Failure::Message("language not installed"))?;
+        let mut cache = self.cache.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        cache.tick += 1;
+        let tick = cache.tick;
+        cache.loaded.retain(|loaded| loaded.name != entry.name || loaded.stamp == current);
+        if let Some(loaded) = cache.loaded.iter_mut().find(|loaded| loaded.name == entry.name) {
+            loaded.used = tick;
+            return Ok(loaded.models.clone());
+        }
+        if cache.bad.get(&entry.name) == Some(&current) {
+            return Err(Failure::Message("model failed to load"));
+        }
+        let started = Instant::now();
+        match load(entry, &self.config.models, self.config.threads) {
+            Ok(models) => {
+                let models = Arc::new(models);
+                cache.bad.remove(&entry.name);
+                cache.loaded.push(Loaded { name: entry.name.clone(), stamp: current, models: models.clone(), used: tick });
+                while cache.loaded.len() > self.config.max_loaded {
+                    let Some(oldest) = cache.loaded.iter().enumerate().min_by_key(|(_, loaded)| loaded.used).map(|(index, _)| index) else { break };
+                    let dropped = cache.loaded.remove(oldest);
+                    eprintln!("tinyasr-service: unloaded {}", dropped.name);
+                }
+                eprintln!("tinyasr-service: loaded {} in {} ms", entry.name, started.elapsed().as_millis());
+                Ok(models)
+            }
+            Err(reason) => {
+                eprintln!("tinyasr-service: {} failed to load: {reason}", entry.name);
+                cache.bad.insert(entry.name.clone(), current);
+                Err(Failure::Message("model failed to load"))
+            }
+        }
+    }
+}
+
+fn escape(text: &str) -> String {
+    let mut out = String::with_capacity(text.len() + 2);
+    out.push('"');
+    for ch in text.chars() {
+        match ch {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            ch if (ch as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", ch as u32)),
+            ch => out.push(ch),
+        }
+    }
+    out.push('"');
+    out
+}
+
+fn parse_string(chars: &[char], at: &mut usize) -> Option<String> {
+    if chars.get(*at) != Some(&'"') {
+        return None;
+    }
+    *at += 1;
+    let mut out = String::new();
+    loop {
+        let ch = *chars.get(*at)?;
+        *at += 1;
+        match ch {
+            '"' => return Some(out),
+            '\\' => {
+                let escaped = *chars.get(*at)?;
+                *at += 1;
+                match escaped {
+                    '"' | '\\' | '/' => out.push(escaped),
+                    'b' => out.push('\u{8}'),
+                    'f' => out.push('\u{c}'),
+                    'n' => out.push('\n'),
+                    'r' => out.push('\r'),
+                    't' => out.push('\t'),
+                    'u' => {
+                        let digits: String = chars.get(*at..*at + 4)?.iter().collect();
+                        *at += 4;
+                        out.push(char::from_u32(u32::from_str_radix(&digits, 16).ok()?).unwrap_or('\u{fffd}'));
+                    }
+                    _ => return None,
+                }
+            }
+            ch if (ch as u32) < 0x20 => return None,
+            ch => out.push(ch),
+        }
+    }
+}
+
+fn parse_request(line: &str) -> Option<BTreeMap<String, String>> {
+    let chars: Vec<char> = line.trim().chars().collect();
+    let mut at = 0;
+    let skip = |at: &mut usize| {
+        while chars.get(*at).is_some_and(|ch| ch.is_whitespace()) {
+            *at += 1;
+        }
+    };
+    if chars.first() != Some(&'{') {
+        return None;
+    }
+    at += 1;
+    let mut fields = BTreeMap::new();
+    skip(&mut at);
+    if chars.get(at) == Some(&'}') {
+        at += 1;
+    } else {
+        loop {
+            skip(&mut at);
+            let key = parse_string(&chars, &mut at)?;
+            skip(&mut at);
+            if chars.get(at) != Some(&':') {
+                return None;
+            }
+            at += 1;
+            skip(&mut at);
+            let value = if chars.get(at) == Some(&'"') {
+                parse_string(&chars, &mut at)?
+            } else {
+                let start = at;
+                while chars.get(at).is_some_and(|ch| ch.is_ascii_alphanumeric() || "+-.".contains(*ch)) {
+                    at += 1;
+                }
+                if at == start {
+                    return None;
+                }
+                chars[start..at].iter().collect()
+            };
+            fields.insert(key, value);
+            skip(&mut at);
+            match chars.get(at) {
+                Some(',') => at += 1,
+                Some('}') => {
+                    at += 1;
+                    break;
+                }
+                _ => return None,
+            }
+        }
+    }
+    (at == chars.len()).then_some(fields)
+}
+
+fn timed_out(error: &std::io::Error) -> bool {
+    matches!(error.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut)
+}
+
+fn read_request(reader: &mut BufReader<TcpStream>) -> Result<String, Failure> {
+    let mut line = Vec::new();
+    loop {
+        let available = match reader.fill_buf() {
+            Ok(bytes) => bytes,
+            Err(error) if error.kind() == ErrorKind::Interrupted => continue,
+            Err(error) if timed_out(&error) => return Err(Failure::Message("timed out waiting for the request")),
+            Err(_) => return Err(Failure::Gone),
+        };
+        if available.is_empty() {
+            return Err(if line.is_empty() { Failure::Gone } else { Failure::Message("bad request") });
+        }
+        let end = available.iter().position(|byte| *byte == b'\n');
+        let used = end.unwrap_or(available.len());
+        if line.len() + used > HEADER_LIMIT {
+            return Err(Failure::Message("request too long"));
+        }
+        line.extend_from_slice(&available[..used]);
+        reader.consume(used + usize::from(end.is_some()));
+        if end.is_some() {
+            return String::from_utf8(line).map_err(|_| Failure::Message("bad request"));
+        }
+    }
+}
+
+fn send(out: &mut TcpStream, line: &str) -> Result<(), Failure> {
+    out.write_all(line.as_bytes()).and_then(|_| out.write_all(b"\n")).map_err(|_| Failure::Gone)
+}
+
+fn join(words: &[Word], into: &mut String) {
+    for word in words {
+        if !into.is_empty() && !word.join {
+            into.push(' ');
+        }
+        into.push_str(&word.text);
+    }
+}
+
+#[derive(Default)]
+struct Transcript {
+    committed: String,
+    volatile: String,
+    sent: Option<(usize, String)>,
+}
+
+impl Transcript {
+    fn apply(&mut self, events: Vec<Event>) {
+        for event in events {
+            match event {
+                Event::Commit(words) => {
+                    join(&words, &mut self.committed);
+                    self.volatile.clear();
+                }
+                Event::Partial { open, tail } => {
+                    self.volatile.clear();
+                    join(&open, &mut self.volatile);
+                    join(&tail, &mut self.volatile);
+                }
+                Event::Language(_) | Event::Eou { .. } => {}
+            }
+        }
+    }
+
+    fn update(&mut self) -> Option<String> {
+        let changed = match &self.sent {
+            Some((length, volatile)) => *length != self.committed.len() || *volatile != self.volatile,
+            None => !self.committed.is_empty() || !self.volatile.is_empty(),
+        };
+        if !changed {
+            return None;
+        }
+        self.sent = Some((self.committed.len(), self.volatile.clone()));
+        Some(format!("{{\"committed\":{},\"volatile\":{}}}", escape(&self.committed), escape(&self.volatile)))
+    }
+}
+
+fn options() -> Options {
+    let started = Instant::now();
+    Options { clock: Some(Box::new(move || started.elapsed().as_secs_f64())), ..Options::default() }
+}
+
+fn start<'m>(models: &'m Models, lang: &str) -> Session<'m> {
+    let mut session = Session::new(models, &[lang], options());
+    session.push(&[0.0; LEAD_IN_SAMPLES]);
+    session
+}
+
+fn session(reader: &mut BufReader<TcpStream>, out: &mut TcpStream, models: &Models, lang: &str, config: &Config) -> Result<(), Failure> {
+    let mut session = start(models, lang);
+    let mut transcript = Transcript::default();
+    let limit = config.max_seconds * SAMPLE_RATE;
+    let mut total = 0u64;
+    let mut truncated = false;
+    let mut ended = false;
+    let mut pending: Vec<u8> = Vec::new();
+    let mut buffer = vec![0u8; 16_384];
+    let mut samples: Vec<f32> = Vec::new();
+    while !truncated && !ended {
+        let count = match reader.read(&mut buffer) {
+            Ok(0) => break,
+            Ok(count) => count,
+            Err(error) if error.kind() == ErrorKind::Interrupted => continue,
+            Err(error) if timed_out(&error) => return Err(Failure::Message("timed out waiting for audio")),
+            Err(_) => return Err(Failure::Gone),
+        };
+        pending.extend_from_slice(&buffer[..count]);
+        let whole = pending.len() / 4 * 4;
+        samples.clear();
+        for bytes in pending[..whole].chunks_exact(4) {
+            let raw = [bytes[0], bytes[1], bytes[2], bytes[3]];
+            if u32::from_le_bytes(raw) == END_MARK {
+                ended = true;
+                break;
+            }
+            let value = f32::from_le_bytes(raw);
+            samples.push(if value.is_finite() { value.clamp(-1.0, 1.0) } else { 0.0 });
+        }
+        pending.drain(..whole);
+        if total + samples.len() as u64 > limit {
+            samples.truncate((limit - total) as usize);
+            truncated = true;
+        }
+        total += samples.len() as u64;
+        for piece in samples.chunks(PUSH_SAMPLES) {
+            transcript.apply(session.push(piece));
+            if let Some(line) = transcript.update() {
+                send(out, &line)?;
+            }
+        }
+    }
+    transcript.apply(session.finish());
+    let extra = if truncated { ",\"truncated\":true" } else { "" };
+    send(out, &format!("{{\"final\":{}{extra}}}", escape(&transcript.committed)))
+}
+
+fn info(shared: &Shared) -> String {
+    let entries = catalog(&shared.config.models);
+    let mut langs: Vec<&str> = Vec::new();
+    for entry in &entries {
+        for lang in &entry.header.langs {
+            if !langs.contains(&lang.as_str()) {
+                langs.push(lang);
+            }
+        }
+    }
+    let quoted = |items: Vec<&str>| items.iter().map(|item| escape(item)).collect::<Vec<_>>().join(",");
+    format!(
+        "{{\"ok\":true,\"commit\":{},\"models\":[{}],\"langs\":[{}],\"chunk_ms\":{}}}",
+        escape(&shared.config.commit),
+        quoted(entries.iter().map(|entry| entry.name.as_str()).collect()),
+        quoted(langs),
+        entries.first().map_or(0, |entry| entry.header.chunk_ms)
+    )
+}
+
+fn serve(reader: &mut BufReader<TcpStream>, out: &mut TcpStream, shared: &Shared) -> Result<(), Failure> {
+    let line = read_request(reader)?;
+    let request = parse_request(&line).ok_or(Failure::Message("bad request"))?;
+    match request.get("op").map(String::as_str) {
+        Some("info") => send(out, &info(shared)),
+        Some("transcribe") => {
+            let lang = request.get("lang").ok_or(Failure::Message("missing lang"))?.as_str();
+            let entries = catalog(&shared.config.models);
+            let entry = pick(&entries, lang).ok_or(Failure::Message("language not installed"))?;
+            if shared.active.load(Ordering::SeqCst) > shared.config.max_connections {
+                return Err(Failure::Message("busy"));
+            }
+            let models = shared.models(entry)?;
+            if !models.langs().contains(&lang) {
+                return Err(Failure::Message("language not installed"));
+            }
+            let started = Instant::now();
+            let result = catch_unwind(AssertUnwindSafe(|| session(reader, out, &models, lang, &shared.config)));
+            eprintln!("tinyasr-service: {lang} session on {} ended after {} ms", entry.name, started.elapsed().as_millis());
+            result.unwrap_or(Err(Failure::Message("recognizer failed")))
+        }
+        _ => Err(Failure::Message("unknown op")),
+    }
+}
+
+struct Slot<'a>(&'a AtomicUsize);
+
+impl Drop for Slot<'_> {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+fn handle(stream: TcpStream, shared: &Shared) {
+    let _slot = Slot(&shared.active);
+    let _ = stream.set_nodelay(true);
+    let _ = stream.set_read_timeout(Some(shared.config.read_timeout));
+    let _ = stream.set_write_timeout(Some(Duration::from_secs(10)));
+    let Ok(read_half) = stream.try_clone() else { return };
+    let mut out = stream;
+    let mut reader = BufReader::with_capacity(65_536, read_half);
+    let outcome = serve(&mut reader, &mut out, shared);
+    if let Err(Failure::Message(message)) = outcome {
+        let _ = send(&mut out, &format!("{{\"error\":{}}}", escape(message)));
+    }
+    let _ = out.shutdown(Shutdown::Write);
+    let _ = out.set_read_timeout(Some(Duration::from_millis(250)));
+    let deadline = Instant::now() + Duration::from_secs(2);
+    let mut sink = [0u8; 16_384];
+    while Instant::now() < deadline {
+        match reader.read(&mut sink) {
+            Ok(0) | Err(_) => break,
+            Ok(_) => {}
+        }
+    }
+    let _ = out.shutdown(Shutdown::Both);
+}
+
+fn check(shared: &Shared) -> i32 {
+    let entries = catalog(&shared.config.models);
+    if entries.is_empty() {
+        println!("{{\"error\":\"no models\"}}");
+        return 1;
+    }
+    let mut seed = 0x2545_f491u32;
+    let clip: Vec<f32> = (0..2 * SAMPLE_RATE)
+        .map(|_| {
+            seed ^= seed << 13;
+            seed ^= seed >> 17;
+            seed ^= seed << 5;
+            (seed as f32 / u32::MAX as f32 - 0.5) * 0.02
+        })
+        .collect();
+    for entry in &entries {
+        let Ok(models) = shared.models(entry) else {
+            println!("{{\"error\":{}}}", escape(&format!("{} failed to load", entry.name)));
+            return 1;
+        };
+        for lang in &entry.header.langs {
+            let run = catch_unwind(AssertUnwindSafe(|| {
+                let mut session = start(&models, lang);
+                let mut transcript = Transcript::default();
+                for piece in clip.chunks(PUSH_SAMPLES) {
+                    transcript.apply(session.push(piece));
+                }
+                transcript.apply(session.finish());
+            }));
+            if run.is_err() {
+                println!("{{\"error\":{}}}", escape(&format!("{} failed on {lang}", entry.name)));
+                return 1;
+            }
+        }
+    }
+    println!("{}", info(shared));
+    0
+}
+
+fn main() {
+    let cores = std::thread::available_parallelism().map_or(1, |count| count.get());
+    let mut config = Config { port: 0, models: PathBuf::new(), commit: String::new(), read_timeout: Duration::from_secs(30), max_seconds: 600, max_loaded: 2, max_connections: 4, threads: cores.clamp(1, 4) };
+    let mut checking = false;
+    let mut args = std::env::args().skip(1);
+    while let Some(flag) = args.next() {
+        let mut value = || args.next().unwrap_or_default();
+        match flag.as_str() {
+            "--port" => config.port = value().parse().unwrap_or(0),
+            "--models" => config.models = PathBuf::from(value()),
+            "--commit" => config.commit = value(),
+            "--read-timeout" => config.read_timeout = Duration::from_secs(value().parse().unwrap_or(30).max(1)),
+            "--max-seconds" => config.max_seconds = value().parse().unwrap_or(600).max(1),
+            "--threads" => config.threads = value().parse().unwrap_or(config.threads).clamp(1, 16),
+            "--check" => checking = true,
+            other => {
+                eprintln!("tinyasr-service: unknown argument {other}");
+                std::process::exit(2);
+            }
+        }
+    }
+    if config.models.as_os_str().is_empty() || (!checking && config.port == 0) {
+        eprintln!("usage: tinyasr-service --port <n> --models <dir> [--commit <hash>] [--read-timeout <s>] [--max-seconds <n>] [--threads <n>] [--check]");
+        std::process::exit(2);
+    }
+    let port = config.port;
+    let shared = Arc::new(Shared { config, cache: Mutex::new(Cache::default()), active: AtomicUsize::new(0) });
+    if checking {
+        std::process::exit(check(&shared));
+    }
+    let listener = match TcpListener::bind(("127.0.0.1", port)) {
+        Ok(listener) => listener,
+        Err(error) => {
+            eprintln!("tinyasr-service: cannot listen on 127.0.0.1:{port}: {error}");
+            std::process::exit(1);
+        }
+    };
+    eprintln!("tinyasr-service: listening on 127.0.0.1:{port}, models in {}, {} threads, tinyasr {}", shared.config.models.display(), shared.config.threads, tinyasr::version());
+    for stream in listener.incoming() {
+        let Ok(stream) = stream else { continue };
+        if shared.active.load(Ordering::SeqCst) >= CONNECTION_CAP {
+            continue;
+        }
+        shared.active.fetch_add(1, Ordering::SeqCst);
+        let shared_for_thread = shared.clone();
+        let spawned = std::thread::Builder::new().stack_size(8 << 20).spawn(move || handle(stream, &shared_for_thread));
+        if spawned.is_err() {
+            shared.active.fetch_sub(1, Ordering::SeqCst);
+        }
+    }
+}

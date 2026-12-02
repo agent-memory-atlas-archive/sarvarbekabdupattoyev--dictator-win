@@ -1,0 +1,74 @@
+#!/bin/bash
+# harness-init: the container's supervisor (replaces systemd units harness-bridge, harness-agent-listener,
+# hermes-gateway.service, harness-maintenance). Runs as root under tini.
+#
+# Channels (docs/ARCHITECTURE.md):
+#   127.0.0.1:8080 (in here)  -> /run/harness/proxy.sock       (relay adds the token, forwards to the host proxy)
+#   /run/harness/agent.sock    -> 127.0.0.1:8642               (Hermes API, the relay publishes it to Windows)
+#   /run/harness/<svc>.sock    -> 127.0.0.1:<port>             (plugin servers: whisper 8643, tinyasr 8644, memory 8888)
+# Root-only services talk to /run/harness/root/proxy.sock directly (privileged token, never readable by hermes).
+set -uo pipefail
+
+RUN=/run/harness
+log() { printf 'harness-init: %s\n' "$*"; }
+
+# 1. Bridges. socat restarts if it dies.
+bridge() {  # name, socat args...
+  local name="$1"; shift
+  ( while true; do socat "$@" 2>&1 | sed "s/^/$name: /"; sleep 1; done ) &
+}
+mkdir -p "$RUN"
+for i in $(seq 1 60); do [ -S "$RUN/proxy.sock" ] && break; sleep 0.5; done
+[ -S "$RUN/proxy.sock" ] || log "relay socket missing; is dictator-relay running?"
+bridge bridge-8080 TCP-LISTEN:8080,bind=127.0.0.1,reuseaddr,fork UNIX-CONNECT:$RUN/proxy.sock
+rm -f "$RUN/agent.sock"
+bridge agent-listener UNIX-LISTEN:$RUN/agent.sock,fork,mode=0660,unlink-early TCP:127.0.0.1:8642
+for spec in whisper:8643 tinyasr:8644 memory:8888; do
+  name="${spec%%:*}"; port="${spec##*:}"; rm -f "$RUN/$name.sock"
+  bridge "$name-listener" UNIX-LISTEN:$RUN/$name.sock,fork,mode=0660,unlink-early TCP:127.0.0.1:$port
+done
+
+# 2. Wait for the host proxy.
+ok=0
+for i in $(seq 1 60); do
+  if curl -fsS --max-time 3 http://127.0.0.1:8080/harness/ping >/dev/null 2>&1; then ok=1; break; fi
+  sleep 1
+done
+[ "$ok" = 1 ] || log "host proxy not answering at /harness/ping"
+exec > >(harness-log) 2>&1
+log "boot $(date -u +%FT%TZ) hermes $(su -s /bin/bash hermes -c 'hermes --version' 2>/dev/null | head -n1)"
+
+# 3. Root maintenance script from the host (plugins, egress guard, disk guard). 404 = nothing to do.
+if curl -fsS --max-time 20 http://127.0.0.1:8080/harness/maintenance.sh -o /tmp/maintenance.sh 2>/dev/null; then
+  sed -i 's/\r$//' /tmp/maintenance.sh
+  log "running maintenance script"
+  bash /tmp/maintenance.sh || log "maintenance script failed: $?"
+  rm -f /tmp/maintenance.sh
+fi
+
+if [ -e /var/lib/harness-guardian/gateway-blocked ]; then
+  log "gateway blocked by the integrity guard; not starting the agent"
+  exec sleep infinity
+fi
+
+# 4. Hermes gateway as the hermes user, with bootstrap before each start (hermes-gateway.service:
+#    ExecStartPre=/harness/bootstrap.sh, Restart=always, RestartSec=5, SuccessExitStatus/RestartPrevent 78).
+run_as_hermes() { setpriv --reuid hermes --regid hermes --init-groups --reset-env -- \
+  env HOME=/home/hermes USER=hermes LOGNAME=hermes LANG=C.UTF-8 \
+  PATH=/home/hermes/.local/bin:/home/hermes/.opencode/bin:/usr/local/bin:/usr/bin:/bin "$@"; }
+
+term() { log "stopping"; [ -n "${gw:-}" ] && kill -INT "$gw" 2>/dev/null; wait "${gw:-}" 2>/dev/null; exit 0; }
+trap term TERM INT
+
+while true; do
+  if run_as_hermes bash -c 'set -o pipefail; curl -fsS --max-time 30 http://127.0.0.1:8080/harness/bootstrap.sh -o "$HOME/.harness/bootstrap.sh" && sed -i "s/\r$//" "$HOME/.harness/bootstrap.sh" && bash "$HOME/.harness/bootstrap.sh"'; then
+    run_as_hermes hermes gateway run --replace > >(sed -u 's/^/hermes: /') 2>&1 &
+    gw=$!
+    wait "$gw"; code=$?
+    [ "$code" = 78 ] && { log "gateway exited 78 (configuration refused); not restarting"; exec sleep infinity; }
+    log "gateway exited ($code); restarting in 5 s"
+  else
+    log "bootstrap failed; retrying in 5 s"
+  fi
+  sleep 5
+done
