@@ -74,8 +74,9 @@ class MemoryManager:
             deep = self.deep.context_lines
         try:
             lines = await asyncio.wait_for(
-                self.store.context_lines(text, chat, deep=deep, deep_wait=min(self.deep.context_wait, deadline),
-                                         local_wait=max(0.05, deadline - 0.1)),
+                self.store.context_lines(text, chat, deep=deep,
+                                         deep_wait=min(self.deep.context_wait, max(0.0, deadline - 0.15)),
+                                         local_wait=max(0.05, deadline - 0.15)),
                 timeout=deadline)
         except TimeoutError:
             return ""

@@ -80,7 +80,7 @@ class MemoryService(Service):
         scored = await manager.store.search_scored(query, limit)
         conversations = [{"chat": t.chat, "date": t.date, "user": t.user[:800], "you": t.reply[:800]}
                          for t in await manager.store.search_conversations(query, 3)]
-        meaning = manager.index.enabled
+        meaning = manager.index.enabled and not manager.index.cooling_down
         memories = []
         for item, relevance in scored:
             entry = item.json()

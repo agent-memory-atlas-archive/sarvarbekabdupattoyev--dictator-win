@@ -88,8 +88,9 @@ class SecretRequests:
         return self.h.secrets.delete("env:" + name)
 
     # --- asking ---
-    async def request(self, name: str, reason: str, chat: str | None, wait: float = WAIT) -> str:
-        """'stored' (now available), 'declined', or 'waiting' (still pending after `wait` seconds)."""
+    async def request(self, name: str, reason: str, chat: str | None, wait: float | None = None) -> str:
+        """'stored' (now available), 'declined', or 'waiting' (still pending after `wait` seconds, default 170)."""
+        wait = WAIT if wait is None else wait
         if self.has(name):
             return "stored"
         request = self.pending.get(name)
