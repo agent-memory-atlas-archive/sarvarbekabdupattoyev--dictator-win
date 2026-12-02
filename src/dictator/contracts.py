@@ -233,7 +233,7 @@ class LLMUnavailable(Exception):
 # ---------------------------------------------------------------------------
 # Hooks the turns pipeline (dictator.api.turns) calls if present. Register them on the Harness:
 #   harness.components["memory"]        -> MemoryProvider          (dictator.memory)
-#   harness.components["uploads"]       -> UploadStore             (dictator.api; the proxy serves /harness/uploads/<id>)
+#   harness.components["uploads"]       -> UploadStore             (dictator.api; proxy serves /harness/uploads/<id>)
 #   harness.command_handlers.append(h)  -> CommandHandler          (any area: automation, telegram permissions, ...)
 #   harness.components["fast_path"]     -> FastPath                (dictator.telegram)
 # ---------------------------------------------------------------------------

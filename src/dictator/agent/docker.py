@@ -66,7 +66,7 @@ class Docker:
         except asyncio.TimeoutError:
             proc.kill()
             await proc.wait()
-            raise DockerError(f"docker {args[0]} timed out after {timeout:.0f} s")
+            raise DockerError(f"docker {args[0]} timed out after {timeout:.0f} s") from None
         res = Result(proc.returncode or 0, out.decode("utf-8", "replace"), err.decode("utf-8", "replace"))
         if check and res.code != 0:
             msg = res.stderr.strip() or res.stdout.strip()
