@@ -170,6 +170,65 @@ class TurnService(Protocol):
         """{handled: True, reply} or {handled: False}."""
         ...
 
+    async def run_detached(self, session_key: str, text: str, *, model: str = "hermes-agent",
+                           chat: str | None = None) -> str:
+        """Run one agent turn in its own session (background tasks, automations, agents); returns the final text.
+        `chat` is the chat whose actions/attribution the turn uses."""
+        ...
+
+
+# ---------------------------------------------------------------------------
+# Guest files (bootstrap.sh, harness_mcp.py, skills...) served by the proxy at /harness/*
+# Implemented by dictator.agent/dictator.guest; registered as harness.components["guest_files"].
+# ---------------------------------------------------------------------------
+
+class GuestFiles(Protocol):
+    def bootstrap_sh(self) -> str:
+        """GET /harness/bootstrap.sh (per boot: carries the Hermes API key)."""
+        ...
+
+    def maintenance_sh(self) -> str | None:
+        """GET /harness/maintenance.sh, or None -> 404."""
+        ...
+
+    def file(self, name: str) -> bytes | None:
+        """GET /harness/files/<name> (name may contain '/', e.g. 'skills/missions/SKILL.md')."""
+        ...
+
+    def on_guest_log(self, line: str) -> None:
+        """Each line POSTed to /harness/log (provisioning progress, plugin installs, hermes output)."""
+        ...
+
+
+# ---------------------------------------------------------------------------
+# Running work inside the guest: the long-poll job queue (/harness/widgets/next + /result) that
+# harness_widgets.py serves. Implemented by dictator.proxy; harness.components["vm_jobs"].
+# ---------------------------------------------------------------------------
+
+class VMJobs(Protocol):
+    async def run(self, action: str, args: dict[str, Any], *, timeout: float = 120.0) -> dict[str, Any]:
+        """Queue a job (vm_exec, vm_stats, vm_kill, plugin_setup, secrets, widget handler...) and await its result."""
+        ...
+
+
+# ---------------------------------------------------------------------------
+# Host-side model calls (memory embeddings, titles, cleanup, routers, goal judge).
+# Implemented by dictator.proxy with the configured provider and key; harness.components["llm"].
+# ---------------------------------------------------------------------------
+
+class LLMClient(Protocol):
+    async def complete(self, messages: list[dict[str, Any]], *, lane: Literal["fast", "deep", "default"] = "fast",
+                       max_tokens: int = 1024, temperature: float | None = None,
+                       response_format: dict[str, Any] | None = None) -> str: ...
+
+    async def embed(self, texts: list[str], *, model: str | None = None) -> list[list[float]]:
+        """Raises LLMUnavailable when the provider has no embeddings endpoint or it fails."""
+        ...
+
+
+class LLMUnavailable(Exception):
+    pass
+
 
 # ---------------------------------------------------------------------------
 # Speech to text (dictation and voice notes)
