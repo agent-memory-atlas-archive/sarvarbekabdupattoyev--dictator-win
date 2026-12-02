@@ -134,7 +134,10 @@ class Turns:
         stripped = text.strip()
         if stripped.startswith("/") and not files and not audio:
             res = await self.command(stripped, chat)
-            if res.get("handled"):
+            if res.get("prompt") and not res.get("handled"):
+                # A plugin /command expands to a prompt for the agent (PluginCommand.expand upstream).
+                text = stripped = str(res["prompt"])
+            elif res.get("handled"):
                 if not temporary:
                     self.history.append(chat, "user", stripped)
                     self.history.append(chat, "assistant", res.get("reply", ""))
@@ -170,11 +173,16 @@ class Turns:
                 q.waiting -= 1
             yield {"started": True}
             body = (PLAN_WRAPPER if plan else "") + text
-            async for line in self._run(chat, key, body, temporary=temporary):
+            async for line in self._run(chat, key, body, temporary=temporary, user_text=own or text, agent=agent):
                 yield line
 
+    def _proxy_sessions(self):
+        """The proxy's run registry (ProxySessions): tool calls are attributed to the running session through it."""
+        return getattr(self.h.components.get("proxy"), "sessions", None)
+
     async def _run(self, chat: str, key: str, text: str, *, temporary: bool, model: str = "hermes-agent",
-                   record: bool = True) -> AsyncIterator[TurnLine]:
+                   record: bool = True, user_text: str | None = None,
+                   agent: str | None = None) -> AsyncIterator[TurnLine]:
         for attempt in (1, 2):
             session_id = self.sessions.get(key)
             new_session = session_id is None
@@ -184,11 +192,16 @@ class Turns:
             prompt = self._prompt(chat, text, new_session=new_session, temporary=temporary,
                                   memory_parts=memory_parts, seed=self.history.seed(chat) if new_session else "")
             out: list[str] = []
+            runs = self._proxy_sessions()
+            if runs is not None:
+                runs.begin(key, chat=chat, agent=agent, hermes_session=session_id, user_text=user_text)
             try:
                 async for ev in self.link.stream(session_key=key, session_id=session_id, text=prompt, model=model):
                     line = self._line(key, ev, out)
                     if ev.type == "session_id" and ev.text:
                         self.sessions.set(key, ev.text)
+                        if runs is not None:
+                            runs.bind(ev.text, key)
                     if line is not None:
                         yield line
                     if ev.type == "error":
@@ -212,6 +225,8 @@ class Turns:
                 return
             finally:
                 self._runs.pop(key, None)
+                if runs is not None:
+                    runs.end(key)
             reply = "".join(out).strip()
             if key in self._stopping:
                 self._stopping.discard(key)
@@ -287,7 +302,7 @@ class Turns:
             except Exception as e:
                 self.h.log("command", f"{text.split()[0]} failed: {e}")
                 return {"handled": True, "reply": f"Buyruq bajarilmadi: {e}"}
-            if res and res.get("handled"):
+            if res and (res.get("handled") or res.get("prompt")):
                 return res
         if word == "/commands":
             return {"handled": True, "reply": "/new, /reset, /stop, /status, /plan <vazifa>, /commands"}

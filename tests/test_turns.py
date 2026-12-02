@@ -185,3 +185,15 @@ def test_parse_sse_variants():
     assert parse_sse(['data: {"error": {"message": "boom"}}']).text == "boom"
     assert parse_sse(["event: other", "data: {}"]) is None
     assert parse_sse([": keepalive"]) is None
+
+
+async def test_plugin_command_prompt_goes_to_agent(setup):
+    h, turns, fake = setup
+
+    async def plugin(harness, text, chat):
+        return {"handled": False, "prompt": "Summarise my unread chats"} if text.startswith("/brief") else None
+
+    h.command_handlers.append(plugin)
+    lines = await collect(turns.message("c", "/brief"))
+    assert lines[-1] == {"reply": "Salom!"}
+    assert fake.requests[0]["body"]["messages"][0]["content"].endswith("Summarise my unread chats")

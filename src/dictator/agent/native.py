@@ -213,11 +213,11 @@ class NativeRuntime(AgentRuntime):
             s += [(f"mcp_servers.{svc.id}.command", python), (f"mcp_servers.{svc.id}.args", args),
                   (f"mcp_servers.{svc.id}.timeout", str(svc.timeout)),
                   (f"mcp_servers.{svc.id}.supports_parallel_tool_calls", str(svc.runs_in_parallel).lower()),
-                  (f"mcp_servers.{svc.id}.env.HARNESS_URL", harness_url),
-                  (f"mcp_servers.{svc.id}.env.HARNESS_TOKEN", token),
-                  (f"mcp_servers.{svc.id}.env.USERPROFILE", str(self.workspace)),
-                  (f"mcp_servers.{svc.id}.env.HOME", str(self.workspace)),
-                  (f"mcp_servers.{svc.id}.env.PYTHONUTF8", "1")]
+                  # One JSON mapping: `config set` would turn a scalar like "1" into an int, and the MCP
+                  # client only accepts string env values.
+                  (f"mcp_servers.{svc.id}.env", json.dumps({
+                      "HARNESS_URL": harness_url, "HARNESS_TOKEN": token, "USERPROFILE": str(self.workspace),
+                      "HOME": str(self.workspace), "PYTHONIOENCODING": "utf-8"}))]
         return s, unset
 
     def _config_hash(self) -> str:
