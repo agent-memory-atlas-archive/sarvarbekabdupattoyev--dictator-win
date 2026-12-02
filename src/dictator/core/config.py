@@ -67,6 +67,7 @@ class HarnessConfig:
     lockdownRestore: dict[str, Any] | None = None
 
     # --- Windows-only ---
+    runMode: str = "native"          # "native": Hermes runs on Windows (full control) | "docker": isolated container
     dockerContext: str = ""          # empty = current docker context
     agentImage: str = "dictator-agent"
     relayImage: str = "dictator-relay"

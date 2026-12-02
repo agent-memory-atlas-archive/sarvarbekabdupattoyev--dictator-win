@@ -880,3 +880,28 @@
 #12 121.9   ffmpeg:  43.2%  52.2 MiB / 120.7 MiB
 #12 122.8   ffmpeg:  46.5%  56.2 MiB / 120.7 MiB
 #12 123.4   ffmpeg:  49.8%  60.2 MiB / 120.7 MiB
+#12 124.1   ffmpeg:  53.2%  64.2 MiB / 120.7 MiB
+#12 125.1   ffmpeg:  56.5%  68.2 MiB / 120.7 MiB
+#12 125.6   ffmpeg:  59.8%  72.2 MiB / 120.7 MiB
+#12 126.4   ffmpeg:  63.1%  76.2 MiB / 120.7 MiB
+#12 127.0   ffmpeg:  66.4%  80.2 MiB / 120.7 MiB
+#12 127.3   ffmpeg:  69.7%  84.2 MiB / 120.7 MiB
+#12 127.9   ffmpeg:  73.0%  88.2 MiB / 120.7 MiB
+#12 128.6   ffmpeg:  76.4%  92.3 MiB / 120.7 MiB
+#12 129.3   ffmpeg:  79.7%  96.3 MiB / 120.7 MiB
+#12 129.9   ffmpeg:  83.1%  100.4 MiB / 120.7 MiB
+#12 130.7   ffmpeg:  86.4%  104.4 MiB / 120.7 MiB
+#12 131.3   ffmpeg:  89.8%  108.4 MiB / 120.7 MiB
+#12 132.1   ffmpeg:  93.1%  112.5 MiB / 120.7 MiB
+#12 132.9   ffmpeg:  96.5%  116.6 MiB / 120.7 MiB
+#12 135.1   ffmpeg:  99.9%  120.6 MiB / 120.7 MiB
+#12 135.1   ffmpeg: 100.0%  120.7 MiB / 120.7 MiB
+#12 135.2   ffmpeg: 100.0%  120.7 MiB / 120.7 MiB
+#12 135.2   ffmpeg: unpacking
+#12 140.1 ✓ ffmpeg
+#12 140.4 ✗ node: install failed: download failed from https://nodejs.org/dist/v26.12.1/node-v26.12.1-linux-x64.tar.xz: <urlopen error [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: unable to get local issuer certificate (_ssl.c:1082)> — retry, or run `hermes pm doctor`
+#12 142.1   npm:  12.3%  4.0 MiB / 32.5 MiB
+#12 142.6   npm:  24.8%  8.1 MiB / 32.5 MiB
+#12 143.0   npm:  37.1%  12.1 MiB / 32.5 MiB
+#12 143.3   npm:  49.6%  16.1 MiB / 32.5 MiB
+#12 143.9   npm:  62.1%  20.2 MiB / 32.5 MiB
