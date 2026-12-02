@@ -11,9 +11,7 @@ import tempfile
 import threading
 import time
 from pathlib import Path
-from typing import Any, Callable, TypeVar
-
-T = TypeVar("T")
+from typing import Any, Callable
 
 _locks: dict[Path, threading.RLock] = {}
 _locks_guard = threading.Lock()
@@ -46,7 +44,7 @@ def atomic_write_json(path: Path, value: Any, *, sort_keys: bool = True) -> None
     atomic_write_bytes(path, data + b"\n")
 
 
-def load_json(path: Path, default: Callable[[], T]) -> T | Any:
+def load_json[T](path: Path, default: Callable[[], T]) -> T | Any:
     """Load JSON, or `default()` when missing. Corrupt files are set aside, never deleted."""
     with _lock_for(path):
         try:

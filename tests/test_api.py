@@ -1,0 +1,95 @@
+import json
+
+import pytest
+
+from dictator.api.server import ClientAPI
+from dictator.core.harness import Harness
+from dictator.core.paths import Paths
+
+
+class FakeTurns:
+    def __init__(self):
+        self.cancelled = []
+
+    async def message(self, chat, text, **kw):
+        yield {"turn": "t1"}
+        yield {"delta": "sa"}
+        yield {"delta": "lom"}
+        yield {"reply": "salom"}
+
+    async def cancel(self, chat, agent=None):
+        self.cancelled.append(chat)
+        return True
+
+    async def reset(self, chat, agent=None):
+        pass
+
+    async def command(self, text, chat=None):
+        return {"handled": text == "/status", "reply": "ok"}
+
+
+@pytest.fixture
+async def client(tmp_path, aiohttp_client, monkeypatch):
+    monkeypatch.setenv("DICTATOR_INSECURE_SECRETS", "1")
+    h = Harness(Paths(tmp_path))
+    h.turns = FakeTurns()
+    api = ClientAPI(h)
+
+    async def setup_ping(body):
+        return {"ok": True, "got": body}
+
+    h.components["setup_actions"] = {"ping": setup_ping}
+    c = await aiohttp_client(api.app)
+    return c, api
+
+
+def auth(token):
+    return {"Authorization": f"Bearer {token}"}
+
+
+async def test_status_is_public_but_reduced(client):
+    c, api = client
+    r = await c.get("/v1/status")
+    assert r.status == 200 and set(await r.json()) == {"phase", "ready"}
+    full = await (await c.get("/v1/status", headers=auth(api.full_token))).json()
+    assert "model" in full and full["mode"] == "native"
+
+
+async def test_scopes(client):
+    c, api = client
+    assert (await c.post("/v1/command", json={"text": "/status"})).status == 403
+    assert (await c.post("/v1/command", json={"text": "/status"}, headers=auth(api.setup_token))).status == 403
+    r = await c.post("/v1/setup/ping", json={"a": 1}, headers=auth(api.setup_token))
+    assert (await r.json()) == {"ok": True, "got": {"a": 1}}
+    r = await c.post("/v1/command", json={"text": "/status"}, headers=auth(api.full_token))
+    assert (await r.json())["handled"] is True
+
+
+async def test_browser_origin_refused(client):
+    c, api = client
+    r = await c.get("/v1/status", headers={**auth(api.full_token), "Origin": "https://evil.example"})
+    assert r.status == 403
+
+
+async def test_message_stream_ndjson(client):
+    c, api = client
+    r = await c.post("/v1/message", json={"chat": "local-1", "text": "hi", "stream": True},
+                     headers=auth(api.full_token))
+    assert r.headers["Content-Type"].startswith("application/x-ndjson")
+    lines = [json.loads(x) for x in (await r.text()).splitlines()]
+    assert lines[-1] == {"reply": "salom"} and [x.get("delta") for x in lines[1:3]] == ["sa", "lom"]
+
+
+async def test_message_plain_and_bad_chat(client):
+    c, api = client
+    r = await c.post("/v1/message", json={"chat": "c", "text": "hi"}, headers=auth(api.full_token))
+    assert (await r.json())["reply"] == "salom"
+    r = await c.post("/v1/message", json={"chat": "", "text": "hi"}, headers=auth(api.full_token))
+    assert r.status == 400
+
+
+async def test_tokens_persist_across_instances(tmp_path, monkeypatch):
+    monkeypatch.setenv("DICTATOR_INSECURE_SECRETS", "1")
+    h = Harness(Paths(tmp_path))
+    a, b = ClientAPI(h), ClientAPI(h)
+    assert a.full_token == b.full_token and a.setup_token == b.setup_token != a.full_token
