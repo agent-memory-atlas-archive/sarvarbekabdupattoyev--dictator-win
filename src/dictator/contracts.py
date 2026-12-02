@@ -231,6 +231,48 @@ class LLMUnavailable(Exception):
 
 
 # ---------------------------------------------------------------------------
+# Hooks the turns pipeline (dictator.api.turns) calls if present. Register them on the Harness:
+#   harness.components["memory"]        -> MemoryProvider          (dictator.memory)
+#   harness.components["uploads"]       -> UploadStore             (dictator.api; the proxy serves /harness/uploads/<id>)
+#   harness.command_handlers.append(h)  -> CommandHandler          (any area: automation, telegram permissions, ...)
+#   harness.components["fast_path"]     -> FastPath                (dictator.telegram)
+# ---------------------------------------------------------------------------
+
+class MemoryProvider(Protocol):
+    def card(self) -> str:
+        """What the agent should know about the user at the start of a new session ('' if nothing)."""
+        ...
+
+    async def context(self, chat: str, text: str, *, deadline: float = 1.5) -> str:
+        """'Possibly related' lines for this message ('' if none); must return within `deadline` seconds."""
+        ...
+
+    async def record_turn(self, chat: str, user_text: str, reply: str) -> None: ...
+
+
+CommandHandler = Callable[[Any, str, "str | None"], Awaitable["dict[str, Any] | None"]]
+"""async (harness, text, chat) -> {"handled": True, "reply": ...} | None (not mine)."""
+
+FastPath = Callable[[Any, str, str], Awaitable["dict[str, Any] | None"]]
+"""async (harness, chat, text) -> {"reply": ..., "direct": True} | None (let the agent answer)."""
+
+
+@dataclass
+class Upload:
+    id: str              # "up_<16 hex>"
+    name: str
+    mime: str
+    data: bytes
+    created: float
+
+
+class UploadStore(Protocol):
+    def add(self, name: str, mime: str, data: bytes) -> Upload: ...
+
+    def get(self, upload_id: str) -> Upload | None: ...
+
+
+# ---------------------------------------------------------------------------
 # Speech to text (dictation and voice notes)
 # ---------------------------------------------------------------------------
 

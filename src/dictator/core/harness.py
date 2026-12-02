@@ -50,6 +50,7 @@ class Harness:
         self.turns: TurnService | None = None
         self.transcribers: list[Transcriber] = []
         self.deliverers: list[Deliverer] = []
+        self.command_handlers: list[Any] = []      # contracts.CommandHandler
         self.components: dict[str, Any] = {}       # free-form registry: "proxy", "runtime", "bot", ...
 
         self._status_listeners: list[Callable[[Status], None]] = []
