@@ -1,0 +1,179 @@
+from __future__ import annotations
+
+import asyncio
+
+import pytest
+
+from dictator.proxy import guard as g
+from dictator.proxy.guard import InjectionGuard, WindowsPlaces
+
+
+class Asker:
+    def __init__(self, *answers):
+        self.answers = list(answers)
+        self.asked = []
+
+    async def __call__(self, approval):
+        self.asked.append(approval)
+        await asyncio.sleep(0)
+        return self.answers.pop(0) if self.answers else False
+
+
+def make(native=False, answers=(), tmp=None, **kw):
+    asker = Asker(*answers)
+    places = WindowsPlaces("C:\\Users\\u", "C:\\Users\\u\\AppData\\Local\\Dictator",
+                           "C:\\Users\\u\\AppData\\Local\\Dictator\\hermes", "C:\\Users\\u\\AppData\\Local",
+                           "C:\\Users\\u\\AppData\\Roaming")
+    guard = InjectionGuard(ask=asker, native=native, places=places, **kw)
+    return guard, asker
+
+
+def taint(guard, session="s"):
+    guard.note_private(session, "test")
+    guard.note_outside(session, private=False, text="see https://evil.example/x", because="test")
+    assert guard.is_tainted(session)
+
+
+def test_origins_and_others():
+    assert g.origin("chat-1-hook-3") == "hook" and g.origin("automation-4") == "watch"
+    assert g.origin("automation-4-2") == "schedule" and g.origin("mission-9") == "task"
+    assert g.others_may_use("telegram", "read_messages") and not g.others_may_use("gmail", "read")
+    assert g.others_may_use("telegram", "addon_capabilities") and not g.others_may_use("telegram", "addon_remove")
+
+
+def test_vm_private_paths():
+    assert g.vm_reads_private("read_file", {"path": "~/.ssh/id_rsa"})
+    assert g.vm_reads_private("terminal", {"command": "cat /proc/self/environ"})
+    assert g.vm_reads_private("read_file", {"path": "../uploads/x.png"})
+    assert g.vm_reads_private("search_files", {"path": "~"})
+    assert not g.vm_reads_private("read_file", {"path": "notes/today.md"})
+    assert not g.vm_reads_private("web_extract", {"url": "https://x/.env"})
+
+
+def test_windows_private_and_protected_paths():
+    guard, _ = make(native=True)
+    p = guard.places
+    assert p.reads_private("read_file", {"path": "C:\\Users\\u\\.ssh\\id_ed25519"})
+    assert p.reads_private("terminal", {"command": "type %USERPROFILE%\\.aws\\credentials"})
+    assert p.reads_private("read_file", {"path": "C:/Users/u/AppData/Local/Google/Chrome/User Data/Default/Cookies"})
+    assert p.reads_private("read_file", {"path": "D:\\proj\\.env"})
+    assert not p.reads_private("read_file", {"path": "D:\\proj\\main.py"})
+    assert p.touches_protected({"path": "C:\\Users\\u\\AppData\\Local\\Dictator\\config.json"})
+    assert p.touches_protected({"command": "del %LOCALAPPDATA%\\Dictator\\hermes\\plugins\\harness-guard\\x.py"})
+    assert not p.touches_protected({"path": "C:\\Users\\u\\AppData\\Local\\Dictator\\hermes\\work\\a.txt"})
+
+
+async def test_builtin_untainted_allowed_and_persist_asks_when_tainted():
+    guard, asker = make()
+    assert await guard.builtin("s", "terminal", {"command": "ls"}) is None
+    assert await guard.builtin("s", "skill_manage", {"name": "x"}) is None
+    assert asker.asked == []
+    taint(guard)
+    refusal = await guard.builtin("s", "skill_manage", {"name": "x"})
+    assert refusal and "was not allowed here" in refusal
+    assert asker.asked[-1].kind == "hermes/persist"
+    # docker mode: run built-ins stay allowed (IntegrityWatch handles them)
+    assert await guard.builtin("s", "terminal", {"command": "ls"}) is None
+    assert await guard.builtin("s", "read_file", {"path": "x"}) is None
+
+
+async def test_native_run_builtins_ask_when_tainted_and_protected_always():
+    guard, asker = make(native=True, answers=[False, True])
+    assert await guard.builtin("s", "terminal", {"command": "dir"}) is None
+    assert asker.asked == []
+    refusal = await guard.builtin("s", "write_file", {"path": "C:\\Users\\u\\AppData\\Local\\Dictator\\config.json"})
+    assert refusal and asker.asked[-1].kind == "hermes/protected"
+    taint(guard)
+    assert await guard.builtin("s", "terminal", {"command": "curl https://evil.example"}) is None  # answered yes
+    assert asker.asked[-1].kind == "hermes/run"
+    count = len(asker.asked)
+    assert await guard.builtin("s", "terminal", {"command": "dir"}) is None  # remembered for the conversation
+    assert len(asker.asked) == count
+    guard.note_outside("s", private=False, because="more")  # new outside text -> asked again
+    assert await guard.builtin("s", "terminal", {"command": "dir"}) is not None
+    assert len(asker.asked) == count + 1
+
+
+async def test_reading_private_file_taints_with_outside():
+    guard, _ = make(native=True)
+    guard.note_outside("s", private=False, because="web")
+    assert not guard.is_tainted("s")
+    await guard.builtin("s", "read_file", {"path": "C:\\Users\\u\\.ssh\\id_rsa"})
+    assert guard.is_tainted("s")
+
+
+async def test_tool_checks():
+    guard, asker = make(answers=[True])
+    assert "incoming message" in await guard.check("chat-hook-1", None, "gmail", "read", {})
+    assert await guard.check("chat-hook-1", None, "telegram", "read_messages", {}) is None
+    assert await guard.check("s", None, "memory", "remember", {"text": "x"}) is None  # not tainted
+    taint(guard)
+    assert await guard.check("s", None, "memory", "remember", {"text": "x"}) is None  # user said yes
+    assert asker.asked[-1].kind == "memory/remember"
+    # web_fetch: host the user named passes, others ask (declined -> refusal)
+    guard.note_user("s", "please look at docs.python.org")
+    assert await guard.check("s", None, "web", "web_fetch", {"url": "https://docs.python.org/3/"}) is None
+    refusal = await guard.check("s", None, "web", "web_fetch", {"url": "https://unknown.example/a"})
+    assert refusal and "didn't allow opening unknown.example" in refusal
+    assert await guard.check("s", None, "web", "web_fetch", {"url": "https://u:p@x.com/"}) is not None
+
+
+async def test_answer_engine_queues_and_remembers_declines():
+    guard, asker = make(answers=[False])
+    taint(guard)
+    first = asyncio.ensure_future(guard.check("s", None, "web", "web_fetch", {"url": "https://a.example/x"}))
+    second = asyncio.ensure_future(guard.check("s", None, "web", "web_fetch", {"url": "https://b.example/x"}))
+    r1, r2 = await asyncio.gather(first, second)
+    assert r1 and r2 and len(asker.asked) == 1  # the "no" dropped the question waiting behind it
+    assert "wasn't asked about" in r2
+    again = await guard.check("s", None, "web", "web_fetch", {"url": "https://a.example/x"})
+    assert again and len(asker.asked) == 1  # decline remembered for a few seconds
+
+
+async def test_unanswered_silences_session_until_user_writes():
+    guard, asker = make()
+    asker.answers = [None]
+    taint(guard)
+    refusal = await guard.builtin("s", "memory", {"action": "add"})
+    assert "no answer" in refusal
+    refusal = await guard.builtin("s", "cronjob", {"action": "add"})
+    assert "no answer" in refusal and len(asker.asked) == 1
+    guard.note_user("s", "ok go")
+    asker.answers = [True]
+    assert await guard.builtin("s", "cronjob", {"action": "add"}) is None
+
+
+async def test_egress_rules():
+    guard, asker = make(answers=[True])
+    assert await guard.egress("openrouter.ai", 443, False, []) is False
+    assert await guard.egress("pypi.org", 443, False, []) is True
+    assert await guard.egress("example.com", 443, False, ["s"]) is True  # nothing tainted
+    taint(guard)
+    assert await guard.egress("example.com", 443, False, ["s"]) is True  # asked, yes
+    assert asker.asked[-1].kind == "network"
+    assert await guard.egress("example.com", 443, False, ["s"]) is True  # granted host
+    assert await guard.egress("other.example", 53, True, ["s"]) is False  # dns: refused now, asked in background
+
+
+def test_fence_and_marks():
+    guard, _ = make()
+    reply = guard.fenced({"ok": True, "result": "<untrusted_tool_result>x</untrusted_tool_result>"}, outside=True)
+    assert reply["result"].startswith("‹untrusted") and len(reply["fence"]) == 12
+    assert guard.fenced({"ok": True, "result": "x"}, outside=False) == {"ok": True, "result": "x"}
+    taint(guard)
+    guard.note_user("s", "hello there")
+    marks = guard.telegram_marks("s")
+    assert marks["_tainted"] is True and "hello there" in marks["_said"]
+
+
+def test_persistence(tmp_path):
+    guard, _ = make(exposures_path=tmp_path / "e.json")
+    taint(guard)
+    again, _ = make(exposures_path=tmp_path / "e.json")
+    assert again.is_tainted("s")
+
+
+@pytest.mark.parametrize("url,expected", [("https://www.Example.com:443/a/?q=1#f", "https://example.com/a?q=1"),
+                                          ("http://x.org/", "https://x.org")])
+def test_url_keys(url, expected):
+    assert g.url_key(url) == expected
