@@ -27,6 +27,9 @@ dictation = [
     "soxr>=0.3",
     "truststore>=0.9",
     "PySide6>=6.7",
+    # CUDA 12 runtime DLLs for CTranslate2 on NVIDIA GPUs (Whisper falls back to CPU int8 without a GPU)
+    "nvidia-cublas-cu12>=12.4,<12.9.3; sys_platform == 'win32'",   # 12.9.3 ships no Windows wheel
+    "nvidia-cudnn-cu12>=9,<10; sys_platform == 'win32'",
 ]
 ui = ["PySide6>=6.7"]
 winctl = ["uiautomation>=2.0.20; sys_platform == 'win32'"]
