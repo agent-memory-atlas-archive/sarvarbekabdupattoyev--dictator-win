@@ -28,6 +28,7 @@ dictation = [
 ui = ["PySide6>=6.7"]
 winctl = ["uiautomation>=2.0.20; sys_platform == 'win32'"]
 memory = []
+bot = ["regex>=2024.4"]
 dev = ["pytest>=8", "pytest-asyncio>=0.24", "ruff>=0.6"]
 all = ["dictator-win[telegram,dictation,ui,winctl,memory]"]
 
