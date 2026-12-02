@@ -36,6 +36,7 @@ from ..contracts import LOCAL_CHAT
 from ..core.harness import Harness, Status
 from .bridge import Bridge
 from .i18n import tr
+from .keys import has_model_key
 
 PROVIDERS = [
     # id, title, default base URL, default model
@@ -59,15 +60,6 @@ def provider_rows() -> list[tuple[str, str, str, str, str]]:
     except ImportError:
         return [(pid, title, url, model, "") for pid, title, url, model in PROVIDERS]
 
-
-def has_model_key(h: Harness) -> bool:
-    proxy = h.components.get("proxy")
-    try:
-        if proxy is not None and hasattr(proxy, "llm_key"):
-            return proxy.llm_key() is not None
-        return h.secrets.get("llm") is not None
-    except Exception:  # noqa: BLE001
-        return False
 
 
 def page_title(text: str) -> QLabel:

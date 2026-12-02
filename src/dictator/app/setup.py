@@ -33,7 +33,7 @@ def install(harness: Harness) -> None:
         def step(sid: str, done: bool, title: str, who: str = "agent", detail: str = "") -> None:
             steps.append({"id": sid, "done": done, "title": title, "who": who, "detail": detail})
 
-        from .window import has_model_key
+        from .keys import has_model_key
 
         has_key = has_model_key(h)
         step("provider", cfg.providerConfigured and (has_key or cfg.provider in ("chatgpt", "ollama", "lmstudio")),

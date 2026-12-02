@@ -142,7 +142,7 @@ def main() -> int:
     cfg = harness.config
     has_key = False
     try:
-        from .window import has_model_key
+        from .keys import has_model_key
 
         has_key = has_model_key(harness) and cfg.providerConfigured
     except Exception:  # noqa: BLE001
