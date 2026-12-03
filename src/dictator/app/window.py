@@ -66,6 +66,7 @@ from .bridge import Bridge
 from .chatview import AttachStrip, InputBar, MessageView, recolor, tool_button
 from .i18n import language, tr
 from .keys import has_model_key
+from .logo import LogoBadge
 
 PROVIDERS = [
     # id, title, default base URL, default model
@@ -986,7 +987,7 @@ class AboutPage(QWidget):
         box, bl = card()
         head = QVBoxLayout()
         head.setAlignment(Qt.AlignmentFlag.AlignHCenter)
-        av = Avatar("blue", "", "D", 96)
+        av = LogoBadge(96)
         head.addWidget(av, 0, Qt.AlignmentFlag.AlignHCenter)
         name = QLabel(tr("app.name"))
         name.setObjectName("BigTitle")
@@ -1181,7 +1182,7 @@ class Drawer(QWidget):
         head = QWidget()
         hl = QVBoxLayout(head)
         hl.setContentsMargins(20, 22, 16, 14)
-        hl.addWidget(Avatar("blue", "", "D", 54))
+        hl.addWidget(LogoBadge(54))
         hl.addSpacing(10)
         self.name = QLabel(tr("app.name"))
         self.name.setObjectName("TopTitle")

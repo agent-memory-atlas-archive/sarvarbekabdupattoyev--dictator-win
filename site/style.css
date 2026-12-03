@@ -399,7 +399,7 @@ td:first-child { color: var(--text); }
 /* finale */
 .finale { padding: 110px 0 90px; text-align: center; }
 .finale .logo-row { display: flex; align-items: center; justify-content: center; gap: 22px; margin-bottom: 26px; }
-.finale .logo-row img { width: 104px; height: 104px; filter: drop-shadow(0 12px 30px rgba(61, 156, 240, .35)); }
+.finale .logo-row img { width: 104px; height: 104px; filter: drop-shadow(0 14px 34px rgba(45, 140, 255, .38)); }
 .bars { display: flex; align-items: center; gap: 4px; height: 44px; }
 .bars i { width: 3px; border-radius: 3px; background: var(--faint); height: var(--h); animation: bar 1.6s ease-in-out infinite; animation-delay: var(--d); }
 @keyframes bar { 0%, 100% { transform: scaleY(.55); } 50% { transform: scaleY(1); } }

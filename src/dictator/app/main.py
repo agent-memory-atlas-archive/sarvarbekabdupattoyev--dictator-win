@@ -7,12 +7,12 @@ from __future__ import annotations
 
 import sys
 
-from PySide6.QtCore import QLibraryInfo, QLockFile, Qt, QTranslator
-from PySide6.QtGui import QAction, QColor, QFont, QIcon, QLinearGradient, QPainter, QPen, QPixmap
+from PySide6.QtCore import QLibraryInfo, QLockFile, QRectF, Qt, QTranslator
+from PySide6.QtGui import QAction, QColor, QIcon, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import QApplication, QMenu, QMessageBox, QSystemTrayIcon
 
 from ..core.harness import Harness, Status
-from . import pages, theme
+from . import logo, pages, theme
 from .approvals import UiDesk
 from .bridge import Bridge
 from .i18n import language, set_language, tr
@@ -22,28 +22,23 @@ PHASE_COLORS = {"ready": "#2f9e44", "starting": "#f08c00", "provisioning": "#f08
                 "stopping": "#868e96", "stopped": "#868e96"}
 
 
-def make_icon(color: str = "", dot: str | None = None) -> QIcon:
-    """Round blue app icon with a white "D" (and a status dot for the tray)."""
-    pm = QPixmap(64, 64)
-    pm.fill(Qt.GlobalColor.transparent)
-    p = QPainter(pm)
-    p.setRenderHint(QPainter.RenderHint.Antialiasing)
-    grad = QLinearGradient(0, 2, 0, 62)
-    grad.setColorAt(0, QColor(color or "#5fb8f5"))
-    grad.setColorAt(1, QColor(color or "#2a8fe0"))
-    p.setBrush(grad)
-    p.setPen(Qt.PenStyle.NoPen)
-    p.drawEllipse(2, 2, 60, 60)
-    p.setPen(QColor("white"))
-    f = QFont("Segoe UI", 28, QFont.Weight.DemiBold)
-    p.setFont(f)
-    p.drawText(pm.rect(), Qt.AlignmentFlag.AlignCenter, "D")
-    if dot:
-        p.setBrush(QColor(dot))
-        p.setPen(QPen(QColor("white"), 3))
-        p.drawEllipse(42, 42, 19, 19)
-    p.end()
-    return QIcon(pm)
+def make_icon(dot: str | None = None) -> QIcon:
+    """The app icon (dictator.app.logo) at the sizes Windows asks for, with a status dot for the tray."""
+    icon = QIcon()
+    for size in (16, 20, 24, 32, 40, 48, 64, 256):
+        pm = QPixmap(size, size)
+        pm.fill(Qt.GlobalColor.transparent)
+        p = QPainter(pm)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        logo.paint(p, QRectF(0, 0, size, size).adjusted(size / 32, size / 32, -size / 32, -size / 32))
+        if dot:
+            d = size * 0.34
+            p.setBrush(QColor(dot))
+            p.setPen(QPen(QColor("white"), max(1.0, size / 21)))
+            p.drawEllipse(QRectF(size - d - size / 64, size - d - size / 64, d, d))
+        p.end()
+        icon.addPixmap(pm)
+    return icon
 
 
 class TrayApp:

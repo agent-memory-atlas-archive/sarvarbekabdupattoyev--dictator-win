@@ -9,11 +9,14 @@
 <meta property="og:type" content="website">
 <meta property="og:title" content="Dictator for Windows">
 <meta property="og:description" content="An AI agent for your Windows PC that types what you say.">
-<meta property="og:image" content="https://sarvarbekabdupattoyev.github.io/dictator-win/assets/icon-512.png">
-<meta name="twitter:card" content="summary">
+<meta property="og:image" content="https://sarvarbekabdupattoyev.github.io/dictator-win/assets/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Dictator for Windows">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="assets/favicon.ico" sizes="any">
-<link rel="icon" type="image/png" href="assets/icon-512.png">
-<link rel="apple-touch-icon" href="assets/icon-512.png">
+<link rel="icon" type="image/svg+xml" href="assets/logo.svg">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
 <link rel="stylesheet" href="style.css">
 <script>
   // Theme before first paint: saved choice, else dark (the site's default look).
@@ -67,7 +70,7 @@
 
 <header class="header">
   <a class="brand" href="#top" aria-label="Dictator">
-    <img src="assets/icon-512.png" alt="" width="26" height="26">
+    <img src="assets/logo.svg" alt="" width="26" height="26">
     <span>Dictator</span><small data-i="brand.sub">for Windows</small>
   </a>
   <nav class="nav" aria-label="Sections">
@@ -123,7 +126,7 @@
           <div class="canvas" id="canvas">
             <div class="win">
               <div class="titlebar">
-                <div class="tb-name"><img src="assets/icon-512.png" alt="">Dictator</div>
+                <div class="tb-name"><img src="assets/logo.svg" alt="">Dictator</div>
                 <div class="caps">
                   <span><svg viewBox="0 0 10 10"><path d="M0 5h10"/></svg></span>
                   <span><svg viewBox="0 0 10 10"><rect x=".5" y=".5" width="9" height="9"/></svg></span>
@@ -150,7 +153,7 @@
                 <div class="main">
                   <!-- 1. chat -->
                   <div class="pane chat is-active">
-                    <div class="chat-h"><img src="assets/icon-512.png" alt=""><div><b>Dictator</b><small data-i="m.chat.state">ready · ChatGPT plan</small></div></div>
+                    <div class="chat-h"><img src="assets/logo.svg" alt=""><div><b>Dictator</b><small data-i="m.chat.state">ready · ChatGPT plan</small></div></div>
                     <div class="chat-b">
                       <div class="bub me" data-i="m.chat.q">What did I miss in the Family group? Draft a short reply.</div>
                       <div class="tool"><svg class="icon"><use href="#i-check"/></svg><span data-i="m.chat.tool">Read 14 messages in “Family”</span></div>
@@ -242,7 +245,7 @@
                       <div class="row"><div class="tx"><b data-i="m.tg.join">Join groups and channels</b></div><span class="seg"><span data-i="m.allow">Allow</span><span class="on" data-i="m.ask">Ask</span><span data-i="m.never">Never</span></span></div>
                     </div>
                     <div class="dialog">
-                      <b><img src="assets/icon-512.png" alt=""><span data-i="m.tg.dlg">Dictator asks for permission</span></b>
+                      <b><img src="assets/logo.svg" alt=""><span data-i="m.tg.dlg">Dictator asks for permission</span></b>
                       <p><span data-i="m.tg.dlg.q">Send a message to Aziz?</span><br><span class="q" data-i="m.chat.draft">“Count me in for Sunday — I’ll bring dessert!”</span></p>
                       <div class="btns"><label><i></i><span data-i="m.tg.always">Always</span></label><span class="mbtn" data-i="m.tg.deny">Don’t Allow</span><span class="mbtn dark" data-i="m.allow">Allow</span></div>
                     </div>
@@ -255,7 +258,7 @@
               <span class="tk"><svg class="icon"><use href="#i-search"/></svg></span>
               <span class="tk"><svg class="icon"><use href="#i-folder"/></svg></span>
               <span class="tk"><svg class="icon"><use href="#i-globe"/></svg></span>
-              <span class="tk on"><img src="assets/icon-512.png" alt=""></span>
+              <span class="tk on"><img src="assets/logo.svg" alt=""></span>
               <span class="clock">14:30<br>03.12.2026</span>
             </div>
           </div>
@@ -312,7 +315,7 @@
     <div class="node"><span class="ico c-blue"><svg class="icon"><use href="#i-user"/></svg></span>
       <h3 data-i="flow.1.t">You</h3><p data-i="flow.1.p">Three ways to ask.</p>
       <ul><li data-i="flow.1.a">Chat window</li><li data-i="flow.1.b">Telegram bot</li><li data-i="flow.1.c">Dictation</li></ul></div>
-    <div class="node"><span class="ico c-ink"><img src="assets/icon-512.png" alt="" width="36" height="36" style="width:36px;height:36px"></span>
+    <div class="node"><img class="ico" src="assets/logo.svg" alt="" width="36" height="36">
       <h3 data-i="flow.2.t">Dictator app</h3><p data-i="flow.2.p">Checks your rules, holds the keys, adds them to each model request.</p>
       <ul><li data-i="flow.2.a">Proxy</li><li data-i="flow.2.b">Rules</li><li>DPAPI</li></ul></div>
     <div class="node"><span class="ico c-orange"><svg class="icon"><use href="#i-box"/></svg></span>
@@ -477,7 +480,7 @@ uv run pytest -q</pre></article>
     <div class="bars" aria-hidden="true">
       <i style="--h:10px;--d:-.2s"></i><i style="--h:16px;--d:-.6s"></i><i style="--h:12px;--d:-1s"></i><i style="--h:22px;--d:-.3s"></i><i style="--h:14px;--d:-.8s"></i><i style="--h:28px;--d:-.1s"></i><i style="--h:18px;--d:-1.2s"></i><i style="--h:34px;--d:-.5s"></i><i style="--h:24px;--d:-.9s"></i><i style="--h:40px;--d:-.4s"></i><i style="--h:30px;--d:-1.1s"></i><i style="--h:44px;--d:-.7s"></i>
     </div>
-    <img src="assets/icon-512.png" alt="Dictator" width="104" height="104">
+    <img src="assets/logo.svg" alt="Dictator" width="104" height="104">
     <div class="bars" aria-hidden="true">
       <i style="--h:44px;--d:-.7s"></i><i style="--h:30px;--d:-1.1s"></i><i style="--h:40px;--d:-.4s"></i><i style="--h:24px;--d:-.9s"></i><i style="--h:34px;--d:-.5s"></i><i style="--h:18px;--d:-1.2s"></i><i style="--h:28px;--d:-.1s"></i><i style="--h:14px;--d:-.8s"></i><i style="--h:22px;--d:-.3s"></i><i style="--h:12px;--d:-1s"></i><i style="--h:16px;--d:-.6s"></i><i style="--h:10px;--d:-.2s"></i>
     </div>

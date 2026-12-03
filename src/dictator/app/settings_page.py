@@ -34,6 +34,7 @@ from .bridge import Bridge
 from .chatview import recolor, tool_button
 from .i18n import language, tr
 from .keys import has_model_key
+from .logo import LogoBadge
 from .window import PAGE_LOOK, RUNNING, Avatar, ElidedLabel, SettingsShell, alive, card, muted_label
 
 # the guide's sections, in order; the first two are needed before the agent can work, the rest are optional
@@ -314,7 +315,7 @@ class SettingsHome(QWidget):
         head, hl = card()
         top = QHBoxLayout()
         top.setSpacing(16)
-        top.addWidget(Avatar("blue", "", "D", 64))
+        top.addWidget(LogoBadge(64))
         col = QVBoxLayout()
         col.setSpacing(2)
         col.addStretch()
@@ -442,7 +443,7 @@ class WelcomePage(QWidget):
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         box, bl = card()
-        av = Avatar("blue", "", "D", 72)
+        av = LogoBadge(72)
         bl.addWidget(av, 0, Qt.AlignmentFlag.AlignHCenter)
         bl.addSpacing(6)
         title = QLabel(tr("guide.welcome.title"))
