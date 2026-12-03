@@ -5,7 +5,10 @@ name: Release
 # in-app updater does (and checks the data folder is untouched), and publishes a GitHub Release with the
 # installer, its SHA-256 and, when the UPDATE_SIGNING_KEY secret is set, the Ed25519 signature the updater checks.
 # Installed copies find the release through api.github.com/repos/<repo>/releases/latest (dictator.update).
-# "Run workflow" (manual) builds and tests without publishing.
+# Code signing (CODE_SIGNING_POLICY.md): for a release tag, once the SignPath project is set up (repository variable
+# SIGNPATH_ORGANIZATION_ID, secret SIGNPATH_API_TOKEN; docs/signing.md), the installer goes to SignPath and the job
+# waits until an approver has approved it; the checksums and the update signature are made from the signed file.
+# "Run workflow" (manual) builds and tests without signing or publishing.
 
 on:
   push:
@@ -18,7 +21,7 @@ permissions:
 jobs:
   windows-installer:
     runs-on: windows-latest
-    timeout-minutes: 60
+    timeout-minutes: 150             # includes up to 90 minutes for the SignPath approval
     permissions:
       contents: write          # create the release
     env:
@@ -57,6 +60,43 @@ jobs:
         env:
           SIGNTOOL: ${{ secrets.SIGNTOOL }}     # optional code signing, see installer/build.ps1
         run: ./installer/build.ps1
+
+      - name: Upload the unsigned installer for SignPath
+        id: unsigned
+        if: startsWith(github.ref, 'refs/tags/') && vars.SIGNPATH_ORGANIZATION_ID != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Dictator-Setup-unsigned
+          path: dist/Dictator-Setup-*.exe
+          if-no-files-found: error
+
+      - name: Sign the installer (SignPath Foundation)
+        if: steps.unsigned.outcome == 'success'
+        uses: signpath/github-action-submit-signing-request@a2c5b60d9c75f073142b653c354b632eedce097b # v3.2
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'dictator-win' }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG || 'release-signing' }}
+          github-artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 5400     # an approver approves each release in SignPath
+          output-artifact-directory: dist/signed
+
+      - name: Use the signed installer
+        if: steps.unsigned.outcome == 'success'
+        shell: pwsh
+        run: |
+          $signed = Get-ChildItem dist/signed -Recurse -Filter 'Dictator-Setup-*.exe' | Select-Object -First 1
+          if (-not $signed) { throw 'SignPath returned no installer' }
+          $sig = Get-AuthenticodeSignature $signed.FullName
+          if ($sig.Status -ne 'Valid') { throw "the installer's signature is $($sig.Status): $($sig.StatusMessage)" }
+          Write-Host "Signed by: $($sig.SignerCertificate.Subject)"
+          Copy-Item $signed.FullName (Join-Path dist $signed.Name) -Force
+          # the checksum (and the updater's signature of it, next step) must describe the signed file
+          $hash = (Get-FileHash (Join-Path dist $signed.Name) -Algorithm SHA256).Hash.ToLower()
+          Set-Content dist/SHA256SUMS.txt "$hash  $($signed.Name)" -Encoding ascii
+          Remove-Item dist/signed -Recurse -Force
 
       - name: Sign the checksums for the in-app updater
         shell: pwsh

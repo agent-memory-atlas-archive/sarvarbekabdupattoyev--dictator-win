@@ -1,0 +1,11 @@
+﻿Dictator - maxfiylik
+
+Dictator kompyuteringizda ishlaydi va dasturchilariga hech narsa yubormaydi: akkaunt, telemetriya va analitika yo'q.
+
+Sozlamalar, chatlar, xotira va modellar AppData\Local\Dictator papkasida qoladi. Kalitlar va kirish ma'lumotlari u yerda Windows DPAPI bilan shifrlanadi.
+
+Ma'lumot kompyuterdan faqat Dictator'da o'zingiz sozlagan xizmatlarga chiqadi: tanlagan AI model provayderingiz (OpenAI/ChatGPT, Anthropic, OpenRouter, xAI, Ollama Cloud; lokal model bo'lsa hammasi kompyuterda qoladi), ulagan bo'lsangiz Telegram, yoqsangiz veb-qidiruv va Gmail kabi vositalar. Ovozli diktovka kompyuterning o'zida taniladi.
+
+Har bir necha soatda Dictator GitHub'dan yangi versiyani so'raydi (faqat o'z versiyasini yuboradi). Buni Sozlamalar > Dastur haqida > Yangilanishlar bo'limida o'chirish mumkin.
+
+To'liq maxfiylik siyosati: https://github.com/sarvarbekabdupattoyev/dictator-win/blob/main/PRIVACY.md

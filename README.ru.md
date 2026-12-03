@@ -6,6 +6,8 @@
 
 **Связь:** [abdupattoyevsarvar@gmail.com](mailto:abdupattoyevsarvar@gmail.com) · [Telegram](https://t.me/sarvarbekabdupattoyev)
 
+**Code signing policy** (политика подписи кода): [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md) — Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org). Конфиденциальность: [PRIVACY.md](PRIVACY.md).
+
 Версия [Dictator](https://github.com/TelegramMessenger/Dictator) от Telegram (macOS) для Windows. AI-агент
 ([Hermes Agent](https://github.com/NousResearch/hermes-agent)) работает на вашем компьютере. Он читает и пишет в
 Telegram от вашего имени (в пределах выданных вами разрешений), управляет Windows и печатает голосовой ввод в любое

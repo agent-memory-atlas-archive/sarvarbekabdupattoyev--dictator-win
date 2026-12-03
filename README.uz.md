@@ -6,6 +6,8 @@
 
 **Aloqa:** [abdupattoyevsarvar@gmail.com](mailto:abdupattoyevsarvar@gmail.com) · [Telegram](https://t.me/sarvarbekabdupattoyev)
 
+**Code signing policy** (kod imzolash siyosati): [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md) — Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org). Maxfiylik: [PRIVACY.md](PRIVACY.md).
+
 Telegram'ning macOS uchun [Dictator](https://github.com/TelegramMessenger/Dictator) dasturining Windows versiyasi.
 AI agent ([Hermes Agent](https://github.com/NousResearch/hermes-agent)) kompyuteringizda ishlaydi. U Telegram'da
 sizning nomingizdan o'qiydi va yozadi (siz bergan ruxsatlar doirasida), Windows'ni boshqaradi, ovozli diktovkani

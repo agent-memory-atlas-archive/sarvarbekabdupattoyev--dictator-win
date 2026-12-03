@@ -77,6 +77,11 @@ AppUpdatesURL={#Website}
 AppCopyright=Apache License 2.0
 VersionInfoVersion={#AppVersion}
 VersionInfoDescription={#AppName} Setup
+; product name and version in Setup's file metadata (SignPath checks the product name before signing)
+VersionInfoProductName={#AppName}
+VersionInfoProductVersion={#AppVersion}
+VersionInfoProductTextVersion={#AppVersion}
+VersionInfoCompany=Dictator for Windows
 DefaultDirName={autopf}\{#AppName}
 DefaultGroupName={#AppName}
 DisableProgramGroupPage=yes
@@ -122,9 +127,10 @@ SignedUninstaller=yes
 #endif
 
 [Languages]
-Name: "uz"; MessagesFile: "lang\uz.isl,lang\custom-uz.isl"
-Name: "en"; MessagesFile: "compiler:Default.isl,lang\custom-en.isl"
-Name: "ru"; MessagesFile: "compiler:Languages\Russian.isl,lang\custom-ru.isl"
+; InfoBeforeFile: the privacy summary page after the license (PRIVACY.md in full; code signing policy requirement)
+Name: "uz"; MessagesFile: "lang\uz.isl,lang\custom-uz.isl"; InfoBeforeFile: "privacy-uz.txt"
+Name: "en"; MessagesFile: "compiler:Default.isl,lang\custom-en.isl"; InfoBeforeFile: "privacy-en.txt"
+Name: "ru"; MessagesFile: "compiler:Languages\Russian.isl,lang\custom-ru.isl"; InfoBeforeFile: "privacy-ru.txt"
 
 [Tasks]
 Name: "agent"; Description: "{cm:TaskAgent}"; GroupDescription: "{cm:GroupNeeds}"

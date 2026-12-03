@@ -1,0 +1,11 @@
+﻿Dictator - privacy
+
+Dictator runs on your PC and sends nothing to its developers: no account, no telemetry, no analytics.
+
+Your settings, chats, memory and models stay in AppData\Local\Dictator. Keys and sign-ins are encrypted there with Windows DPAPI.
+
+Data leaves the PC only for the services you set up in Dictator: your AI model provider (OpenAI/ChatGPT, Anthropic, OpenRouter, xAI, Ollama Cloud; a local model keeps everything on the PC), Telegram if you connect it, and web search or tools such as Gmail if you turn them on. Voice dictation is recognised on the PC.
+
+Every few hours Dictator asks GitHub for a newer version (only its own version is sent). Turn this off in Settings > About > Updates.
+
+Full privacy policy: https://github.com/sarvarbekabdupattoyev/dictator-win/blob/main/PRIVACY.md

@@ -6,6 +6,8 @@
 
 **Feedback:** [abdupattoyevsarvar@gmail.com](mailto:abdupattoyevsarvar@gmail.com) · [Telegram](https://t.me/sarvarbekabdupattoyev)
 
+**Code signing policy:** [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md) — Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org). Privacy: [PRIVACY.md](PRIVACY.md).
+
 A Windows port of Telegram's [Dictator](https://github.com/TelegramMessenger/Dictator) for macOS. An AI agent
 ([Hermes Agent](https://github.com/NousResearch/hermes-agent)) runs on your PC. It reads and writes in Telegram on your
 behalf (within the permissions you give it), controls Windows, and types your voice dictation into any app. You talk to
@@ -125,8 +127,9 @@ powershell -ExecutionPolicy Bypass -File installer\build.ps1   # -> dist\Dictato
 On GitHub: raise the version in `pyproject.toml` (and add it to `CHANGELOG.md`), then
 `git tag v<version> && git push origin v<version>`. The [Release workflow](.github/workflows/release.yml) runs the
 tests, builds Setup.exe, installs and uninstalls it on a clean Windows runner, and publishes
-`Dictator-Setup-<version>.exe` and `SHA256SUMS.txt` as a GitHub Release. Code signing is optional: put the full
-`signtool sign ... $f` command into the `SIGNTOOL` repository secret.
+`Dictator-Setup-<version>.exe` and `SHA256SUMS.txt` as a GitHub Release. The installer is signed through SignPath
+Foundation once that project is set up ([docs/signing.md](docs/signing.md)); a `signtool sign ... $f` command in the
+`SIGNTOOL` repository secret still works as an alternative.
 
 The website ([diktator.uz](https://diktator.uz), `site/`) follows releases by itself: when the Release workflow
 finishes (and every 6 hours), the [Website workflow](.github/workflows/pages.yml) runs `scripts/site_release.py`,

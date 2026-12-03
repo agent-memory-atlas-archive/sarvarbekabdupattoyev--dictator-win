@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SignPath artifact configuration for Dictator (paste into the SignPath project as the default configuration).
+     The GitHub artifact uploaded by .github/workflows/release.yml is a ZIP that holds exactly one installer.
+
+     Metadata: Setup's file properties carry ProductName "Dictator" and ProductVersion <version> (installer/dictator.iss,
+     VersionInfo*). Inno Setup pads these strings with spaces to a fixed length (every Inno-built .exe does), so a
+     product-name="Dictator" restriction here would only match if SignPath trims values; it is left out until a test
+     signing request (or SignPath support) shows how values are compared. See docs/signing.md. -->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <zip-file>
+    <pe-file path="Dictator-Setup-*.exe">
+      <authenticode-sign/>
+    </pe-file>
+  </zip-file>
+</artifact-configuration>
