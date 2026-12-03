@@ -208,11 +208,16 @@ class CheckRow(QPushButton):
         lay.addWidget(self.mark)
         lay.addWidget(self.text_lbl, 1)
         self.done = False
+        self._look: tuple | None = None
 
     def set_done(self, done: bool) -> None:
         c = theme.current()
         self.done = done
         dpr = self.devicePixelRatioF() or 1.0
+        look = (done, dpr, c.ok, c.accent, c.muted, c.text, c.hover)
+        if look == self._look:              # called every 3 s: a style sheet set again re-polishes the whole row
+            return
+        self._look = look
         self.mark.setPixmap(icons.pixmap("check" if done else "plus", c.ok if done else c.accent, 20, dpr))
         self.text_lbl.setStyleSheet(f"color: {c.muted if done else c.text}; background: transparent;")
         self.setStyleSheet("QPushButton#CheckRow { text-align: left; padding: 0; border-radius: 8px; "
@@ -768,7 +773,7 @@ class SettingsArea(QStackedWidget):
             row.set_subtitle(text, alert)
         for key, shell in self.shells.items():
             shell.top.set_subtitle(subs.get(key, ("", False))[0])
-        if self.currentWidget() is self.home:
+        if self.currentWidget() is self.home and self.isVisible():   # go_home / showing Settings refresh it too
             self.home_page.refresh_checks()
         if self.guiding:
             self.bars.show_step(self.guide_step)

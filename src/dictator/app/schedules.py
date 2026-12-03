@@ -197,9 +197,8 @@ class SchedulesPage(QWidget):
         self.note = muted_label()
         bl.addWidget(self.note)
         lay.addWidget(box, 1)
-        self._timer = QTimer(self, interval=5000)
+        self._timer = QTimer(self, interval=5000)           # runs only while the page shows (showEvent)
         self._timer.timeout.connect(lambda: self.isVisible() and self.refresh())
-        self._timer.start()
         theme.signals.changed.connect(lambda _c: self.refresh())
         self.refresh()
 
@@ -229,6 +228,11 @@ class SchedulesPage(QWidget):
     def showEvent(self, e) -> None:  # noqa: N802 - jobs may have run or been added from a chat meanwhile
         super().showEvent(e)
         self.refresh()
+        self._timer.start()
+
+    def hideEvent(self, e) -> None:  # noqa: N802
+        super().hideEvent(e)
+        self._timer.stop()
 
     def refresh(self) -> None:
         c = theme.current()

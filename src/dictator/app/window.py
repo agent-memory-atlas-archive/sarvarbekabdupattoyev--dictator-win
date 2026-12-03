@@ -1512,7 +1512,8 @@ class MainWindow(QMainWindow):
 
     def _tick(self) -> None:
         self._sync_chats()
-        self.refresh_rows()
+        if self.isVisible() and not self.isMinimized():  # in the tray nothing shows; showEvent catches up
+            self.refresh_rows()
 
     def new_chat(self) -> None:
         """Open a fresh desktop chat at the top; an untouched empty one is reused instead of piling up."""
@@ -1791,7 +1792,8 @@ class MainWindow(QMainWindow):
         st = self.h.status
         for i, key in enumerate(self.keys):
             item = self.nav.item(i)
-            d = dict(item.data(ROW) or {})
+            old = item.data(ROW) or {}
+            d = dict(old)
             if key.startswith("chat:"):
                 chat = key[5:]
                 page = self.pages.get(chat)
@@ -1823,7 +1825,8 @@ class MainWindow(QMainWindow):
                 shell = self.shells.get(key)
                 if shell is not None:
                     shell.top.set_subtitle(text)
-            item.setData(ROW, d)
+            if d != old:                                  # an unchanged row needs no repaint (this runs every 3 s)
+                item.setData(ROW, d)
         self.settings.refresh(subs)
         if self.side.search.text():
             self._filter(self.side.search.text())
@@ -1873,6 +1876,8 @@ class MainWindow(QMainWindow):
         super().showEvent(e)
         theme.dark_title_bar(self, theme.current().night)
         QTimer.singleShot(0, self._fit_side)
+        if hasattr(self, "_timer"):
+            self.refresh_rows()                           # the tick skips the rows while the window is hidden
 
     PAGE_ROOM = 500        # the chat list gives way (down to its minimum) before the page gets narrower than this
 
@@ -1895,6 +1900,8 @@ class MainWindow(QMainWindow):
 
     def changeEvent(self, e) -> None:  # noqa: N802
         super().changeEvent(e)
+        if e.type() == QEvent.Type.WindowStateChange and hasattr(self, "_timer") and not self.isMinimized():
+            self.refresh_rows()                           # restored: the tick skipped the rows while minimized
         if e.type() == QEvent.Type.ActivationChange and self.isActiveWindow():
             row = self.nav.currentRow()
             key = self.keys[row] if 0 <= row < len(self.keys) else ""
