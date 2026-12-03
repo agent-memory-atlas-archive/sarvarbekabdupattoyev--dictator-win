@@ -10,9 +10,34 @@ and this page lists the one-time setup. The public policy is [CODE_SIGNING_POLIC
   requires it for GitHub and for SignPath itself.
 - The repository is public, under Apache-2.0, built by GitHub Actions on GitHub-hosted runners, and already released
   (v0.3.0) — all required by the program.
-- The home page (README), the website's download page and the release page link the "Code signing policy", and the
-  policy carries the required attribution line, team roles and privacy policy ([PRIVACY.md](../PRIVACY.md)). Setup
-  shows the privacy summary (`installer/privacy-*.txt`) after the license.
+- The policy ([CODE_SIGNING_POLICY.md](../CODE_SIGNING_POLICY.md)) has the team roles and links the privacy policy
+  ([PRIVACY.md](../PRIVACY.md)); Setup shows the privacy summary (`installer/privacy-*.txt`) after the license.
+- The program wants the home page, the download page and the release page to name the "Code signing policy" and
+  SignPath. Those lines were taken out (2026-12-03) so that nothing claims signing before the project is accepted.
+  Put them back right before applying, and update `tests/test_signing_policy.py`
+  (`test_nothing_claims_signing_before_approval` becomes the opposite check):
+
+  - `README.md`, under **Feedback** (the uz/ru READMEs the same, with their own "Privacy" word):
+
+    ```markdown
+    **Code signing policy:** [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md) — Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org). Privacy: [PRIVACY.md](PRIVACY.md).
+    ```
+
+  - `site/index.html`, after the footer's `foot.p` paragraph, and a "Code signing policy" link among the footer links:
+
+    ```html
+    <p class="sign">Free code signing provided by <a href="https://about.signpath.io" target="_blank" rel="noopener">SignPath.io</a>, certificate by <a href="https://signpath.org" target="_blank" rel="noopener">SignPath Foundation</a> · <a href="https://github.com/sarvarbekabdupattoyev/dictator-win/blob/main/CODE_SIGNING_POLICY.md" target="_blank" rel="noopener">Code signing policy</a></p>
+    ```
+
+  - `installer/RELEASE_NOTES.md`, above the Privacy line:
+
+    ```markdown
+    Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+    **Code signing policy:** [CODE_SIGNING_POLICY.md](https://github.com/sarvarbekabdupattoyev/dictator-win/blob/main/CODE_SIGNING_POLICY.md)
+    ```
+
+  - `CODE_SIGNING_POLICY.md`: replace the "Not in effect yet" note with the plain attribution line once the first
+    signed release is out.
 
 ## 2. Apply
 

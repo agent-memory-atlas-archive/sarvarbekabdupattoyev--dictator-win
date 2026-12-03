@@ -1,6 +1,12 @@
 # Code signing policy
 
-Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+> **Not in effect yet.** Dictator's installers are not code-signed today. This is the policy prepared for the
+> [SignPath Foundation](https://signpath.org) open source program; it takes effect with the first release signed after
+> the project is accepted ([docs/signing.md](docs/signing.md)). Until then Windows may show "Windows protected your PC"
+> on a first install; compare the file with `SHA256SUMS.txt` on the release page.
+
+Once in effect: free code signing provided by [SignPath.io](https://about.signpath.io), certificate by
+[SignPath Foundation](https://signpath.org).
 
 ## What is signed
 

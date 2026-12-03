@@ -1,6 +1,6 @@
-"""SignPath Foundation's program conditions that live in this repository (docs/signing.md): the code signing policy
-with its attribution line and roles, the links to it, the privacy policy and the installer's privacy page, and the
-release workflow's signing steps. Removing any of them would quietly break the program's terms."""
+"""The SignPath Foundation preparation that lives in this repository (docs/signing.md): the code signing policy (marked
+"not in effect yet" until the project is accepted), the privacy policy and the installer's privacy page, and the
+release workflow's signing steps. Until the project is accepted no page may claim that releases are signed."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -19,17 +19,20 @@ def text(path: str) -> str:
 def test_policy_page_has_the_required_parts():
     policy = text("CODE_SIGNING_POLICY.md")
     assert policy.startswith("# Code signing policy")
-    assert ATTRIBUTION in policy
+    assert "Not in effect yet" in policy                       # docs/signing.md: drop this note once signed
+    assert ATTRIBUTION.lower() in " ".join(policy.split()).lower()
     for part in ("Committers and reviewers", "Approvers", "multi-factor authentication", "PRIVACY.md"):
         assert part in policy, part
 
 
-def test_home_download_and_release_pages_name_the_policy():
-    for page in ("README.md", "README.uz.md", "README.ru.md"):
+def test_nothing_claims_signing_before_approval():
+    """Before applying, docs/signing.md puts the attribution lines back and turns this check around."""
+    for page in ("README.md", "README.uz.md", "README.ru.md", "site/index.html", "installer/RELEASE_NOTES.md"):
         content = text(page)
-        assert "Code signing policy" in content and "CODE_SIGNING_POLICY.md" in content and ATTRIBUTION in content, page
-    assert "Code signing policy" in text("site/index.html")
-    assert "Code signing policy" in text("installer/RELEASE_NOTES.md")
+        assert "Free code signing provided by" not in content, page
+        assert "PRIVACY.md" in content, page
+    for page in ("site/index.html", "installer/RELEASE_NOTES.md"):
+        assert "Code signing policy" not in text(page), page
 
 
 def test_privacy_policy_and_installer_page():
