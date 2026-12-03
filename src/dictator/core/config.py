@@ -77,6 +77,7 @@ class HarnessConfig:
     launchAtLogin: bool = False
     keepAwake: bool = False
     language: str = ""               # UI language: "" = system, "uz", "en", "ru"
+    autoUpdate: bool = True          # look for a new release on GitHub every few hours (dictator.update)
 
     @classmethod
     def field_names(cls) -> set[str]:

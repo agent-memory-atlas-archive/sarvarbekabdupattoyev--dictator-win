@@ -85,3 +85,6 @@ VcFailed=The Visual C++ runtime could not be installed (%1). Dictator may not st
 VcSkipped=Visual C++ runtime check skipped (installing for the current user only).
 DockerFailed=Docker Desktop could not be installed (%1). Install it from https://www.docker.com/products/docker-desktop/ and Dictator will build its container on the next start.
 AskRemoveData=Also delete your Dictator data?%n%nSettings, chats, memory, the Telegram session, downloaded models and the Hermes agent (AppData\Local\Dictator).%n%nChoose No to keep them for a later reinstall.
+
+; Update mode (/UPDATE=1, started by Dictator's updater)
+UpdateAppStillRunning=Dictator didn't close within two minutes, so the update was not installed. Quit Dictator from its tray icon and update again.

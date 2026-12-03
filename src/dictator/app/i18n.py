@@ -1129,6 +1129,68 @@ STRINGS.update({
                   "ru": "Настройка Claude Code не изменена: {error}"},
 })
 
+# Updates (dictator.update, app/update_ui.py).
+STRINGS.update({
+    "update.button": {"uz": "Dictator {version} ga yangilash", "en": "Update Dictator to {version}",
+                      "ru": "Обновить Dictator до {version}"},
+    "update.title": {"uz": "Dictator yangilanishi", "en": "Dictator update", "ru": "Обновление Dictator"},
+    "update.available": {"uz": "Yangi versiya chiqdi: {new} (sizda {current}).",
+                         "en": "A new version is out: {new} (you have {current}).",
+                         "ru": "Вышла новая версия: {new} (у вас {current})."},
+    "update.notes": {"uz": "Nimalar yangi", "en": "What's new", "ru": "Что нового"},
+    "update.release_page": {"uz": "Reliz sahifasi", "en": "Release page", "ru": "Страница релиза"},
+    "update.keeps": {"uz": "Sozlamalar, kalitlar, chatlar, xotira va yuklab olingan modellar saqlanib qoladi — faqat "
+                           "dastur fayllari yangilanadi. Dictator yopiladi va yangilangach o'zi qayta ochiladi.",
+                     "en": "Settings, keys, chats, memory and downloaded models stay as they are — only the program "
+                           "files are replaced. Dictator closes and opens again by itself when the update is done.",
+                     "ru": "Настройки, ключи, чаты, память и скачанные модели сохраняются — заменяются только файлы "
+                           "программы. Dictator закроется и сам откроется снова после обновления."},
+    "update.now": {"uz": "Hozir yangilash", "en": "Update now", "ru": "Обновить сейчас"},
+    "update.later": {"uz": "Keyinroq", "en": "Later", "ru": "Позже"},
+    "update.skip": {"uz": "Bu versiyani o'tkazib yuborish", "en": "Skip this version", "ru": "Пропустить версию"},
+    "update.downloading": {"uz": "Yuklab olinmoqda… {p}%", "en": "Downloading… {p}%", "ru": "Загрузка… {p}%"},
+    "update.starting": {"uz": "O'rnatuvchi ishga tushmoqda. Windows ruxsat so'rasa, «Ha»ni bosing.",
+                        "en": "Starting Setup. If Windows asks for permission, click “Yes”.",
+                        "ru": "Запускается установщик. Если Windows попросит разрешение, нажмите «Да»."},
+    "update.cancelled": {"uz": "Yangilash bekor qilindi: Windows ruxsati berilmadi.",
+                         "en": "The update was cancelled: Windows permission wasn't given.",
+                         "ru": "Обновление отменено: разрешение Windows не дано."},
+    "update.failed": {"uz": "Yangilab bo'lmadi: {error}", "en": "Couldn't update: {error}",
+                      "ru": "Не удалось обновить: {error}"},
+    "update.not_installed": {"uz": "Bu nusxa o'rnatuvchi orqali o'rnatilmagan — yangi versiyani reliz sahifasidan "
+                                   "yuklab oling.",
+                             "en": "This copy wasn't installed by Setup — download the new version from the release "
+                                   "page.",
+                             "ru": "Эта копия установлена не установщиком — скачайте новую версию со страницы "
+                                   "релиза."},
+    "update.tray_title": {"uz": "Dictator {version} chiqdi", "en": "Dictator {version} is out",
+                          "ru": "Вышел Dictator {version}"},
+    "update.tray_text": {"uz": "Yangilash uchun bosing. Ma'lumotlaringiz saqlanib qoladi.",
+                         "en": "Click to update. Your data stays as it is.",
+                         "ru": "Нажмите, чтобы обновить. Ваши данные сохранятся."},
+    "update.done_title": {"uz": "Dictator yangilandi", "en": "Dictator was updated", "ru": "Dictator обновлён"},
+    "update.done_text": {"uz": "Endi {version} versiyasi ishlayapti.", "en": "Version {version} is running now.",
+                         "ru": "Теперь работает версия {version}."},
+    "update.failed_title": {"uz": "Yangilash tugamadi", "en": "The update didn't finish",
+                            "ru": "Обновление не завершилось"},
+    "update.failed_text": {"uz": "Dictator {version} o'rnatilmadi; avvalgi versiya ishlayapti. Jurnal: {log}",
+                           "en": "Dictator {version} wasn't installed; the previous version is running. Log: {log}",
+                           "ru": "Dictator {version} не установлен; работает прежняя версия. Журнал: {log}"},
+    "update.section": {"uz": "Yangilanishlar", "en": "Updates", "ru": "Обновления"},
+    "update.current": {"uz": "Versiya {version}", "en": "Version {version}", "ru": "Версия {version}"},
+    "update.uptodate": {"uz": "bu eng so'nggi versiya.", "en": "this is the latest version.",
+                        "ru": "это последняя версия."},
+    "update.checking": {"uz": "Tekshirilmoqda…", "en": "Checking…", "ru": "Проверка…"},
+    "update.check": {"uz": "Yangilanishlarni tekshirish", "en": "Check for updates", "ru": "Проверить обновления"},
+    "update.auto": {"uz": "Yangilanishlarni avtomatik tekshirish", "en": "Check for updates automatically",
+                    "ru": "Проверять обновления автоматически"},
+    "update.checked": {"uz": "oxirgi tekshiruv: {time}", "en": "last checked {time}", "ru": "проверено {time}"},
+    "update.check_failed": {"uz": "tekshirib bo'lmadi: {error}", "en": "couldn't check: {error}",
+                            "ru": "не удалось проверить: {error}"},
+    "update.skipped": {"uz": "bu versiya o'tkazib yuborilgan", "en": "this version is skipped",
+                       "ru": "эта версия пропущена"},
+})
+
 _lang = "uz"
 
 

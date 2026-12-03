@@ -74,4 +74,6 @@ def build_harness(mode: str | None = None, headless: bool = False, harness: Harn
 
     setup.install(h)
     server.install(h)
+    if not headless:                       # the desktop app checks GitHub Releases; CLIs and Setup's steps don't
+        _install_area(h, "dictator.update", "update")
     return h

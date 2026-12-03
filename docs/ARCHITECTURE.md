@@ -84,6 +84,7 @@ Guest URLs stay exactly as upstream (`http://127.0.0.1:8080/llm/v1`, `/harness/.
 | `dictator.winctl` | fixed Windows scripts, UI Automation control, file grants, keep-awake, login item | 07 §3, §5 |
 | `dictator.app` | PySide6 UI | 07 §1–2 |
 | `dictator.cli` | `agent-harness`, `dictator`, `dictator mcp` | 07 §4 |
+| `dictator.update` | in-app updates: GitHub Releases check, verified download, Setup's update mode | — |
 
 Rules for parallel work: each area edits only its own package (and its own `tests/<area>/`), adds dependencies only
 to its own optional group in `pyproject.toml`, and talks to other areas only through `dictator.contracts` or the
@@ -111,7 +112,13 @@ uv and python-build-standalone CPython (both SHA-256 pinned), installs the Visua
 [--extra cuda]` plus the wheel. Then, as the signed-in user (not elevated), it runs
 `python -m dictator.cli.installer configure|fetch` (config, dictation settings, Whisper model, Hermes, Ollama),
 polling a `key=value` status file for progress. Uninstall runs `dictator.cli.installer uninstall [--remove-data]`.
-`.github/workflows/release.yml` builds, smoke-installs and publishes on `v*` tags.
+`.github/workflows/release.yml` builds, smoke-installs, updates the install in place and publishes on `v*` tags.
+
+Updates: the desktop app checks GitHub Releases (`dictator.update`), downloads `Dictator-Setup-<v>.exe`, verifies it
+against the release's `SHA256SUMS.txt` (+ Ed25519 `.sig` when `update/keys.py` has keys), and starts Setup with
+`/SILENT /UPDATE=1 /WAITPID=<pid> /SIGNAL=<mutex>`. Setup signals once it runs (past UAC and the AppMutex check), waits
+for the app to exit, rebuilds only `{app}` (an upgrade skips `configure`; `fetch` only adds what is missing) and starts
+the app again as the user. The data folder (`%LOCALAPPDATA%\Dictator`) is never touched by an update.
 
 ## Running
 

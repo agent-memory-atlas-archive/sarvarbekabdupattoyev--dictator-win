@@ -830,7 +830,7 @@ def polish_buttons(root: QWidget) -> None:
 
 
 class AboutPage(QWidget):
-    def __init__(self, h: Harness):
+    def __init__(self, h: Harness, bridge: Bridge | None = None):
         super().__init__()
         from .. import WEBSITE, __version__
 
@@ -862,6 +862,13 @@ class AboutPage(QWidget):
         bl.addSpacing(8)
         bl.addWidget(text)
         lay.addWidget(box)
+        if bridge is not None:
+            from .update_ui import UpdatesCard
+
+            updates, ul = card(tr("update.section"))
+            self.updates = UpdatesCard(h, bridge)
+            ul.addWidget(self.updates)
+            lay.addWidget(updates)
         info, il = card(tr("about.data"))
         path = QLabel(str(h.paths.home))
         path.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
@@ -993,6 +1000,13 @@ class SidePanel(QFrame):
         lay.addLayout(top)
         self.list = ChatList()
         lay.addWidget(self.list, 1)
+        from .update_ui import UpdateButton
+
+        self.update_btn = UpdateButton()             # "Update Dictator to x.y.z", as Telegram Desktop shows it
+        bottom = QHBoxLayout()
+        bottom.setContentsMargins(12, 8, 12, 12)
+        bottom.addWidget(self.update_btn)
+        lay.addLayout(bottom)
         theme.signals.changed.connect(lambda _c: self._icons())
 
     def _icons(self) -> None:
@@ -1234,10 +1248,11 @@ class MainWindow(QMainWindow):
             ("bot", tr("page.bot"), AreaPage(h, bridge, "bot", tr("page.bot"))),
             ("dictation", tr("page.dictation"), AreaPage(h, bridge, "dictation", tr("page.dictation"))),
             ("windows", tr("page.windows"), AreaPage(h, bridge, "winctl", tr("page.windows"))),
-            ("about", tr("page.about"), AboutPage(h)),
+            ("about", tr("page.about"), AboutPage(h, bridge)),
         ]
         self.settings = SettingsArea(self, h, bridge, sections)
         self.stack.addWidget(self.settings)
+        self.side.update_btn.clicked.connect(self.open_update)
         self._mtimes = self._scan_chats()
         for chat in reversed(self._saved_chats() or [LOCAL_CHAT]):
             self._insert_chat(chat)
@@ -1692,6 +1707,18 @@ class MainWindow(QMainWindow):
             self._filter(self.side.search.text())
 
     # window ---------------------------------------------------------------------------------------------------------
+    def show_update(self, status: dict) -> None:
+        """Show or hide "Update Dictator to x.y.z" under the chat list (a skipped version stays hidden)."""
+        release = status.get("available") or {}
+        self.side.update_btn.show_version(None if status.get("skipped") else release.get("version"))
+
+    def open_update(self) -> None:
+        from .update_ui import open_update_dialog
+
+        if self.isHidden() or self.isMinimized():
+            self.showNormal()
+        open_update_dialog(self, self.h, self.bridge)
+
     def show_page(self, key: str) -> None:
         """Open a row ("chat" = the newest desktop chat, "chat:<id>", "schedules", "activity") or Settings
         ("settings", or one of its sections; the old "home" page is the settings home now)."""

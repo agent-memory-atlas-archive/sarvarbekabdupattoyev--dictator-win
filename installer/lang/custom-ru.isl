@@ -85,3 +85,6 @@ VcFailed=Не удалось установить среду Visual C++ (%1). Di
 VcSkipped=Проверка среды Visual C++ пропущена (установка только для текущего пользователя).
 DockerFailed=Не удалось установить Docker Desktop (%1). Установите его с https://www.docker.com/products/docker-desktop/ - Dictator соберёт контейнер при следующем запуске.
 AskRemoveData=Удалить и ваши данные Dictator?%n%nНастройки, чаты, память, сеанс Telegram, скачанные модели и агент Hermes (AppData\Local\Dictator).%n%nВыберите «Нет», чтобы сохранить их для повторной установки.
+
+; Update mode (/UPDATE=1, started by Dictator's updater)
+UpdateAppStillRunning=Dictator не закрылся за две минуты, поэтому обновление не установлено. Закройте Dictator через значок в трее и обновите снова.

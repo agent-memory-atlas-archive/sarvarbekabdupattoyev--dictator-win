@@ -1,7 +1,18 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 — 2026-12-03
 
+- **In-app updates from GitHub Releases** (`dictator.update`). Dictator checks
+  `api.github.com/repos/<repo>/releases/latest` a minute and a half after it starts and every 6 hours (Settings →
+  About → Updates: check now, turn automatic checks off). A newer stable release shows an "Update Dictator to x.y.z"
+  button under the chat list and a tray message once per version. Updating downloads the release's installer, checks
+  its size and SHA-256 against `SHA256SUMS.txt` (and an Ed25519 signature once release-signing keys ship in
+  `update/keys.py`), then runs Setup in its new update mode: no questions, the data folder and the first install's
+  choices are kept, files are replaced only after Dictator has exited, and Dictator is started again — also when the
+  update fails (the previous version then keeps running). A declined UAC prompt leaves Dictator running.
+- Setup: `/UPDATE=1 /WAITPID= /SIGNAL=` (see the top of `installer/dictator.iss`); the release workflow updates the
+  test install in place and checks that the data folder is untouched; `scripts/release_sign.py` signs the checksums.
+- About shows the real version (from `pyproject.toml`; it said 0.1.0).
 - **Model page: a model list per provider.** The model field is a searchable list filled from the provider's own
   listing (ChatGPT plan, Anthropic, OpenAI, OpenRouter, xAI, Ollama, LM Studio, custom), with display names,
   reasoning levels, context window and price where the provider gives them; any id can still be typed, and the

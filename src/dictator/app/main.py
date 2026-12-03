@@ -6,8 +6,9 @@ One copy per Windows user (named mutex). Closing the window hides it to the tray
 from __future__ import annotations
 
 import sys
+import time
 
-from PySide6.QtCore import QLibraryInfo, QLockFile, QRectF, Qt, QTranslator
+from PySide6.QtCore import QLibraryInfo, QLockFile, QRectF, Qt, QTimer, QTranslator
 from PySide6.QtGui import QAction, QColor, QIcon, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import QApplication, QMenu, QMessageBox, QSystemTrayIcon
 
@@ -76,6 +77,44 @@ class TrayApp:
         self.tray.show()
         self.bridge.status_changed.connect(self.on_status)
         self.on_status(harness.status)
+        self._update_message_at: float | None = None
+        self.tray.messageClicked.connect(self._message_clicked)
+        self._wire_updater()
+
+    # --- updates (dictator.update) ---
+    def _wire_updater(self) -> None:
+        updater = self.h.components.get("updater")
+        if updater is None:
+            return
+        updater.release_mutex = _release_setup_mutex
+        updater.hold_mutex = _hold_setup_mutex
+        updater.quit_app = lambda: self.bridge.ui(self.quit)         # called from the harness loop
+        updater.on_change(lambda st: self.bridge.ui(lambda: self._update_changed(st)))
+        self.window.show_update(updater.status())
+        from .update_ui import outcome_message
+
+        message = outcome_message(updater.outcome)
+        if message is not None:
+            title, text, ok = message
+            icon = QSystemTrayIcon.MessageIcon.Information if ok else QSystemTrayIcon.MessageIcon.Warning
+            QTimer.singleShot(1500, lambda: self.tray.showMessage(title, text, icon))
+
+    def _update_changed(self, st: dict) -> None:
+        self.window.show_update(st)
+        release = st.get("available")
+        updater = self.h.components.get("updater")
+        if release and not st.get("skipped") and updater is not None and updater.mark_notified(release["version"]):
+            self.tray.showMessage(tr("update.tray_title", version=release["version"]), tr("update.tray_text"),
+                                  QSystemTrayIcon.MessageIcon.Information)
+            self._update_message_at = time.time()
+
+    def _message_clicked(self) -> None:
+        # chat notifications share the tray balloon: only a click soon after the update message opens the dialog
+        from .update_ui import recent
+
+        if recent(self._update_message_at, 30.0):
+            self._update_message_at = None
+            self.window.open_update()
 
     def _attach_dictation_hud(self):
         """The dictation HUD lives on the Qt main thread; the service calls it from its own threads."""
@@ -221,6 +260,18 @@ def _hold_setup_mutex() -> None:
         handle = create(None, False, name)
         if handle:
             _mutexes.append(handle)
+
+
+def _release_setup_mutex() -> None:
+    """Let go of the AppMutex right before the updater starts Setup (Setup refuses to run while it exists);
+    Setup then waits for this process to exit before it replaces any file."""
+    if sys.platform != "win32":
+        return
+    import ctypes
+
+    close = ctypes.windll.kernel32.CloseHandle
+    while _mutexes:
+        close(ctypes.c_void_p(_mutexes.pop()))
 
 
 def _qt_translations(app: QApplication, lang: str) -> None:

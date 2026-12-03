@@ -18,6 +18,13 @@
 ;     [/WHISPER=auto|tiny|base|small|medium|large-v3-turbo|none] [/MIC=1|0] [/AUTOSTART=1|0] [/KEEPAWAKE=1|0]
 ;     [/TASKS="agent,gpu,path"] [/DATADIR=<folder instead of %LOCALAPPDATA%\Dictator>] [/NOUSERSTEPS=1]
 ;   Uninstall: unins000.exe /VERYSILENT [/REMOVEDATA=1]
+;
+; Update (started by Dictator's updater, dictator.update; an upgrade asks nothing and keeps the data folder):
+;   Dictator-Setup.exe /SILENT /SUPPRESSMSGBOXES /NORESTART /NOCANCEL /UPDATE=1 /WAITPID=<Dictator's pid>
+;     /SIGNAL=<mutex name> /CURRENTUSER|/ALLUSERS /LOG=<file> /LANG=uz|en|ru
+;   /SIGNAL: Setup creates this mutex as soon as it runs (past the UAC prompt), and only then does Dictator quit.
+;   /WAITPID: files are replaced only after that process has exited; afterwards Dictator is started again as the
+;   user, also when the update failed (the previous version is still installed then).
 
 #ifndef AppVersion
   #define AppVersion "0.0.0"
@@ -31,6 +38,14 @@
 #define Website "https://diktator.uz"
 #ifndef RepoUrl
   #define RepoUrl "https://github.com/sarvarbekabdupattoyev/dictator-win"
+#endif
+; The mutex the running app holds (dictator.app.main SETUP_MUTEX) and how long an update waits for the old app to
+; exit. Overridable only so the update mode can be tested next to a running Dictator.
+#ifndef AppMutexName
+  #define AppMutexName "DictatorAppMutex"
+#endif
+#ifndef OldAppWaitSeconds
+  #define OldAppWaitSeconds "120"
 #endif
 
 #define AppName "Dictator"
@@ -85,7 +100,7 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0.17763
 ArchiveExtraction=full
-AppMutex=DictatorAppMutex,Global\DictatorAppMutex
+AppMutex={#AppMutexName},Global\{#AppMutexName}
 SetupMutex=DictatorSetupMutex,Global\DictatorSetupMutex
 CloseApplications=no
 ChangesEnvironment=yes
@@ -167,6 +182,11 @@ const
   WHISPER_COUNT = 7;
 
 function GetTickCount: DWord; external 'GetTickCount@kernel32.dll stdcall';
+function OpenProcess(DesiredAccess: DWord; InheritHandle: BOOL; ProcessId: DWord): THandle;
+  external 'OpenProcess@kernel32.dll stdcall';
+function WaitForSingleObject(Handle: THandle; Milliseconds: DWord): DWord;
+  external 'WaitForSingleObject@kernel32.dll stdcall';
+function CloseHandle(Handle: THandle): BOOL; external 'CloseHandle@kernel32.dll stdcall';
 
 var
   PermPage, ModelPage, VoicePage: TWizardPage;
@@ -183,6 +203,8 @@ var
   RuntimeOk, NeedReboot, RemoveData: Boolean;
   Warnings: String;
   WasInstalled: Boolean;
+  OldAppGone: Boolean;            { update mode: the Dictator that started this update has exited }
+  RelaunchDir: String;            { update mode: the app folder, to start Dictator again when Setup ends }
 
 { ------------------------------------------------------------------------------------------------ small helpers }
 
@@ -200,11 +222,97 @@ begin
   Result := (V = '1') or (V = 'yes') or (V = 'true') or (V = 'on');
 end;
 
+function UpdateMode: Boolean;
+begin
+  Result := ParamOn('UPDATE', False);
+end;
+
+function WaitPid: Integer;
+begin
+  Result := StrToIntDef(ExpandConstant('{param:WAITPID|0}'), 0);
+end;
+
+function SafeMutexName(const S: String): Boolean;
+var
+  I: Integer;
+begin
+  Result := (Length(S) > 0) and (Length(S) <= 100);
+  for I := 1 to Length(S) do
+    if Pos(S[I], 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_') = 0 then Result := False;
+end;
+
+{ Wait (up to Seconds) for the Dictator that started this update to exit; True when it's gone. }
+function WaitForOldApp(Seconds: Integer): Boolean;
+var
+  H: THandle;
+  Waited: Integer;
+begin
+  Result := True;
+  if WaitPid <= 0 then exit;
+  H := OpenProcess($00100000 { SYNCHRONIZE }, False, WaitPid);
+  if H = 0 then exit;                            { already gone }
+  try
+    Result := False;
+    Waited := 0;
+    while (not Result) and (Waited < Seconds * 1000) do begin
+      Result := WaitForSingleObject(H, 250) = 0;
+      Waited := Waited + 250;
+    end;
+  finally
+    CloseHandle(H);
+  end;
+end;
+
 function InitializeSetup: Boolean;
 begin
   { remembered now: by ssPostInstall this very install has written the key }
   WasInstalled := RegKeyExists(HKA, UninstallKey);
+  if UpdateMode then begin
+    if RegQueryStringValue(HKA, UninstallKey, 'InstallLocation', RelaunchDir) then
+      RelaunchDir := RemoveBackslashUnlessRoot(RelaunchDir);
+    Log('Update mode: waiting for process ' + IntToStr(WaitPid) + ', app folder ' + RelaunchDir);
+  end;
   Result := True;
+end;
+
+{ Update mode: tell Dictator's updater that Setup really runs - past the UAC prompt and past the AppMutex check,
+  which Setup makes after InitializeSetup - so only now does Dictator quit. }
+procedure SignalUpdaterStarted;
+var
+  Signal: String;
+begin
+  if not UpdateMode then exit;
+  Signal := ExpandConstant('{param:SIGNAL|}');
+  if SafeMutexName(Signal) then begin
+    CreateMutex(Signal);
+    Log('Update mode: signalled ' + Signal);
+  end;
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+begin
+  Result := '';
+  if not UpdateMode then exit;
+  { no file is replaced while the old Dictator (and the runtime it loaded) is still running }
+  OldAppGone := WaitForOldApp({#OldAppWaitSeconds});
+  if not OldAppGone then
+    Result := CustomMessage('UpdateAppStillRunning')
+  else
+    RelaunchDir := ExpandConstant('{app}');
+end;
+
+procedure DeinitializeSetup;
+var
+  Exe: String;
+  Code: Integer;
+begin
+  { update mode: start Dictator again as the user - the new version, or the previous one if the update failed }
+  if not UpdateMode or (WaitPid <= 0) or (RelaunchDir = '') then exit;
+  if not OldAppGone then OldAppGone := WaitForOldApp(30);
+  if not OldAppGone then exit;                   { it still runs: never start a second copy }
+  Exe := RelaunchDir + '\runtime\Scripts\dictator-app.exe';
+  if FileExists(Exe) then
+    ExecAsOriginalUser(Exe, '', RelaunchDir, SW_SHOWNORMAL, ewNoWait, Code);
 end;
 
 function IsUpgrade: Boolean;
@@ -481,6 +589,7 @@ begin
   CreateModelPage;
   CreateVoicePage;
   ProgressPage := CreateOutputProgressPage(CustomMessage('StepsCaption'), CustomMessage('StepsDesc'));
+  SignalUpdaterStarted;
 end;
 
 function ShouldSkipPage(PageID: Integer): Boolean;

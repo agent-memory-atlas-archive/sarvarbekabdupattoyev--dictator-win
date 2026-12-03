@@ -1,8 +1,11 @@
 name: Release
 
-# Push a tag that matches pyproject.toml's version (git tag v0.2.0 && git push origin v0.2.0): this builds
-# Dictator-Setup-<version>.exe, installs it on a clean Windows runner to prove it works, and publishes a GitHub
-# Release with the installer and its SHA-256. "Run workflow" (manual) builds and tests without publishing.
+# Push a tag that matches pyproject.toml's version (git tag v0.3.0 && git push origin v0.3.0): this builds
+# Dictator-Setup-<version>.exe, installs it on a clean Windows runner, updates that install in place the way the
+# in-app updater does (and checks the data folder is untouched), and publishes a GitHub Release with the
+# installer, its SHA-256 and, when the UPDATE_SIGNING_KEY secret is set, the Ed25519 signature the updater checks.
+# Installed copies find the release through api.github.com/repos/<repo>/releases/latest (dictator.update).
+# "Run workflow" (manual) builds and tests without publishing.
 
 on:
   push:
@@ -55,23 +58,65 @@ jobs:
           SIGNTOOL: ${{ secrets.SIGNTOOL }}     # optional code signing, see installer/build.ps1
         run: ./installer/build.ps1
 
-      - name: Install, run and uninstall on this clean runner
+      - name: Sign the checksums for the in-app updater
+        shell: pwsh
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+        run: uv run --frozen python scripts/release_sign.py sign dist/SHA256SUMS.txt
+
+      - name: Install, update in place, run and uninstall on this clean runner
         shell: pwsh
         run: |
           $dir = Join-Path $env:RUNNER_TEMP 'Dictator'
+          $data = Join-Path $env:RUNNER_TEMP 'DictatorData'
           $log = Join-Path $env:RUNNER_TEMP 'setup.log'
           $setup = (Get-ChildItem dist -Filter 'Dictator-Setup-*.exe' | Select-Object -First 1).FullName
           $p = Start-Process -PassThru -Wait $setup -ArgumentList '/CURRENTUSER', '/VERYSILENT', '/SUPPRESSMSGBOXES',
-            '/NORESTART', "/DIR=$dir", "/LOG=$log", '/NOUSERSTEPS=1', '/TASKS=""'
+            '/NORESTART', "/DIR=$dir", "/DATADIR=$data", "/LOG=$log", '/NOUSERSTEPS=1', '/TASKS=""'
           Get-Content $log -Tail 25
           if ($p.ExitCode -ne 0) { throw "Setup exit code $($p.ExitCode)" }
-          & "$dir\runtime\Scripts\python.exe" -c "import dictator.app.main, dictator.cli.installer, faster_whisper, telethon, PySide6; print('runtime ok')"
+          & "$dir\runtime\Scripts\python.exe" -c "import dictator.app.main, dictator.cli.installer, dictator.update, faster_whisper, telethon, PySide6; print('runtime ok')"
           if ($LASTEXITCODE -ne 0) { throw 'the installed runtime does not import' }
           & "$dir\bin\agent-harness.cmd" --help | Select-Object -First 2
           if ($LASTEXITCODE -ne 0) { throw 'agent-harness does not run' }
+
+          # What the in-app updater runs: Setup in update mode waits for the old app's process, leaves the data
+          # folders as they were, and starts the app again when it's done. $data (the /DATADIR= folder) must stay
+          # byte for byte the same; the default one is checked by content, because the restarted app writes there.
+          $userdata = Join-Path $env:LOCALAPPDATA 'Dictator'
+          foreach ($d in @($data, $userdata)) {
+            New-Item -ItemType Directory -Force "$d\state" | Out-Null
+            Set-Content "$d\config.json" '{"provider": "chatgpt", "model": "kept-model", "language": "uz"}'
+            Set-Content "$d\state\sentinel.txt" 'user data'
+          }
+          $before = Get-ChildItem $data -Recurse -File | Get-FileHash | ForEach-Object { "$($_.Path)=$($_.Hash)" }
+          $old = Start-Process -PassThru powershell -ArgumentList '-NoProfile', '-Command', 'Start-Sleep 5'
+          $ulog = Join-Path $env:RUNNER_TEMP 'update.log'
+          $p = Start-Process -PassThru -Wait $setup -ArgumentList '/CURRENTUSER', '/SILENT', '/SUPPRESSMSGBOXES',
+            '/NORESTART', '/NOCANCEL', '/UPDATE=1', "/WAITPID=$($old.Id)", '/SIGNAL=DictatorCiUpdate',
+            "/LOG=$ulog", '/NOUSERSTEPS=1'
+          Get-Content $ulog -Tail 25
+          if ($p.ExitCode -ne 0) { throw "update Setup exit code $($p.ExitCode)" }
+          if (-not $old.HasExited) { throw 'Setup went on while the old process was still running' }
+          if (-not (Select-String $ulog -Pattern 'Update mode: waiting for process' -Quiet)) { throw 'update mode did not run' }
+          $after = Get-ChildItem $data -Recurse -File | Get-FileHash | ForEach-Object { "$($_.Path)=$($_.Hash)" }
+          if (Compare-Object $before $after) { throw 'the update changed the data folder' }
+          if ((Get-Content "$userdata\state\sentinel.txt") -ne 'user data') { throw 'the update changed user data' }
+          if ((Get-Content "$userdata\config.json" -Raw | ConvertFrom-Json).model -ne 'kept-model') {
+            throw 'the update changed the settings'
+          }
+          & "$dir\runtime\Scripts\python.exe" -c "import dictator.app.main; print('runtime ok after the update')"
+          if ($LASTEXITCODE -ne 0) { throw 'the updated runtime does not import' }
+          Start-Sleep 5
+          $app = Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -like "$dir\*" }
+          if (-not $app) { throw 'Setup did not start Dictator again after the update' }
+          $app | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+          Start-Sleep 2
+
           $u = Start-Process -PassThru -Wait "$dir\unins000.exe" -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'
           if ($u.ExitCode -ne 0) { throw "Uninstall exit code $($u.ExitCode)" }
           if (Test-Path "$dir\runtime") { throw 'Uninstall left the runtime behind' }
+          if (-not (Test-Path "$data\state\sentinel.txt")) { throw 'Uninstall without /REMOVEDATA removed the data' }
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -79,6 +124,7 @@ jobs:
           path: |
             dist/Dictator-Setup-*.exe
             dist/SHA256SUMS.txt
+            dist/SHA256SUMS.txt.sig
           if-no-files-found: error
 
       - name: Publish the release
@@ -91,3 +137,4 @@ jobs:
           files: |
             dist/Dictator-Setup-*.exe
             dist/SHA256SUMS.txt
+            dist/SHA256SUMS.txt.sig

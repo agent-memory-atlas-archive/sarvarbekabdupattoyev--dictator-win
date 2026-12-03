@@ -4,6 +4,21 @@
 
 ## O'zbekcha
 
+### 0.3.0 da nimalar yangi
+
+- **Ilova ichida yangilanish.** Dictator GitHub'dagi yangi versiyani o'zi topadi: chat ro'yxati ostida
+  "Dictator X ga yangilash" tugmasi chiqadi. Yangilash sozlamalar, kalitlar, chatlar, xotira va modellarni saqlab
+  qoladi, faqat dastur fayllarini almashtiradi va Dictator'ni o'zi qayta ochadi. O'rnatuvchi hajmi va SHA-256 bilan
+  tekshiriladi.
+- **Model ro'yxati.** Model endi provayderning o'z ro'yxatidan tanlanadi (nomi, fikrlash darajalari, kontekst, narx).
+- **Foydalanish va limitlar.** ChatGPT obunasining 5 soatlik va haftalik limitlari, API kalitlarining limitlari,
+  OpenRouter krediti va Dictator'ning bugungi so'rovlari.
+- **Claude Code.** Uning modelini tanlash, obuna limitlari (status line orqali, ixtiyoriy) va modellar bo'yicha
+  tokenlar.
+
+0.2.0 dan yangilash: shu versiyani bir marta qo'lda o'rnating (ma'lumotlar saqlanadi). Keyingi versiyalar ilova
+ichidan yangilanadi.
+
 ### O'rnatish
 
 1. Quyidagi **Assets** bo'limidan `Dictator-Setup-<versiya>.exe` ni yuklab oling va ishga tushiring
@@ -28,6 +43,18 @@ Get-FileHash .\Dictator-Setup-*.exe -Algorithm SHA256
 — barcha parametrlar `installer/dictator.iss` boshida.
 
 ## English
+
+### What's new in 0.3.0
+
+- **In-app updates.** Dictator finds a new version on GitHub by itself: an "Update Dictator to X" button shows
+  under the chat list. Updating keeps settings, keys, chats, memory and models, replaces only the program files and
+  opens Dictator again. The installer is checked against its size and SHA-256.
+- **Model list.** Pick the model from the provider's own list (names, reasoning levels, context, price).
+- **Usage and limits.** The ChatGPT plan's 5-hour and weekly limits, API keys' rate limits, OpenRouter credit and
+  Dictator's requests today.
+- **Claude Code.** Choose its model, see its plan limits (through its status line, opt-in) and tokens per model.
+
+Coming from 0.2.0: install this version once by hand (your data is kept). Later versions update from inside the app.
 
 ### Installation
 
@@ -54,6 +81,19 @@ Get-FileHash .\Dictator-Setup-*.exe -Algorithm SHA256
 — all options are listed at the top of `installer/dictator.iss`.
 
 ## Русский
+
+### Что нового в 0.3.0
+
+- **Обновление внутри приложения.** Dictator сам находит новую версию на GitHub: под списком чатов появляется
+  кнопка «Обновить Dictator до X». Обновление сохраняет настройки, ключи, чаты, память и модели, заменяет только
+  файлы программы и снова открывает Dictator. Установщик проверяется по размеру и SHA-256.
+- **Список моделей.** Модель выбирается из списка самого провайдера (названия, уровни рассуждения, контекст, цена).
+- **Использование и лимиты.** Лимиты подписки ChatGPT на 5 часов и неделю, лимиты API-ключей, кредит OpenRouter и
+  запросы Dictator за сегодня.
+- **Claude Code.** Выбор его модели, лимиты подписки (через строку состояния, по желанию) и токены по моделям.
+
+С версии 0.2.0: установите эту версию один раз вручную (данные сохранятся). Следующие версии обновляются из
+приложения.
 
 ### Установка
 

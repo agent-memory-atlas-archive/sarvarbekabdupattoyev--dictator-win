@@ -657,3 +657,53 @@ def test_model_page_forgets_a_typed_key_when_the_provider_changes(harness, bridg
     assert harness.config.provider == "openai"
     page.deleteLater()
     qapp.processEvents()
+
+
+def test_update_button_dialog_and_about_card(harness, bridge, qapp):
+    from dictator.app.i18n import tr
+    from dictator.app.update_ui import UpdateDialog, outcome_message
+    from dictator.app.window import MainWindow
+    from dictator.update import Release, Updater
+
+    updater = Updater(harness, current="0.2.0")
+    harness.components["updater"] = updater
+    win = MainWindow(harness, bridge)
+    assert not win.side.update_btn.isVisibleTo(win)
+    release = Release("0.3.0", "v0.3.0", "https://github.com/o/r/releases/tag/v0.3.0", "Dictator-Setup-0.3.0.exe",
+                      "u", 10, "s", notes="## New\n- model list")
+    updater.state.latest = release.to_json()
+    win.show_update(updater.status())
+    assert win.side.update_btn.isVisibleTo(win) and "0.3.0" in win.side.update_btn.text()
+    from dictator.app.update_ui import UpdatesCard
+
+    card = win.findChildren(UpdatesCard)[0]                  # About → Updates
+    card.render(updater.status())
+    assert "0.3.0" in card.line.text() and not card.install_btn.isHidden()
+    updater.state.latest = None
+    card.render(updater.status())
+    assert tr("update.uptodate") in card.line.text() and card.install_btn.isHidden()
+    updater.state.latest = release.to_json()
+    dialog = UpdateDialog(win, harness, bridge)
+    assert "model list" in dialog.notes.toPlainText()
+    assert not dialog.go_btn.isVisibleTo(dialog)            # a dev checkout can't run Setup: link only
+    assert tr("update.not_installed") in dialog.state.text()
+    dialog.skip()
+    assert updater.status()["skipped"]
+    win.show_update(updater.status())
+    assert not win.side.update_btn.isVisibleTo(win)          # a skipped version stays out of the way
+    assert outcome_message({"ok": True, "version": "0.3.0"})[2] is True
+    assert outcome_message({"ok": False, "version": "0.3.0", "log": "x.log"})[1].endswith("x.log")
+    assert outcome_message(None) is None
+    dialog.deleteLater()
+    win.hide()
+    win.deleteLater()
+    qapp.processEvents()
+
+
+def test_update_texts_exist_in_every_language():
+    from dictator.app.i18n import STRINGS
+
+    keys = [k for k in STRINGS if k.startswith("update.")]
+    assert len(keys) > 25
+    for key in keys:
+        assert all(STRINGS[key].get(lang) for lang in ("uz", "en", "ru")), key

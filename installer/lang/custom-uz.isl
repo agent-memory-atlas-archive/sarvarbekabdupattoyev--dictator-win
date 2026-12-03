@@ -85,3 +85,6 @@ VcFailed=Visual C++ runtime o'rnatilmadi (%1). Uni https://aka.ms/vs/17/release/
 VcSkipped=Visual C++ runtime tekshiruvi o'tkazib yuborildi (faqat joriy foydalanuvchi uchun o'rnatilmoqda).
 DockerFailed=Docker Desktop o'rnatilmadi (%1). Uni https://www.docker.com/products/docker-desktop/ dan o'rnating - Dictator konteynerini keyingi ishga tushishda quradi.
 AskRemoveData=Dictator ma'lumotlaringiz ham o'chirilsinmi?%n%nSozlamalar, chatlar, xotira, Telegram sessiyasi, yuklangan modellar va Hermes agenti (AppData\Local\Dictator).%n%nKeyin qayta o'rnatish uchun saqlab qolmoqchi bo'lsangiz, Yo'q tugmasini bosing.
+
+; Update mode (/UPDATE=1, started by Dictator's updater)
+UpdateAppStillRunning=Dictator ikki daqiqa ichida yopilmadi, shuning uchun yangilanish o'rnatilmadi. Dictator'ni tray belgisi orqali yoping va qayta yangilang.
