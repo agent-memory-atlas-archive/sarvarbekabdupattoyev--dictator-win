@@ -94,6 +94,10 @@ UsePreviousTasks=yes
 ; the runtime (Python + libraries) is downloaded after the files: reserve room for it
 ExtraDiskSpaceRequired=2400000000
 SetupLogging=yes
+; Inno's RedirectionGuard (refuse junctions made by non-admins) reaches the processes Setup starts, which breaks
+; uv-managed Pythons (Hermes' own installer uses them: error 448). Setup never writes where a non-admin can plant a
+; junction: elevated steps work in the app folder, and the users-writable subfolder is created there by Setup.
+RedirectionGuard=no
 #ifdef Sign
 SignTool=signtool
 SignedUninstaller=yes
@@ -122,8 +126,8 @@ Source: "bin\*.cmd"; DestDir: "{app}\bin"; Flags: ignoreversion
 ; uv and Python are downloaded in [Code] (CurStepChanged ssInstall) and refused unless their SHA-256 matches.
 
 [Dirs]
-; per-user steps (run as the signed-in user, not elevated) write their progress and log here
-Name: "{commonappdata}\Dictator\setup"; Permissions: users-modify; Check: IsAdminInstallMode
+; the per-user step (run as the signed-in user, not elevated) writes its progress and log here
+Name: "{app}\setup-logs\user"; Permissions: users-modify
 
 [Icons]
 Name: "{autoprograms}\{#AppName}"; Filename: "{app}\runtime\Scripts\dictator-app.exe"; WorkingDir: "{app}"; \
@@ -148,8 +152,6 @@ Type: filesandordirs; Name: "{app}\lib"
 Type: filesandordirs; Name: "{app}\bin"
 Type: filesandordirs; Name: "{app}\setup-logs"
 Type: files; Name: "{app}\datadir.txt"
-Type: filesandordirs; Name: "{commonappdata}\Dictator\setup"
-Type: dirifempty; Name: "{commonappdata}\Dictator"
 
 [Code]
 const
@@ -217,10 +219,10 @@ begin
     not FileExists(ExpandConstant('{commonpf64}\Docker\Docker\resources\bin\docker.exe'));
 end;
 
-// Elevated steps keep their batch files and logs under the app folder (Program Files: only administrators can
-// write there, so nobody can swap a batch file that Setup then runs elevated). The per-user step runs as the
-// signed-in user, who must be able to write its log and status, so in an all-users install it uses a users-writable
-// folder; that step runs with the user's own rights, and RedirectionGuard stops junction tricks on Setup's writes.
+// Elevated steps keep their batch files and logs in the app folder (Program Files: only administrators can write
+// there, so nobody can swap a batch file that Setup then runs elevated). The per-user step runs as the signed-in
+// user, who must write its own log and status: it gets one users-writable subfolder that Setup creates inside the
+// app folder (so it can't be pre-planted as a junction) and in which Setup itself only reads and deletes.
 function WorkDir: String;
 begin
   Result := ExpandConstant('{app}\setup-logs');
@@ -229,10 +231,7 @@ end;
 
 function UserWorkDir: String;
 begin
-  if IsAdminInstallMode then
-    Result := ExpandConstant('{commonappdata}\Dictator\setup')
-  else
-    Result := WorkDir;
+  Result := ExpandConstant('{app}\setup-logs\user');     { created by [Dirs], writable by users }
   ForceDirectories(Result);
 end;
 
@@ -582,18 +581,22 @@ begin
   { the body ends by writing its exit code to the exit file: > "%EXIT%" echo N }
   Text := Body;
   StringChangeEx(Text, '%EXIT%', ExitFile, True);
-  SetArrayLength(Script, 4);
-  Script[0] := '@echo off';
-  Script[1] := 'chcp 65001 >nul';
-  Script[2] := 'set "LOG=' + LogFile + '"';
-  Script[3] := Text;
-  SaveStringsToUTF8FileWithoutBOM(Batch, Script, False);
-  SaveStringToFile(LogFile, '', False);
-  Log('Step ' + IntToStr(StepCounter) + ' (' + Title + '): ' + Batch);
-  if AsUser then
-    Launched := ExecAsOriginalUser(ExpandConstant('{cmd}'), '/D /C ' + Q(Batch), Dir, SW_HIDE, ewNoWait, ResultCode)
-  else
+  StringChangeEx(Text, '%LOG%', LogFile, True);
+  if AsUser then begin
+    { the user's own process creates the log and exit files; Setup only reads them }
+    Log('Step ' + IntToStr(StepCounter) + ' (' + Title + '): ' + Text);
+    Launched := ExecAsOriginalUser(ExpandConstant('{cmd}'), '/D /S /C "chcp 65001 >nul & ' + Text + '"', Dir,
+      SW_HIDE, ewNoWait, ResultCode);
+  end else begin
+    SetArrayLength(Script, 3);
+    Script[0] := '@echo off';
+    Script[1] := 'chcp 65001 >nul';
+    Script[2] := Text;
+    SaveStringsToUTF8FileWithoutBOM(Batch, Script, False);
+    SaveStringToFile(LogFile, '', False);
+    Log('Step ' + IntToStr(StepCounter) + ' (' + Title + '): ' + Batch);
     Launched := Exec(ExpandConstant('{cmd}'), '/D /C ' + Q(Batch), Dir, SW_HIDE, ewNoWait, ResultCode);
+  end;
   if not Launched then begin
     Failures := Title + ': ' + SysErrorMessage(ResultCode);
     Result := -1;
@@ -825,10 +828,11 @@ begin
     if SelectedOllamaModel <> '' then FetchCmd := FetchCmd + ' --ollama-model ' + SelectedOllamaModel;
   end;
   if WizardIsTaskSelected('agent') then FetchCmd := FetchCmd + ' --agent';
-  Body := 'set "PYTHONUTF8=1"' + #13#10 + 'set "PYTHONIOENCODING=utf-8"' + #13#10;
+  { one command line, no batch file: Setup (elevated) writes nothing into the folder the user can write to }
+  Body := 'set "PYTHONUTF8=1" & set "PYTHONIOENCODING=utf-8" & ';
   if Configure <> '' then
-    Body := Body + Configure + ' >> "%LOG%" 2>&1' + #13#10;
-  Body := Body + FetchCmd + ' >> "%LOG%" 2>&1' + #13#10 + '> "%EXIT%" echo %ERRORLEVEL%';
+    Body := Body + Configure + ' >> "%LOG%" 2>&1 & ';
+  Body := Body + FetchCmd + ' >> "%LOG%" 2>&1 && (> "%EXIT%" echo 0) || (> "%EXIT%" echo 1)';
   Code := RunStep(CustomMessage('StepUser'), Body, Status, True, 750, 1000, 600, Failures);
   if Code <> 0 then begin
     Failures := FmtMessage(CustomMessage('UserStepsFailed'), [Failures, UserWorkDir + '\step' + IntToStr(StepCounter) + '.log']);
