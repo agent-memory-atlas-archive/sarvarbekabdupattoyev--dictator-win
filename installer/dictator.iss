@@ -318,13 +318,26 @@ var
   Code: Integer;
 begin
   { update mode: start Dictator again as the user - the new version, or the previous one if the update failed }
-  if not UpdateMode or (WaitPid <= 0) or (RelaunchDir = '') then exit;
+  if not UpdateMode then exit;
+  if (WaitPid <= 0) or (RelaunchDir = '') then begin
+    Log('Update mode: Dictator is not started again (no process to replace, or another copy runs)');
+    exit;
+  end;
   if not OldAppGone then OldAppGone := WaitForOldApp(30);
-  if not OldAppGone then exit;                   { it still runs: never start a second copy }
+  if not OldAppGone then begin
+    Log('Update mode: the old Dictator still runs; not starting a second copy');
+    exit;
+  end;
   Exe := RelaunchDir + '\runtime\Scripts\dictator-app.exe';
-  if FileExists(Exe) then
-    { --after-update: the app waits until this Setup has exited (dictator.app.launch) }
-    ExecAsOriginalUser(Exe, '--after-update', RelaunchDir, SW_SHOWNORMAL, ewNoWait, Code);
+  if not FileExists(Exe) then begin
+    Log('Update mode: ' + Exe + ' is missing; Dictator is not started again');
+    exit;
+  end;
+  { --after-update: the app waits until this Setup has exited (dictator.app.launch) }
+  if ExecAsOriginalUser(Exe, '--after-update', RelaunchDir, SW_SHOWNORMAL, ewNoWait, Code) then
+    Log('Update mode: started Dictator again: ' + Exe)
+  else
+    Log('Update mode: could not start Dictator again (' + SysErrorMessage(Code) + ')');
 end;
 
 function IsUpgrade: Boolean;

@@ -120,9 +120,24 @@ jobs:
           }
           & "$dir\runtime\Scripts\python.exe" -c "import dictator.app.main; print('runtime ok after the update')"
           if ($LASTEXITCODE -ne 0) { throw 'the updated runtime does not import' }
-          Start-Sleep 5
+          # Setup starts Dictator again (DeinitializeSetup); the app takes app.lock in its data folder once it runs
+          if (-not (Select-String -Path $ulog -SimpleMatch -Pattern 'Update mode: started Dictator again' -Quiet)) {
+            Select-String -Path $ulog -SimpleMatch -Pattern 'Update mode' | ForEach-Object { $_.Line }
+            throw 'Setup did not start Dictator again after the update'
+          }
+          $running = $false
+          for ($i = 0; $i -lt 60 -and -not $running; $i++) {
+            Start-Sleep 1
+            $running = Test-Path "$userdata\app.lock"
+          }
           $app = Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -like "$dir\*" }
-          if (-not $app) { throw 'Setup did not start Dictator again after the update' }
+          if (-not $running) {
+            $app | Select-Object ProcessId, ExecutablePath, CommandLine | Format-List | Out-String | Write-Host
+            Get-ChildItem "$userdata\logs" -File -ErrorAction SilentlyContinue | Sort-Object LastWriteTime |
+              Select-Object -Last 2 | ForEach-Object { Write-Host "--- $($_.Name)"; Get-Content $_.FullName -Tail 30 }
+            throw 'Dictator was started again but did not come up'
+          }
+          Write-Host "Dictator runs again after the update ($(@($app).Count) processes)"
           $app | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
           Start-Sleep 2
 
