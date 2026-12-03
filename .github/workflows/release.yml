@@ -103,10 +103,10 @@ jobs:
           if ($p.ExitCode -ne 0) { throw "update Setup exit code $($p.ExitCode)" }
           foreach ($line in 'Update mode: signalled DictatorCiUpdate', 'Update mode: the old app has exited',
                             'uv and Python are current') {
-            if (-not (Select-String $ulog -SimpleMatch $line -Quiet)) { throw "update log lacks: $line" }
+            if (-not (Select-String -Path $ulog -SimpleMatch -Pattern $line -Quiet)) { throw "update log lacks: $line" }
           }
-          $waited = (Select-String $ulog -SimpleMatch 'the old app has exited').Line.Substring(11, 12)
-          $began = (Select-String $ulog -SimpleMatch 'Update mode: waiting for process').Line.Substring(11, 12)
+          $waited = (Select-String -Path $ulog -SimpleMatch -Pattern 'the old app has exited').Line.Substring(11, 12)
+          $began = (Select-String -Path $ulog -SimpleMatch -Pattern 'Update mode: waiting for process').Line.Substring(11, 12)
           if (([TimeSpan]$waited - [TimeSpan]$began).TotalSeconds -lt 5) { throw 'Setup did not wait for the old app' }
           foreach ($leftover in 'runtime.old', 'python.old', 'uv.old') {
             if (Test-Path "$dir\$leftover") { throw "a successful update left $leftover behind" }
