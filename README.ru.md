@@ -2,6 +2,8 @@
 
 # Dictator for Windows
 
+**Сайт:** [sarvarbekabdupattoyev.github.io/dictator-win](https://sarvarbekabdupattoyev.github.io/dictator-win/?lang=ru) — скачать и подробное описание (на русском, узбекском и английском).
+
 Версия [Dictator](https://github.com/TelegramMessenger/Dictator) от Telegram (macOS) для Windows. AI-агент
 ([Hermes Agent](https://github.com/NousResearch/hermes-agent)) работает на вашем компьютере. Он читает и пишет в
 Telegram от вашего имени (в пределах выданных вами разрешений), управляет Windows и печатает голосовой ввод в любое

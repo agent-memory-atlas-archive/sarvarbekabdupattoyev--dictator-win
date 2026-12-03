@@ -1,0 +1,509 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title data-i="meta.title">Dictator for Windows</title>
+<meta name="description" data-i-attr="content:meta.desc" content="An AI agent for your Windows PC that types what you say. Dictation in any app, any model, Telegram under your rules. Free and open source.">
+<meta name="theme-color" content="#262626">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Dictator for Windows">
+<meta property="og:description" content="An AI agent for your Windows PC that types what you say.">
+<meta property="og:image" content="https://sarvarbekabdupattoyev.github.io/dictator-win/assets/icon-512.png">
+<meta name="twitter:card" content="summary">
+<link rel="icon" href="assets/favicon.ico" sizes="any">
+<link rel="icon" type="image/png" href="assets/icon-512.png">
+<link rel="apple-touch-icon" href="assets/icon-512.png">
+<link rel="stylesheet" href="style.css">
+<script>
+  // Theme before first paint: saved choice, else dark (the site's default look).
+  try { var t = localStorage.getItem("dictator-theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch (e) {}
+</script>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-chat" viewBox="0 0 24 24"><path d="M21 11.5a8.5 8.5 0 0 1-12.4 7.6L3.5 20.5l1.4-4.8A8.5 8.5 0 1 1 21 11.5z"/></symbol>
+  <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></symbol>
+  <symbol id="i-chip" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2.5"/><path d="M10 2.5v3.5M14 2.5v3.5M10 18v3.5M14 18v3.5M2.5 10h3.5M2.5 14h3.5M18 10h3.5M18 14h3.5"/></symbol>
+  <symbol id="i-box" viewBox="0 0 24 24"><path d="M21 7.5 12 3 3 7.5v9L12 21l9-4.5z"/><path d="M3 7.5 12 12l9-4.5M12 12v9"/></symbol>
+  <symbol id="i-monitor" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></symbol>
+  <symbol id="i-db" viewBox="0 0 24 24"><ellipse cx="12" cy="5.5" rx="8" ry="2.8"/><path d="M4 5.5v13c0 1.5 3.6 2.8 8 2.8s8-1.3 8-2.8v-13M4 12c0 1.5 3.6 2.8 8 2.8s8-1.3 8-2.8"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="M21.5 2.5 10.5 13.5M21.5 2.5l-7 19-4-8-8-4z"/></symbol>
+  <symbol id="i-bot" viewBox="0 0 24 24"><rect x="4" y="8" width="16" height="12" rx="3"/><path d="M12 4v4M9 13.5v1M15 13.5v1"/></symbol>
+  <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4.5"/><path d="M11.2 11.8 20 3M16.5 6.5l3 3"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.8-3.4 8-8 9-4.6-1-8-4.2-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></symbol>
+  <symbol id="i-code" viewBox="0 0 24 24"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5M13.5 4l-3 16"/></symbol>
+  <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20.5 13.5A8.5 8.5 0 1 1 10.5 3.5a6.8 6.8 0 0 0 10 10z"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+  <symbol id="i-right" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></symbol>
+  <symbol id="i-sparkle" viewBox="0 0 24 24"><path d="M12 3.5l1.9 5.1 5.1 1.9-5.1 1.9L12 17.5l-1.9-5.1-5.1-1.9 5.1-1.9z"/><path d="M19 16v4M17 18h4"/></symbol>
+  <symbol id="i-terminal" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M7 9.5l3 2.5-3 2.5M12.5 15h4.5"/></symbol>
+  <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></symbol>
+  <symbol id="i-volume" viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6M18.3 6.5a8 8 0 0 1 0 11"/></symbol>
+  <symbol id="i-table" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M3.5 9.5h17M3.5 14.5h17M10 4.5v15"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3.5 7.5a2 2 0 0 1 2-2h3.8l2 2h7.2a2 2 0 0 1 2 2v7.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
+  <symbol id="i-wrench" viewBox="0 0 24 24"><path d="M14.5 6.5a4 4 0 0 0-5.3 5.3L3.5 17.5l3 3 5.7-5.7a4 4 0 0 0 5.3-5.3l-2.4 2.4-2.3-.6-.6-2.3z"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 9a6 6 0 0 1 12 0c0 6.5 2.5 8 2.5 8h-17S6 15.5 6 9M10 20.5a2.2 2.2 0 0 0 4 0"/></symbol>
+  <symbol id="i-note" viewBox="0 0 24 24"><path d="M14 3.5H6.5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V9z"/><path d="M14 3.5V9h5.5M8.5 13h7M8.5 16.5h4.5"/></symbol>
+  <symbol id="i-plug" viewBox="0 0 24 24"><path d="M9 2.5V7M15 2.5V7M6 7h12v3.5a6 6 0 0 1-12 0zM12 16.5V21.5"/></symbol>
+  <symbol id="i-cursor" viewBox="0 0 24 24"><path d="M5 3.5l6.5 16.5 2.4-6.6 6.6-2.4z"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4.5 20.5a7.5 7.5 0 0 1 15 0"/></symbol>
+  <symbol id="i-phone" viewBox="0 0 24 24"><rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M11 18.5h2"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/></symbol>
+  <symbol id="i-cpu2" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h10"/></symbol>
+</svg>
+
+<header class="header">
+  <a class="brand" href="#top" aria-label="Dictator">
+    <img src="assets/icon-512.png" alt="" width="26" height="26">
+    <span>Dictator</span><small data-i="brand.sub">for Windows</small>
+  </a>
+  <nav class="nav" aria-label="Sections">
+    <a href="#top" class="is-active" data-i="nav.home">Home</a>
+    <a href="#how" data-i="nav.how">How it works</a>
+    <a href="#install" data-i="nav.install">Install</a>
+    <a href="#faq" data-i="nav.faq">FAQ</a>
+  </nav>
+  <div class="header-end">
+    <div class="lang" id="lang">
+      <button class="hbtn" id="lang-btn" aria-haspopup="menu" aria-expanded="false">
+        <svg class="icon"><use href="#i-globe"/></svg><span id="lang-code">EN</span><svg class="icon chev"><use href="#i-down"/></svg>
+      </button>
+      <div class="lang-menu" role="menu" aria-labelledby="lang-btn">
+        <button role="menuitemradio" data-lang="en" aria-checked="true">English</button>
+        <button role="menuitemradio" data-lang="ru" aria-checked="false">Русский</button>
+        <button role="menuitemradio" data-lang="uz" aria-checked="false">Oʻzbekcha</button>
+      </div>
+    </div>
+    <a class="hbtn" href="https://github.com/sarvarbekabdupattoyev/dictator-win" target="_blank" rel="noopener">
+      <svg class="icon"><use href="#i-code"/></svg><span class="label" data-i="nav.source">Source on GitHub</span>
+    </a>
+    <button class="hbtn theme-btn" id="theme-btn" data-i-attr="aria-label:nav.theme" aria-label="Switch light or dark">
+      <svg class="icon sun"><use href="#i-sun"/></svg><svg class="icon moon"><use href="#i-moon"/></svg>
+    </button>
+  </div>
+</header>
+
+<main id="top">
+<!-- ================= HERO TOUR ================= -->
+<section class="tour" id="tour" style="--n:6" aria-label="Dictator tour">
+  <div class="tour-sticky">
+    <h1 class="tour-title stack">
+      <span class="is-active" data-i="s1.t">Dictator</span>
+      <span data-i="s2.t">Dictation</span>
+      <span data-i="s3.t">Any model</span>
+      <span data-i="s4.t">Isolated</span>
+      <span data-i="s5.t">Windows control</span>
+      <span data-i="s6.t">In control</span>
+    </h1>
+    <p class="tour-sub stack">
+      <span class="is-active" data-i="s1.s">An AI agent for your Windows PC. It types what you say.</span>
+      <span data-i="s2.s">Hold Ctrl + Win in any app and speak. Your words land at the cursor.</span>
+      <span data-i="s3.s">Your ChatGPT plan, Claude, OpenRouter, Grok — or a model on this PC.</span>
+      <span data-i="s4.s">Run the agent in a Docker box, cut off from your files. Or give it the whole PC.</span>
+      <span data-i="s5.s">Apps, windows, Chrome, Outlook, volume and notifications — on your command.</span>
+      <span data-i="s6.s">Allow, Ask or Never for every Telegram action. You decide.</span>
+    </p>
+
+    <div class="stage">
+      <div class="laptop" id="laptop">
+        <div class="lid"><div class="screen" id="screen" aria-hidden="true">
+          <div class="canvas" id="canvas">
+            <div class="win">
+              <div class="titlebar">
+                <div class="tb-name"><img src="assets/icon-512.png" alt="">Dictator</div>
+                <div class="caps">
+                  <span><svg viewBox="0 0 10 10"><path d="M0 5h10"/></svg></span>
+                  <span><svg viewBox="0 0 10 10"><rect x=".5" y=".5" width="9" height="9"/></svg></span>
+                  <span><svg viewBox="0 0 10 10"><path d="M0 0l10 10M10 0 0 10"/></svg></span>
+                </div>
+              </div>
+              <div class="app">
+                <aside class="side">
+                  <div class="search"><svg class="icon"><use href="#i-search"/></svg><span data-i="m.search">Search</span></div>
+                  <div class="navi" data-pane="0"><span class="sq c-blue"><svg class="icon"><use href="#i-chat"/></svg></span><span data-i="m.nav.chat">Chat</span></div>
+                  <div class="navi" data-pane="1"><span class="sq c-red"><svg class="icon"><use href="#i-mic"/></svg></span><span data-i="m.nav.dictation">Dictation</span></div>
+                  <div class="grp" data-i="m.grp.agent">Agent</div>
+                  <div class="navi" data-pane="2"><span class="sq c-violet"><svg class="icon"><use href="#i-chip"/></svg></span><span data-i="m.nav.model">Model</span></div>
+                  <div class="navi" data-pane="3"><span class="sq c-orange"><svg class="icon"><use href="#i-box"/></svg></span><span data-i="m.nav.agent">Agent computer</span></div>
+                  <div class="navi" data-pane="4"><span class="sq c-cyan"><svg class="icon"><use href="#i-monitor"/></svg></span><span data-i="m.nav.windows">Windows control</span></div>
+                  <div class="navi"><span class="sq c-pink"><svg class="icon"><use href="#i-db"/></svg></span><span data-i="m.nav.memory">Memory</span></div>
+                  <div class="grp" data-i="m.grp.perm">Permissions</div>
+                  <div class="navi" data-pane="5"><span class="sq c-tg"><svg class="icon"><use href="#i-send"/></svg></span><span>Telegram</span></div>
+                  <div class="navi"><span class="sq c-teal"><svg class="icon"><use href="#i-bot"/></svg></span><span data-i="m.nav.bot">Telegram bot</span></div>
+                  <div class="navi"><span class="sq c-gray"><svg class="icon"><use href="#i-key"/></svg></span><span data-i="m.nav.secrets">Secrets</span></div>
+                  <div class="status"><i></i><div><b data-i="m.status.ready">Ready</b><small data-i="m.status.tg">Telegram connected</small></div><span class="stop"></span></div>
+                </aside>
+
+                <div class="main">
+                  <!-- 1. chat -->
+                  <div class="pane chat is-active">
+                    <div class="chat-h"><img src="assets/icon-512.png" alt=""><div><b>Dictator</b><small data-i="m.chat.state">ready · ChatGPT plan</small></div></div>
+                    <div class="chat-b">
+                      <div class="bub me" data-i="m.chat.q">What did I miss in the Family group? Draft a short reply.</div>
+                      <div class="tool"><svg class="icon"><use href="#i-check"/></svg><span data-i="m.chat.tool">Read 14 messages in “Family”</span></div>
+                      <div class="bub ai"><span data-i="m.chat.a">Dilnoza shared photos from Saturday, Aziz asks who is coming on Sunday, and Mom wants to know what to cook.</span>
+                        <div class="draft" data-i="m.chat.draft">“Count me in for Sunday — I’ll bring dessert!”</div>
+                        <div class="acts"><span class="mbtn dark" data-i="m.chat.send">Send</span><span class="mbtn" data-i="m.chat.edit">Edit</span></div>
+                      </div>
+                    </div>
+                    <div class="chat-c"><span class="in" data-i="m.chat.ph">Write a message…</span><span class="mic"><svg class="icon"><use href="#i-mic"/></svg></span></div>
+                  </div>
+
+                  <!-- 2. dictation -->
+                  <div class="pane">
+                    <div class="ph"><span class="big c-red"><svg class="icon"><use href="#i-mic"/></svg></span><div><h3 data-i="m.nav.dictation">Dictation</h3><p data-i="m.dic.sub">Hold a shortcut in any app, speak, and the text appears where you type.</p></div></div>
+                    <div class="card"><div class="row"><span class="sq c-red"><svg class="icon"><use href="#i-mic"/></svg></span><div class="tx"><b data-i="m.dic.any">Dictate anywhere</b><small data-i="m.dic.any.s">Hold the shortcut in any app, then talk</small></div><span class="tog on"></span></div></div>
+                    <div class="lbl" data-i="m.dic.short">Shortcut</div>
+                    <div class="card">
+                      <div class="row"><span class="sq c-ink"><svg class="icon"><use href="#i-cursor"/></svg></span><div class="tx"><b data-i="m.dic.short">Shortcut</b><small data-i="m.dic.short.s">Hold to talk, double-tap for hands-free</small></div><span class="val"><span class="kc">Ctrl</span><span class="kc">Win</span><span class="mbtn" data-i="m.dic.change">Change</span></span></div>
+                      <div class="row"><span class="sq c-gray"><svg class="icon"><use href="#i-globe"/></svg></span><div class="tx"><b data-i="m.dic.model">Speech model</b><small data-i="m.dic.model.s">Whisper runs on this PC</small></div><span class="val">large-v3-turbo · GPU</span></div>
+                    </div>
+                    <div class="lbl" data-i="m.dic.after">After you speak</div>
+                    <div class="card"><div class="row"><span class="sq c-violet"><svg class="icon"><use href="#i-sparkle"/></svg></span><div class="tx"><b data-i="m.dic.clean">Clean up the text with the model</b><small data-i="m.dic.clean.s">Fixes punctuation and misheard words</small></div><span class="tog"></span></div></div>
+                    <div class="float">
+                      <div class="doc"><div class="doc-h"><svg class="icon"><use href="#i-note"/></svg><span data-i="m.dic.doc">Notes — Notepad</span></div><div class="doc-b"><span id="typed"></span><span class="caret"></span></div></div>
+                      <div class="hud"><span class="k">Ctrl + Win</span><span class="wave"><i style="animation-delay:-.1s"></i><i style="animation-delay:-.5s"></i><i style="animation-delay:-.3s"></i><i style="animation-delay:-.8s"></i><i style="animation-delay:-.2s"></i><i style="animation-delay:-.6s"></i><i style="animation-delay:-.4s"></i><i style="animation-delay:-.9s"></i><i style="animation-delay:-.15s"></i><i style="animation-delay:-.7s"></i></span><span data-i="m.dic.listen">Listening</span></div>
+                    </div>
+                  </div>
+
+                  <!-- 3. model -->
+                  <div class="pane">
+                    <div class="ph"><span class="big c-violet"><svg class="icon"><use href="#i-chip"/></svg></span><div><h3 data-i="m.nav.model">Model</h3><p data-i="m.mod.sub">The AI the agent thinks with, and how it signs in.</p></div></div>
+                    <div class="lbl" data-i="m.mod.acc">AI accounts</div>
+                    <div class="card">
+                      <div class="row"><span class="sq c-green"><svg class="icon"><use href="#i-sparkle"/></svg></span><div class="tx"><b data-i="m.mod.gpt">ChatGPT plan</b><small data-i="m.mod.gpt.s">In use · no API key needed</small></div><span class="check"><svg class="icon"><use href="#i-check"/></svg></span></div>
+                      <div class="row"><span class="sq c-orange"><svg class="icon"><use href="#i-sparkle"/></svg></span><div class="tx"><b>Claude</b><small data-i="m.mod.claude.s">Anthropic · key encrypted with DPAPI</small></div><span class="val"></span></div>
+                      <div class="row"><span class="sq c-ink"><svg class="icon"><use href="#i-monitor"/></svg></span><div class="tx"><b data-i="m.mod.local">Ollama on this PC</b><small data-i="m.mod.local.s">Works without the internet</small></div><span class="val"></span></div>
+                      <div class="row"><span class="sq c-gray"><svg class="icon"><use href="#i-plus"/></svg></span><div class="tx"><b data-i="m.mod.add">Add another account</b><small>OpenAI, OpenRouter, Grok, Ollama Cloud, LM Studio…</small></div><span class="val"><svg class="icon"><use href="#i-right"/></svg></span></div>
+                    </div>
+                    <div class="lbl" data-i="m.nav.model">Model</div>
+                    <div class="card">
+                      <div class="row"><span class="sq c-violet"><svg class="icon"><use href="#i-chip"/></svg></span><div class="tx"><b data-i="m.nav.model">Model</b></div><span class="val"><span data-i="m.mod.best">Best available</span><svg class="icon"><use href="#i-right"/></svg></span></div>
+                      <div class="row"><span class="sq c-blue"><svg class="icon"><use href="#i-list"/></svg></span><div class="tx"><b data-i="m.mod.req">Requests today</b></div><span class="val">121</span></div>
+                    </div>
+                  </div>
+
+                  <!-- 4. agent computer -->
+                  <div class="pane">
+                    <div class="ph"><span class="big c-orange"><svg class="icon"><use href="#i-box"/></svg></span><div><h3 data-i="m.nav.agent">Agent computer</h3><p data-i="m.box.sub">Where the agent works and what it can reach.</p></div></div>
+                    <div class="lbl" data-i="m.box.mode">Run mode</div>
+                    <div class="seg big"><span data-i="m.box.native">Full control (on Windows)</span><span class="on" data-i="m.box.docker">Isolated (Docker)</span></div>
+                    <div class="lbl" data-i="m.box.box">Container</div>
+                    <div class="card">
+                      <div class="row"><span class="sq c-orange"><svg class="icon"><use href="#i-box"/></svg></span><div class="tx"><b>dictator-agent</b><small>Debian 13 · Hermes Agent</small></div><span class="val"><span class="okdot"></span><span data-i="m.box.running">Running</span></span></div>
+                      <div class="row"><span class="sq c-blue"><svg class="icon"><use href="#i-globe"/></svg></span><div class="tx"><b data-i="m.box.net">Internet for the agent</b><small data-i="m.box.net.s">Off: the box has no network at all</small></div><span class="tog"></span></div>
+                      <div class="row"><span class="sq c-ink"><svg class="icon"><use href="#i-terminal"/></svg></span><div class="tx"><b data-i="m.box.auto">Run commands without asking</b><small data-i="m.box.auto.s">Risky commands wait for your OK</small></div><span class="tog"></span></div>
+                      <div class="row"><span class="sq c-gray"><svg class="icon"><use href="#i-chip"/></svg></span><div class="tx"><b data-i="m.box.res">CPUs · Memory</b></div><span class="val">4 · 4096 MB</span></div>
+                    </div>
+                    <p class="note"><svg class="icon"><use href="#i-lock"/></svg><span data-i="m.box.note">The model key never enters the container. Your files stay outside.</span></p>
+                  </div>
+
+                  <!-- 5. windows control -->
+                  <div class="pane">
+                    <div class="ph"><span class="big c-cyan"><svg class="icon"><use href="#i-monitor"/></svg></span><div><h3 data-i="m.nav.windows">Windows control</h3><p data-i="m.win.sub">What the agent may do on this PC.</p></div></div>
+                    <div class="card">
+                      <div class="row"><span class="sq c-cyan"><svg class="icon"><use href="#i-cursor"/></svg></span><div class="tx"><b data-i="m.win.apps">Apps and windows</b><small data-i="m.win.apps.s">UI Automation: read, click and type in apps</small></div><span class="badge b-ask" data-i="m.ask">Ask</span></div>
+                      <div class="row"><span class="sq c-blue"><svg class="icon"><use href="#i-globe"/></svg></span><div class="tx"><b>Chrome</b><small data-i="m.win.chrome.s">Open tabs and read pages</small></div><span class="badge b-ok" data-i="m.allow">Allow</span></div>
+                      <div class="row"><span class="sq c-orange"><svg class="icon"><use href="#i-calendar"/></svg></span><div class="tx"><b data-i="m.win.cal">Outlook calendar</b><small data-i="m.win.cal.s">Today’s events and reminders</small></div><span class="badge b-ask" data-i="m.ask">Ask</span></div>
+                      <div class="row"><span class="sq c-violet"><svg class="icon"><use href="#i-volume"/></svg></span><div class="tx"><b data-i="m.win.vol">Volume and notifications</b></div><span class="badge b-ok" data-i="m.allow">Allow</span></div>
+                      <div class="row"><span class="sq c-green"><svg class="icon"><use href="#i-note"/></svg></span><div class="tx"><b data-i="m.win.notes">Notes</b><small>Documents\Dictator Notes</small></div><span class="badge b-ok" data-i="m.allow">Allow</span></div>
+                      <div class="row"><span class="sq c-ink"><svg class="icon"><use href="#i-terminal"/></svg></span><div class="tx"><b>PowerShell</b><small data-i="m.win.ps.s">Only when you approve</small></div><span class="badge b-ask" data-i="m.ask">Ask</span></div>
+                    </div>
+                    <div class="lbl" data-i="m.win.mcp">MCP servers</div>
+                    <div class="card"><div class="row"><span class="sq c-gray"><svg class="icon"><use href="#i-plug"/></svg></span><div class="tx"><b data-i="m.win.import">Import a server</b><small data-i="m.win.import.s">Paste a config from Claude Desktop, Cursor or VS Code</small></div><span class="mbtn dark" data-i="m.win.paste">Paste</span></div></div>
+                  </div>
+
+                  <!-- 6. telegram permissions -->
+                  <div class="pane">
+                    <div class="ph"><span class="big c-tg"><svg class="icon"><use href="#i-send"/></svg></span><div><h3>Telegram</h3><p data-i="m.tg.sub">What the agent may do in your account.</p></div></div>
+                    <div class="tabs"><span data-i="m.tg.account">Account</span><span class="on" data-i="m.tg.perm">Permissions</span><span data-i="m.tg.activity">Agent activity</span></div>
+                    <div class="card" style="margin-top:10px">
+                      <div class="row"><span class="sq c-tg"><svg class="icon"><use href="#i-send"/></svg></span><div class="tx"><b data-i="m.tg.may">The agent may act in Telegram</b></div><span class="tog on"></span></div>
+                      <div class="row"><span class="sq c-red"><svg class="icon"><use href="#i-shield"/></svg></span><div class="tx"><b data-i="m.tg.full">Full Access</b><small data-i="m.tg.full.s">Off: “Ask” rules always ask</small></div><span class="tog"></span></div>
+                    </div>
+                    <div class="lbl" data-i="m.tg.rules">Rules per action</div>
+                    <div class="card">
+                      <div class="row"><div class="tx"><b data-i="m.tg.read">Read messages</b></div><span class="seg"><span class="on" data-i="m.allow">Allow</span><span data-i="m.ask">Ask</span><span data-i="m.never">Never</span></span></div>
+                      <div class="row"><div class="tx"><b data-i="m.tg.send">Send messages</b></div><span class="seg"><span data-i="m.allow">Allow</span><span class="on" data-i="m.ask">Ask</span><span data-i="m.never">Never</span></span></div>
+                      <div class="row"><div class="tx"><b data-i="m.tg.delete">Delete messages</b></div><span class="seg"><span data-i="m.allow">Allow</span><span data-i="m.ask">Ask</span><span class="on" data-i="m.never">Never</span></span></div>
+                      <div class="row"><div class="tx"><b data-i="m.tg.join">Join groups and channels</b></div><span class="seg"><span data-i="m.allow">Allow</span><span class="on" data-i="m.ask">Ask</span><span data-i="m.never">Never</span></span></div>
+                    </div>
+                    <div class="dialog">
+                      <b><img src="assets/icon-512.png" alt=""><span data-i="m.tg.dlg">Dictator asks for permission</span></b>
+                      <p><span data-i="m.tg.dlg.q">Send a message to Aziz?</span><br><span class="q" data-i="m.chat.draft">“Count me in for Sunday — I’ll bring dessert!”</span></p>
+                      <div class="btns"><label><i></i><span data-i="m.tg.always">Always</span></label><span class="mbtn" data-i="m.tg.deny">Don’t Allow</span><span class="mbtn dark" data-i="m.allow">Allow</span></div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="taskbar">
+              <span class="tk"><span class="start"><i></i><i></i><i></i><i></i></span></span>
+              <span class="tk"><svg class="icon"><use href="#i-search"/></svg></span>
+              <span class="tk"><svg class="icon"><use href="#i-folder"/></svg></span>
+              <span class="tk"><svg class="icon"><use href="#i-globe"/></svg></span>
+              <span class="tk on"><img src="assets/icon-512.png" alt=""></span>
+              <span class="clock">14:30<br>03.12.2026</span>
+            </div>
+          </div>
+        </div></div>
+        <div class="base"></div>
+      </div>
+
+      <div class="pager">
+        <div class="dots" role="tablist" aria-label="Features">
+          <button class="dot is-active" role="tab" data-go="0"><span class="tip" data-i="s1.t">Dictator</span></button>
+          <button class="dot" role="tab" data-go="1"><span class="tip" data-i="s2.t">Dictation</span></button>
+          <button class="dot" role="tab" data-go="2"><span class="tip" data-i="s3.t">Any model</span></button>
+          <button class="dot" role="tab" data-go="3"><span class="tip" data-i="s4.t">Isolated</span></button>
+          <button class="dot" role="tab" data-go="4"><span class="tip" data-i="s5.t">Windows control</span></button>
+          <button class="dot" role="tab" data-go="5"><span class="tip" data-i="s6.t">In control</span></button>
+        </div>
+        <button class="play" id="play" aria-pressed="false" data-i-attr="aria-label:nav.play" aria-label="Play the tour">
+          <svg class="icon fill playi"><use href="#i-play"/></svg><svg class="icon fill pause"><use href="#i-pause"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="cta">
+      <a class="pill pill-solid js-download" href="https://github.com/sarvarbekabdupattoyev/dictator-win/releases/latest"><svg class="icon"><use href="#i-download"/></svg><span data-i="cta.download">Download</span></a>
+      <a class="pill pill-ghost" href="https://github.com/sarvarbekabdupattoyev/dictator-win/releases" target="_blank" rel="noopener" data-i="cta.follow">Follow updates</a>
+    </div>
+    <p class="meta"><span data-i="cta.req">Windows 10 (1809+) or 11 · 64-bit</span><span class="js-version"></span><span class="sep"></span><a href="https://github.com/sarvarbekabdupattoyev/dictator-win" target="_blank" rel="noopener" data-i="cta.source">Source code</a></p>
+  </div>
+</section>
+
+<!-- ================= ABOUT ================= -->
+<section class="section wrap" id="about">
+  <p class="eyebrow" data-i="about.eyebrow">What is Dictator</p>
+  <h2 class="h2" data-i="about.h">An AI agent that works on your PC and talks to you in a chat.</h2>
+  <p class="lead" data-i="about.p1">Write in the Dictator window, message your own Telegram bot from your phone, or just hold <span class="kbd">Ctrl</span> + <span class="kbd">Win</span> and speak. Dictator does the work right on your computer — research, code, files, reminders, messages — and reports back in the chat.</p>
+  <p class="lead" data-i="about.p2">It is a Windows port of Telegram’s Dictator for macOS, rebuilt for Windows 10 and 11: Docker instead of a Linux VM, PowerShell and UI Automation instead of AppleScript, DPAPI instead of the Keychain.</p>
+</section>
+
+<!-- ================= HOW IT WORKS ================= -->
+<section class="section wrap" id="how">
+  <p class="eyebrow" data-i="how.eyebrow">How it works</p>
+  <ol class="steps">
+    <li><div class="top"><span class="ico"><svg class="icon"><use href="#i-chat"/></svg></span><span class="num">1</span><span class="line"></span></div>
+      <h3 data-i="how.1.t">You ask</h3><p data-i="how.1.p">Write in the Dictator chat, message your Telegram bot from your phone, or hold Ctrl + Win in any app to dictate.</p></li>
+    <li><div class="top"><span class="ico"><svg class="icon"><use href="#i-shield"/></svg></span><span class="num">2</span><span class="line"></span></div>
+      <h3 data-i="how.2.t">Your rules apply</h3><p data-i="how.2.p">Allow, Ask or Never for each Telegram action; risky commands wait for your OK. Keys stay encrypted on this PC.</p></li>
+    <li><div class="top"><span class="ico"><svg class="icon"><use href="#i-terminal"/></svg></span><span class="num">3</span><span class="line"></span></div>
+      <h3 data-i="how.3.t">The agent works</h3><p data-i="how.3.p">It browses, writes and runs code, works with files and apps — directly on Windows or inside an isolated Docker box.</p></li>
+    <li><div class="top"><span class="ico"><svg class="icon"><use href="#i-send"/></svg></span><span class="num">4</span><span class="line"></span></div>
+      <h3 data-i="how.4.t">Results come back</h3><p data-i="how.4.p">Answers, tables, images and files arrive in the chat — even from long jobs it ran in the background.</p></li>
+  </ol>
+
+  <div class="flow" aria-label="How a request travels">
+    <div class="node"><span class="ico c-blue"><svg class="icon"><use href="#i-user"/></svg></span>
+      <h3 data-i="flow.1.t">You</h3><p data-i="flow.1.p">Three ways to ask.</p>
+      <ul><li data-i="flow.1.a">Chat window</li><li data-i="flow.1.b">Telegram bot</li><li data-i="flow.1.c">Dictation</li></ul></div>
+    <div class="node"><span class="ico c-ink"><img src="assets/icon-512.png" alt="" width="36" height="36" style="width:36px;height:36px"></span>
+      <h3 data-i="flow.2.t">Dictator app</h3><p data-i="flow.2.p">Checks your rules, holds the keys, adds them to each model request.</p>
+      <ul><li data-i="flow.2.a">Proxy</li><li data-i="flow.2.b">Rules</li><li>DPAPI</li></ul></div>
+    <div class="node"><span class="ico c-orange"><svg class="icon"><use href="#i-box"/></svg></span>
+      <h3 data-i="flow.3.t">Hermes agent</h3><p data-i="flow.3.p">Plans the job and uses tools: terminal, files, web, apps.</p>
+      <ul><li data-i="flow.3.a">Native</li><li>Docker</li></ul></div>
+    <div class="node"><span class="ico c-violet"><svg class="icon"><use href="#i-chip"/></svg></span>
+      <h3 data-i="flow.4.t">AI model</h3><p data-i="flow.4.p">The one you chose — in the cloud or on this PC.</p>
+      <ul><li data-i="flow.4.a">ChatGPT plan</li><li>Claude</li><li>Ollama</li></ul></div>
+  </div>
+</section>
+
+<!-- ================= FEATURES ================= -->
+<section class="section wrap" id="features">
+  <p class="eyebrow" data-i="feat.eyebrow">What’s inside</p>
+  <h2 class="h2" data-i="feat.h">Everything runs on your computer.</h2>
+  <div class="grid3">
+    <article class="box"><span class="ico c-red"><svg class="icon"><use href="#i-mic"/></svg></span>
+      <h3 data-i="f.dic.t">Dictation in any app</h3>
+      <p data-i="f.dic.p">Hold <span class="kbd">Ctrl</span> + <span class="kbd">Win</span> to talk, double-tap for hands-free, <span class="kbd">Esc</span> to cancel. Whisper runs locally — <code>large-v3-turbo</code> on an NVIDIA GPU, <code>small</code> on the CPU — and detects the language by itself. The text is pasted at the cursor; your clipboard is restored.</p></article>
+    <article class="box"><span class="ico c-violet"><svg class="icon"><use href="#i-chip"/></svg></span>
+      <h3 data-i="f.mod.t">Any model</h3>
+      <p data-i="f.mod.p">Sign in with your ChatGPT plan through Codex — no API key needed. Or add Claude, OpenAI, OpenRouter, Grok, Ollama Cloud, or run a model on this PC with Ollama or LM Studio.</p></article>
+    <article class="box"><span class="ico c-tg"><svg class="icon"><use href="#i-send"/></svg></span>
+      <h3 data-i="f.tg.t">Telegram, under your rules</h3>
+      <p data-i="f.tg.p">Connect your account and the agent can read, summarize and answer chats for you. Every action has an Allow, Ask or Never rule, chats can be closed to it completely, and Activity shows everything it did.</p></article>
+    <article class="box"><span class="ico c-teal"><svg class="icon"><use href="#i-phone"/></svg></span>
+      <h3 data-i="f.bot.t">From your phone</h3>
+      <p data-i="f.bot.p">Create a bot with @BotFather, paste its token and link it with <code>/pair</code>. Then message Dictator from anywhere — the bot answers only you.</p></article>
+    <article class="box"><span class="ico c-cyan"><svg class="icon"><use href="#i-monitor"/></svg></span>
+      <h3 data-i="f.win.t">Windows control</h3>
+      <p data-i="f.win.p">UI Automation for apps and windows, Chrome, the Outlook calendar, reminders, notes, notifications, volume and power. Fixed PowerShell/COM scripts — the agent only fills in the values.</p></article>
+    <article class="box"><span class="ico c-pink"><svg class="icon"><use href="#i-db"/></svg></span>
+      <h3 data-i="f.mem.t">Memory and schedules</h3>
+      <p data-i="f.mem.p">Deep memory (Hindsight + PostgreSQL) on this PC remembers people, facts and preferences across chats. Timers, repeating tasks and background jobs keep working while you do something else.</p></article>
+  </div>
+
+  <h3 class="h2" style="font-size:clamp(24px,3vw,32px);margin-top:64px" data-i="modes.h">Two ways to run the agent</h3>
+  <div class="tbl-wrap">
+    <table>
+      <thead><tr><th></th><th data-i="modes.native">Full control (default)</th><th data-i="modes.docker">Isolated (Docker)</th></tr></thead>
+      <tbody>
+        <tr><td data-i="modes.r1">Where the agent runs</td><td data-i="modes.r1.a">On Windows, in <code>%LOCALAPPDATA%\Dictator\hermes</code></td><td data-i="modes.r1.b">In the <code>dictator-agent</code> container</td></tr>
+        <tr><td data-i="modes.r2">Control of the PC</td><td data-i="modes.r2.a">Full: terminal, files, apps and UI Automation</td><td data-i="modes.r2.b">Only through Dictator’s tools</td></tr>
+        <tr><td data-i="modes.r3">Model key</td><td data-i="modes.r3.a">Added by Dictator’s proxy</td><td data-i="modes.r3.b">Never enters the container</td></tr>
+        <tr><td data-i="modes.r4">Without internet</td><td data-i="modes.r4.a">No</td><td data-i="modes.r4.b">Yes — the box can run with no network</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="small-note" data-i="modes.note">In both modes every model request goes through Dictator’s local proxy with a token that changes on every start. When a session has read messages from strangers and then wants to do something risky, you are asked first.</p>
+
+  <div class="grid2">
+    <article class="box"><span class="ico c-ink"><svg class="icon"><use href="#i-terminal"/></svg></span>
+      <h3 data-i="f.cli.t">Command line and MCP</h3>
+      <p data-i="f.cli.p">Control the agent from PowerShell, check the setup with <code>dictator doctor</code>, or plug Dictator into Claude Code and Claude Desktop as an MCP server.</p>
+      <pre class="code">agent-harness status
+agent-harness ask local-1 "hello"
+claude mcp add dictator -- dictator mcp</pre></article>
+    <article class="box"><span class="ico c-gray"><svg class="icon"><use href="#i-lock"/></svg></span>
+      <h3 data-i="f.sec.t">Keys stay on this PC</h3>
+      <p data-i="f.sec.p">API keys, the Telegram session and bot tokens are encrypted with Windows DPAPI for your user only. The agent asks for secrets by name; you type the values in Dictator, and they never pass through the model.</p>
+      <p data-i="f.sec.p2">Security settings are sealed: an outside edit that loosens them is ignored and reported.</p></article>
+  </div>
+</section>
+
+<!-- ================= INSTALL ================= -->
+<section class="section wrap" id="install">
+  <p class="eyebrow" data-i="inst.eyebrow">Install</p>
+  <h2 class="h2" data-i="inst.h">A 4 MB setup that brings everything else.</h2>
+  <p class="lead" data-i="inst.lead">Download <code>Dictator-Setup.exe</code> from GitHub and run it. It speaks Uzbek, English and Russian and asks only a few questions:</p>
+  <div class="install">
+    <div class="box">
+      <ol class="olist">
+        <li><b data-i="inst.1.t">Access</b><span data-i="inst.1.p">For all users (asks for administrator rights, recommended) or only for you.</span></li>
+        <li><b data-i="inst.2.t">Permissions</b><span data-i="inst.2.p">Microphone for dictation, start with Windows, keep the PC awake while the agent works, full control or Docker isolation.</span></li>
+        <li><b data-i="inst.3.t">AI model</b><span data-i="inst.3.p">ChatGPT plan, Claude, OpenAI, OpenRouter, Grok, Ollama Cloud, local Ollama, LM Studio — or decide later.</span></li>
+        <li><b data-i="inst.4.t">Speech model</b><span data-i="inst.4.p">Whisper, picked for your hardware: <code>large-v3-turbo</code> with an NVIDIA GPU, otherwise <code>small</code>.</span></li>
+        <li><b data-i="inst.5.t">Components</b><span data-i="inst.5.p">Hermes agent, GPU acceleration, deep memory, Docker Desktop, the <code>dictator</code> commands and a desktop shortcut.</span></li>
+      </ol>
+    </div>
+    <div class="box">
+      <h3 data-i="inst.dl.t">Then it downloads and checks the rest</h3>
+      <p data-i="inst.dl.p">Python, libraries, the Hermes agent and the Whisper model come from their official sources and are verified (pinned SHA-256, lock-file hashes, Microsoft signature). It takes 5–20 minutes. If something fails, Setup stops before copying anything.</p>
+      <p data-i="inst.dl.p2">The program goes to <code>C:\Program Files\Dictator</code>, your data to <code>%LOCALAPPDATA%\Dictator</code>. Installing over an existing Dictator keeps your settings.</p>
+      <h3 style="margin-top:18px" data-i="inst.ss.t">“Windows protected your PC”?</h3>
+      <p data-i="inst.ss.p">The installer isn’t code-signed yet. Click <b>More info → Run anyway</b>. To be sure the file is genuine, compare its hash with <code>SHA256SUMS.txt</code> from the release:</p>
+      <pre class="code">Get-FileHash .\Dictator-Setup-*.exe -Algorithm SHA256</pre>
+    </div>
+  </div>
+
+  <h3 class="h2" style="font-size:clamp(24px,3vw,32px);margin-top:64px" data-i="first.h">First start</h3>
+  <div class="grid3">
+    <article class="box"><span class="ico c-violet"><svg class="icon"><use href="#i-chip"/></svg></span>
+      <h3 data-i="first.1.t">1. Choose a model</h3>
+      <p data-i="first.1.p">Click <b>Sign in with ChatGPT</b>: a code appears and <code>auth.openai.com/codex/device</code> opens — enter the code and allow. For other providers paste an API key.</p></article>
+    <article class="box"><span class="ico c-blue"><svg class="icon"><use href="#i-chat"/></svg></span>
+      <h3 data-i="first.2.t">2. Start the agent</h3>
+      <p data-i="first.2.p">Press <b>Start</b>. When the status says <b>Ready</b>, write in the chat. A step-by-step guide shows what is left.</p></article>
+    <article class="box"><span class="ico c-tg"><svg class="icon"><use href="#i-send"/></svg></span>
+      <h3 data-i="first.3.t">3. Connect Telegram (optional)</h3>
+      <p data-i="first.3.p">Enter your <code>api_id</code> and <code>api_hash</code> from my.telegram.org, then sign in with your phone number and code, or with a QR code. For the bot, get a token from @BotFather and send <code>/pair</code>.</p></article>
+  </div>
+
+  <div class="grid2">
+    <article class="box">
+      <h3 data-i="inst.silent.t">Silent install for IT</h3>
+      <p data-i="inst.silent.p">All options are listed at the top of <code>installer/dictator.iss</code>.</p>
+      <pre class="code">Dictator-Setup-&lt;version&gt;.exe /VERYSILENT /PROVIDER=chatgpt /WHISPER=auto /MODE=native</pre></article>
+    <article class="box">
+      <h3 data-i="inst.un.t">Uninstall</h3>
+      <p data-i="inst.un.p">Settings → Apps → Dictator → Uninstall. You are asked whether to delete your data as well.</p>
+      <h3 style="margin-top:16px" data-i="inst.src.t">Build from source</h3>
+      <pre class="code">git clone https://github.com/sarvarbekabdupattoyev/dictator-win
+cd dictator-win
+uv sync --extra all --extra dev
+uv run pytest -q</pre></article>
+  </div>
+</section>
+
+<!-- ================= TRY ASKING ================= -->
+<section class="section wrap" id="try">
+  <p class="eyebrow" data-i="try.eyebrow">Try asking</p>
+  <div class="asks">
+    <div class="ask"><span class="ico"><svg class="icon"><use href="#i-send"/></svg></span><span data-i="try.1">“What did I miss in the Family group? Draft a short reply.”</span></div>
+    <div class="ask"><span class="ico"><svg class="icon"><use href="#i-table"/></svg></span><span data-i="try.2">“Find the biggest files in Downloads and show them in a table.”</span></div>
+    <div class="ask"><span class="ico"><svg class="icon"><use href="#i-wrench"/></svg></span><span data-i="try.3">“Fix the failing test in my project and open a pull request.”</span></div>
+    <div class="ask"><span class="ico"><svg class="icon"><use href="#i-calendar"/></svg></span><span data-i="try.4">“Every morning at 9, send me today’s Outlook events.”</span></div>
+    <div class="ask"><span class="ico"><svg class="icon"><use href="#i-volume"/></svg></span><span data-i="try.5">“Turn the volume down and remind me to call the bank at five.”</span></div>
+    <div class="ask"><span class="ico"><svg class="icon"><use href="#i-globe"/></svg></span><span data-i="try.6">“Compare three robot vacuums under $400 in a table.”</span></div>
+  </div>
+</section>
+
+<!-- ================= FAQ ================= -->
+<section class="section wrap" id="faq">
+  <p class="eyebrow" data-i="faq.eyebrow">Questions</p>
+  <div class="faq">
+    <details open><summary><span data-i="q1">Do I need an API key?</span><svg class="icon"><use href="#i-down"/></svg></summary>
+      <div class="ans"><p data-i="a1">No. Sign in with your ChatGPT plan, or add Claude, OpenAI, OpenRouter, Grok or Ollama Cloud, or run a model on this PC with Ollama or LM Studio.</p></div></details>
+    <details><summary><span data-i="q2">Is it free?</span><svg class="icon"><use href="#i-down"/></svg></summary>
+      <div class="ans"><p data-i="a2">Yes. Dictator is free and its code is open under the Apache 2.0 license. You pay only your model provider, if you use a paid one; a local model costs nothing.</p></div></details>
+    <details><summary><span data-i="q3">Can it read all my Telegram chats?</span><svg class="icon"><use href="#i-down"/></svg></summary>
+      <div class="ans"><p data-i="a3">Only if you connect your account and allow it. Reading, sending, deleting and every other action has its own Allow, Ask or Never rule. You can close chats to the agent completely, limit how many messages it reads at once, and see everything it did under Agent activity.</p></div></details>
+    <details><summary><span data-i="q4">Where do my messages go?</span><svg class="icon"><use href="#i-down"/></svg></summary>
+      <div class="ans"><p data-i="a4">Only to the model provider you chose, as part of a request. With a local model (Ollama, LM Studio) nothing leaves your PC. Keys and the Telegram session are encrypted with DPAPI and never leave the computer. Dictation audio is recognized locally.</p></div></details>
+    <details><summary><span data-i="q5">What can it do on my PC?</span><svg class="icon"><use href="#i-down"/></svg></summary>
+      <div class="ans"><p data-i="a5">In full-control mode it acts as you: terminal, files, programs and UI Automation, with risky commands waiting for your OK. In Docker mode it sees only its container and Dictator’s tools, and its internet can be switched off.</p></div></details>
+    <details><summary><span data-i="q6">Can I use it from my phone?</span><svg class="icon"><use href="#i-down"/></svg></summary>
+      <div class="ans"><p data-i="a6">Yes, through your own Telegram bot: create it with @BotFather, paste the token in Dictator and link it with <code>/pair</code>. The bot answers only you. Your PC has to be on.</p></div></details>
+    <details><summary><span data-i="q7">Which languages does dictation understand?</span><svg class="icon"><use href="#i-down"/></svg></summary>
+      <div class="ans"><p data-i="a7">Whisper recognizes about a hundred languages, including Uzbek, Russian and English, and detects the language by itself. It works offline. The optional “Clean up the text with the model” step sends the text to your model to fix punctuation.</p></div></details>
+    <details><summary><span data-i="q8">How is it different from the macOS version?</span><svg class="icon"><use href="#i-down"/></svg></summary>
+      <div class="ans"><p data-i="a8">Telegram Desktop has no built-in AI Assistant chat, so Dictator has its own chat window and works through your Telegram bot. Docker replaces the Linux virtual machine, PowerShell and UI Automation replace AppleScript, and Loom widgets aren’t available — answers come as text, tables, images or files.</p></div></details>
+    <details><summary><span data-i="q9">What do I need to run it?</span><svg class="icon"><use href="#i-down"/></svg></summary>
+      <div class="ans"><p data-i="a9">Windows 10 version 1809 or later, or Windows 11, 64-bit, and an internet connection for the setup. An NVIDIA GPU makes dictation faster but isn’t required. Docker Desktop is needed only for the isolated mode.</p></div></details>
+    <details><summary><span data-i="q10">How do I remove it?</span><svg class="icon"><use href="#i-down"/></svg></summary>
+      <div class="ans"><p data-i="a10">Settings → Apps → Dictator → Uninstall. You are asked whether to delete your data in <code>%LOCALAPPDATA%\Dictator</code> too.</p></div></details>
+  </div>
+</section>
+
+<!-- ================= FINALE ================= -->
+<section class="finale wrap">
+  <div class="logo-row">
+    <div class="bars" aria-hidden="true">
+      <i style="--h:10px;--d:-.2s"></i><i style="--h:16px;--d:-.6s"></i><i style="--h:12px;--d:-1s"></i><i style="--h:22px;--d:-.3s"></i><i style="--h:14px;--d:-.8s"></i><i style="--h:28px;--d:-.1s"></i><i style="--h:18px;--d:-1.2s"></i><i style="--h:34px;--d:-.5s"></i><i style="--h:24px;--d:-.9s"></i><i style="--h:40px;--d:-.4s"></i><i style="--h:30px;--d:-1.1s"></i><i style="--h:44px;--d:-.7s"></i>
+    </div>
+    <img src="assets/icon-512.png" alt="Dictator" width="104" height="104">
+    <div class="bars" aria-hidden="true">
+      <i style="--h:44px;--d:-.7s"></i><i style="--h:30px;--d:-1.1s"></i><i style="--h:40px;--d:-.4s"></i><i style="--h:24px;--d:-.9s"></i><i style="--h:34px;--d:-.5s"></i><i style="--h:18px;--d:-1.2s"></i><i style="--h:28px;--d:-.1s"></i><i style="--h:14px;--d:-.8s"></i><i style="--h:22px;--d:-.3s"></i><i style="--h:12px;--d:-1s"></i><i style="--h:16px;--d:-.6s"></i><i style="--h:10px;--d:-.2s"></i>
+    </div>
+  </div>
+  <h2 data-i="fin.h">Meet Dictator.</h2>
+  <div class="cta">
+    <a class="pill pill-solid js-download" href="https://github.com/sarvarbekabdupattoyev/dictator-win/releases/latest"><svg class="icon"><use href="#i-download"/></svg><span data-i="cta.download">Download</span></a>
+    <a class="pill pill-ghost" href="https://github.com/sarvarbekabdupattoyev/dictator-win/releases" target="_blank" rel="noopener" data-i="cta.follow">Follow updates</a>
+  </div>
+  <p class="meta"><span data-i="cta.req">Windows 10 (1809+) or 11 · 64-bit</span><span class="js-version"></span></p>
+</section>
+</main>
+
+<footer class="footer">
+  <div class="wrap">
+    <p data-i="foot.p">Dictator for Windows is an independent port of Telegram’s Dictator for macOS. It is not made or endorsed by Telegram. Code under the Apache 2.0 license.</p>
+    <nav aria-label="Links">
+      <a href="https://github.com/sarvarbekabdupattoyev/dictator-win" target="_blank" rel="noopener">GitHub</a>
+      <a href="https://github.com/sarvarbekabdupattoyev/dictator-win/releases" target="_blank" rel="noopener" data-i="foot.rel">Releases</a>
+      <a href="https://github.com/sarvarbekabdupattoyev/dictator-win/blob/main/CHANGELOG.md" target="_blank" rel="noopener" data-i="foot.changes">Changelog</a>
+      <a href="https://github.com/sarvarbekabdupattoyev/dictator-win/issues" target="_blank" rel="noopener" data-i="foot.issues">Report a problem</a>
+    </nav>
+  </div>
+</footer>
+
+<script src="i18n.js"></script>
+<script src="main.js"></script>
+</body>
+</html>
