@@ -1,5 +1,7 @@
 **[O'zbekcha](#ozbekcha) · [English](#english) · [Русский](#русский)**
 
+**Sayt · Website · Сайт: [diktator.uz](https://diktator.uz)**
+
 ## O'zbekcha
 
 ### O'rnatish

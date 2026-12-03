@@ -979,7 +979,7 @@ def polish_buttons(root: QWidget) -> None:
 class AboutPage(QWidget):
     def __init__(self, h: Harness):
         super().__init__()
-        from .. import __version__
+        from .. import WEBSITE, __version__
 
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
@@ -995,6 +995,11 @@ class AboutPage(QWidget):
         ver = muted_label(f"{tr('about.version')} {__version__} · {h.config.runMode}")
         ver.setAlignment(Qt.AlignmentFlag.AlignHCenter)
         head.addWidget(ver)
+        site = QLabel(f'<a href="{WEBSITE}">{WEBSITE.split("//", 1)[1]}</a>')
+        site.setObjectName("AboutWebsite")
+        site.setOpenExternalLinks(True)
+        site.setAlignment(Qt.AlignmentFlag.AlignHCenter)
+        head.addWidget(site)
         bl.addSpacing(10)
         bl.addLayout(head)
         text = QLabel(tr("about.text"))

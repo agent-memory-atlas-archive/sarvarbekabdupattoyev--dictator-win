@@ -2,7 +2,7 @@
 
 # Dictator for Windows
 
-**Sayt:** [sarvarbekabdupattoyev.github.io/dictator-win](https://sarvarbekabdupattoyev.github.io/dictator-win/?lang=uz) — yuklab olish va to‘liq tavsif (o‘zbek, rus, ingliz tillarida).
+**Sayt:** [diktator.uz](https://diktator.uz/?lang=uz) — yuklab olish va to‘liq tavsif (o‘zbek, rus, ingliz tillarida).
 
 Telegram'ning macOS uchun [Dictator](https://github.com/TelegramMessenger/Dictator) dasturining Windows versiyasi.
 AI agent ([Hermes Agent](https://github.com/NousResearch/hermes-agent)) kompyuteringizda ishlaydi. U Telegram'da

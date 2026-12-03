@@ -28,6 +28,7 @@
 #ifndef WheelDir
   #define WheelDir "..\dist"
 #endif
+#define Website "https://diktator.uz"
 #ifndef RepoUrl
   #define RepoUrl "https://github.com/sarvarbekabdupattoyev/dictator-win"
 #endif
@@ -55,9 +56,9 @@ AppName={#AppName}
 AppVersion={#AppVersion}
 AppVerName={#AppName} {#AppVersion}
 AppPublisher=Dictator for Windows
-AppPublisherURL={#RepoUrl}
+AppPublisherURL={#Website}
 AppSupportURL={#RepoUrl}/issues
-AppUpdatesURL={#RepoUrl}/releases
+AppUpdatesURL={#Website}
 AppCopyright=Apache License 2.0
 VersionInfoVersion={#AppVersion}
 VersionInfoDescription={#AppName} Setup
