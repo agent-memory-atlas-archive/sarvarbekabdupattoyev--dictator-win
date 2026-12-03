@@ -139,3 +139,87 @@ def test_packaged_agent_context_gets_this_pcs_roots(tmp_path, monkeypatch):
         assert crts and crts[0].read_text(encoding="ascii").startswith("-----BEGIN CERTIFICATE-----")
     assert not list((src / "certs").glob("*.crt"))                             # the package stays untouched
     assert docker_runtime.build_context("relay", tmp_path / "cache") == src  # only the agent image needs CAs
+
+
+def test_fetch_memory_step_is_planned(home, tmp_path, monkeypatch):
+    seen = []
+    monkeypatch.setattr(installer, "fetch_memory", lambda st: seen.append("memory"))
+    status = tmp_path / "s.txt"
+    assert installer.main(["fetch", "--status", str(status), "--memory"]) == 0
+    assert seen == ["memory"] and read_status(status)["ok"] == ["1"]
+
+
+def test_hindsight_uses_the_installed_uv_and_python(tmp_path, monkeypatch):
+    from dictator.memory import local_hindsight as lh
+
+    app = tmp_path / "Dictator"
+    (app / "uv").mkdir(parents=True)
+    (app / "uv" / "uv.exe").write_bytes(b"")
+    scripts = app / "runtime" / "Scripts"
+    scripts.mkdir(parents=True)
+    monkeypatch.setattr(lh.sys, "executable", str(scripts / "pythonw.exe"))
+    assert lh._bundled_uv() == str((app / "uv" / "uv.exe").resolve())
+    base = app / "python"
+    base.mkdir()
+    (base / "python.exe").write_bytes(b"")
+    monkeypatch.setattr(lh.sys, "_base_executable", str(base / "pythonw.exe"), raising=False)
+    assert lh._base_python() == str(base / "python.exe")          # a console interpreter for uv to query
+    monkeypatch.setattr(lh.sys, "executable", str(tmp_path / "python.exe"))
+    assert lh._bundled_uv() is None
+
+
+def test_app_caps_blas_threads_but_not_for_the_agent(monkeypatch):
+    pytest.importorskip("PySide6")
+    from dictator.app import main as app_main
+
+    monkeypatch.delenv("OPENBLAS_NUM_THREADS", raising=False)
+    monkeypatch.delenv(app_main.BLAS_MARK, raising=False)
+    app_main._cap_blas_threads()
+    import os
+
+    assert os.environ["OPENBLAS_NUM_THREADS"] == app_main.BLAS_THREADS and os.environ[app_main.BLAS_MARK] == "1"
+    monkeypatch.setenv("OPENBLAS_NUM_THREADS", "16")
+    monkeypatch.delenv(app_main.BLAS_MARK)
+    app_main._cap_blas_threads()
+    assert os.environ["OPENBLAS_NUM_THREADS"] == "16" and app_main.BLAS_MARK not in os.environ   # the user's wins
+
+
+def test_hermes_does_not_inherit_the_apps_blas_cap(home, monkeypatch):
+    from dictator.agent.native import NativeRuntime
+    from dictator.core.harness import Harness
+
+    runtime = NativeRuntime(Harness())
+    monkeypatch.setenv("OPENBLAS_NUM_THREADS", "4")
+    monkeypatch.setenv("DICTATOR_SET_OPENBLAS", "1")
+    env = runtime._env()
+    assert "OPENBLAS_NUM_THREADS" not in env and "DICTATOR_SET_OPENBLAS" not in env
+    monkeypatch.delenv("DICTATOR_SET_OPENBLAS")
+    assert runtime._env()["OPENBLAS_NUM_THREADS"] == "4"           # set by the user: kept
+
+
+def test_status_heartbeat_keeps_the_file_changing(tmp_path, monkeypatch):
+    import time
+
+    monkeypatch.setattr(installer, "HEARTBEAT", 0.05)
+    st = installer.Status(tmp_path / "s.txt", ["a"])
+    st.begin(0, "a")
+    first = read_status(tmp_path / "s.txt")["beat"][0]
+    time.sleep(0.3)
+    assert int(read_status(tmp_path / "s.txt")["beat"][0]) > int(first)      # alive while a step is silent
+    st.finish()
+    done = read_status(tmp_path / "s.txt")["beat"][0]
+    time.sleep(0.2)
+    assert read_status(tmp_path / "s.txt")["beat"][0] == done                # and quiet once finished
+
+
+def test_remove_tree_deletes_read_only_files(tmp_path):
+    import os
+    import stat
+
+    pack = tmp_path / "data" / "hermes" / ".git" / "objects" / "pack"
+    pack.mkdir(parents=True)
+    f = pack / "pack-1.pack"
+    f.write_bytes(b"x")
+    os.chmod(f, stat.S_IREAD)
+    installer.remove_tree(tmp_path / "data")
+    assert not (tmp_path / "data").exists()

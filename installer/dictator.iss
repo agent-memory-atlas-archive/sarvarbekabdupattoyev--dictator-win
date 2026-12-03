@@ -89,6 +89,8 @@ SetupMutex=DictatorSetupMutex,Global\DictatorSetupMutex
 CloseApplications=no
 ChangesEnvironment=yes
 ShowLanguageDialog=yes
+; Uzbek (the app's default language) is preselected in the dialog, whatever the Windows display language is
+LanguageDetectionMethod=none
 UsePreviousLanguage=no
 UsePreviousTasks=yes
 ; the runtime (Python + libraries) is downloaded after the files: reserve room for it
@@ -111,6 +113,7 @@ Name: "ru"; MessagesFile: "compiler:Languages\Russian.isl,lang\custom-ru.isl"
 [Tasks]
 Name: "agent"; Description: "{cm:TaskAgent}"; GroupDescription: "{cm:GroupNeeds}"
 Name: "gpu"; Description: "{cm:TaskGpu}"; GroupDescription: "{cm:GroupNeeds}"; Check: HasNvidiaGpu
+Name: "memory"; Description: "{cm:TaskMemory}"; GroupDescription: "{cm:GroupNeeds}"
 Name: "dockerdesktop"; Description: "{cm:TaskDocker}"; GroupDescription: "{cm:GroupNeeds}"; Check: DockerMissing; Flags: unchecked
 Name: "path"; Description: "{cm:TaskPath}"; GroupDescription: "{cm:GroupShortcuts}"
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:GroupShortcuts}"
@@ -310,6 +313,12 @@ begin
   if B then Result := 'on' else Result := 'off';
 end;
 
+function NoAmp(const S: String): String;      { a caption without its keyboard accelerator mark }
+begin
+  Result := S;
+  StringChangeEx(Result, '&', '', True);
+end;
+
 { ------------------------------------------------------------------------------------------------ PATH }
 
 procedure EnvPath(const Dir: String; Add: Boolean);
@@ -392,14 +401,26 @@ var
   Intro: TNewStaticText;
   Want, WantOllama: String;
   I: Integer;
+  Known: Boolean;
 begin
   ProviderIds[0] := 'chatgpt';      ProviderIds[1] := 'anthropic';  ProviderIds[2] := 'openai';
   ProviderIds[3] := 'openrouter';   ProviderIds[4] := 'xai';        ProviderIds[5] := 'ollama-cloud';
   ProviderIds[6] := 'ollama';       ProviderIds[7] := 'lmstudio';   ProviderIds[8] := '';
   OllamaTags[0] := 'qwen3:4b'; OllamaTags[1] := 'qwen3:8b'; OllamaTags[2] := 'qwen3:14b'; OllamaTags[3] := 'gpt-oss:20b';
+  { an unknown /PROVIDER= value falls back to ChatGPT, an unknown /OLLAMAMODEL= to the recommended one }
   Want := Lowercase(ExpandConstant('{param:PROVIDER|chatgpt}'));
   if Want = 'none' then Want := '';
+  Known := False;
+  for I := 0 to PROVIDER_COUNT - 1 do
+    if ProviderIds[I] = Want then Known := True;
+  if not Known then Want := 'chatgpt';
   WantOllama := Lowercase(ExpandConstant('{param:OLLAMAMODEL|qwen3:8b}'));
+  Known := False;
+  for I := 0 to OLLAMA_COUNT - 1 do
+    if OllamaTags[I] = WantOllama then Known := True;
+  if not Known then WantOllama := OllamaTags[1];
+  { a model radio is a child of the Ollama radio: checking one selects Ollama, so only when Ollama is wanted }
+  if Want <> 'ollama' then WantOllama := '';
 
   ModelPage := CreateCustomPage(PermPage.ID, CustomMessage('ModelCaption'), CustomMessage('ModelDesc'));
   Intro := AddIntro(ModelPage, CustomMessage('ModelIntro'));
@@ -418,13 +439,6 @@ begin
   OllamaItems[3] := ProviderList.AddRadioButton(CustomMessage('OllamaGptOss'), '', 1, WantOllama = OllamaTags[3], True, nil);
   ProviderItems[7] := ProviderList.AddRadioButton(CustomMessage('ProvLmstudio'), '', 0, Want = 'lmstudio', True, nil);
   ProviderItems[8] := ProviderList.AddRadioButton(CustomMessage('ProvLater'), '', 0, Want = '', True, nil);
-  { an unknown /PROVIDER= value falls back to ChatGPT, an unknown model to the recommended one }
-  if SelectedProvider = '' then
-    if Want <> '' then ProviderList.Checked[ProviderItems[0]] := True;
-  Want := '';
-  for I := 0 to OLLAMA_COUNT - 1 do
-    if ProviderList.Checked[OllamaItems[I]] then Want := OllamaTags[I];
-  if Want = '' then ProviderList.Checked[OllamaItems[1]] := True;
 end;
 
 procedure CreateVoicePage;
@@ -498,11 +512,11 @@ begin
   S := MemoDirInfo + NewLine + NewLine;
   if not IsUpgrade then begin
     Perms := '';
-    if PermList.Checked[ItemMic] then Perms := Perms + Space + PermList.ItemCaption[ItemMic] + NewLine;
-    if PermList.Checked[ItemAutostart] then Perms := Perms + Space + PermList.ItemCaption[ItemAutostart] + NewLine;
-    if PermList.Checked[ItemAwake] then Perms := Perms + Space + PermList.ItemCaption[ItemAwake] + NewLine;
-    if DockerMode then Perms := Perms + Space + ModeList.ItemCaption[ItemDocker] + NewLine
-    else Perms := Perms + Space + ModeList.ItemCaption[ItemNative] + NewLine;
+    if PermList.Checked[ItemMic] then Perms := Perms + Space + NoAmp(PermList.ItemCaption[ItemMic]) + NewLine;
+    if PermList.Checked[ItemAutostart] then Perms := Perms + Space + NoAmp(PermList.ItemCaption[ItemAutostart]) + NewLine;
+    if PermList.Checked[ItemAwake] then Perms := Perms + Space + NoAmp(PermList.ItemCaption[ItemAwake]) + NewLine;
+    if DockerMode then Perms := Perms + Space + NoAmp(ModeList.ItemCaption[ItemDocker]) + NewLine
+    else Perms := Perms + Space + NoAmp(ModeList.ItemCaption[ItemNative]) + NewLine;
     S := S + CustomMessage('ReadyPerms') + NewLine + Perms + NewLine;
     S := S + CustomMessage('ReadyModel') + NewLine + Space + SelectedProviderCaption;
     if SelectedOllamaModel <> '' then S := S + ' - ' + SelectedOllamaModel;
@@ -568,7 +582,9 @@ var
   Script: TArrayOfString;
   Status: TArrayOfString;
   ResultCode, Pos1, Percent, Elapsed: Integer;
-  Started: DWord;
+  Started, BeatTick: DWord;
+  LastBeat: String;
+  Stalled: Boolean;
   Raw: AnsiString;
   Launched: Boolean;
 begin
@@ -603,13 +619,27 @@ begin
     exit;
   end;
   Started := GetTickCount;
+  BeatTick := Started;
+  LastBeat := '';
+  Stalled := False;
   ProgressPage.SetText(Title, CustomMessage('StepStarting'));
   while not FileExists(ExitFile) do begin
     Sleep(200);
     Elapsed := (GetTickCount - Started) div 1000;
+    { a dead step never writes its exit file: the per-user step's status file beats every 3 s, the elevated
+      steps (uv, installers) get a generous overall limit }
+    if ((StatusFile <> '') and (GetTickCount - BeatTick > 180000)) or (Elapsed > 5400) then begin
+      Stalled := True;
+      break;
+    end;
     Detail := '';
     Percent := -1;
     if (StatusFile <> '') and LoadStringsFromLockedFile(StatusFile, Status) then begin
+      Line := StatusValue(Status, 'beat');
+      if Line <> LastBeat then begin
+        LastBeat := Line;
+        BeatTick := GetTickCount;
+      end;
       Line := StatusValue(Status, 'title');
       Detail := StatusValue(Status, 'detail');
       if Line <> '' then
@@ -628,7 +658,8 @@ begin
   if LoadStringFromFile(ExitFile, Raw) then Result := StrToIntDef(Trim(String(Raw)), 1) else Result := 1;
   Failures := '';
   if (StatusFile <> '') and LoadStringsFromLockedFile(StatusFile, Status) then Failures := StatusFailures(Status);
-  if (Result <> 0) and (Failures = '') then Failures := Title + ': ' + LastLogLine(LogFile);
+  if Stalled then Failures := Failures + Title + ': stopped responding (' + LastLogLine(LogFile) + ')' + #13#10
+  else if (Result <> 0) and (Failures = '') then Failures := Title + ': ' + LastLogLine(LogFile);
   Log(Format('Step %d finished with %d; log: %s', [StepCounter, Result, LogFile]));
   ProgressPage.SetProgress(ToPos, 1000);
 end;
@@ -828,6 +859,7 @@ begin
     if SelectedOllamaModel <> '' then FetchCmd := FetchCmd + ' --ollama-model ' + SelectedOllamaModel;
   end;
   if WizardIsTaskSelected('agent') then FetchCmd := FetchCmd + ' --agent';
+  if WizardIsTaskSelected('memory') then FetchCmd := FetchCmd + ' --memory';
   { one command line, no batch file: Setup (elevated) writes nothing into the folder the user can write to }
   Body := 'set "PYTHONUTF8=1" & set "PYTHONIOENCODING=utf-8" & ';
   if Configure <> '' then

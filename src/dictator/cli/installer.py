@@ -43,6 +43,7 @@ KEY_PROVIDERS = ("openrouter", "anthropic", "openai", "xai", "ollama-cloud")   #
 SIGN_IN_PROVIDERS = ("chatgpt",)                                               # the app runs the sign-in
 LOCAL_PROVIDERS = ("ollama", "lmstudio")                                       # nothing to ask: configured here
 NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
+HEARTBEAT = 3.0          # seconds between status writes; Setup gives up on a file that hasn't changed for 3 minutes
 
 
 # ---------------------------------------------------------------------------------------------------------- status
@@ -58,7 +59,15 @@ class Status:
         self.detail = ""
         self.failed: list[str] = []
         self.done = False
+        self.beat = 0
         self._lock = threading.Lock()
+        self._stop = threading.Event()
+        if path is not None:      # Setup treats a status file that stops changing as a dead process
+            threading.Thread(target=self._heartbeat, name="setup-status", daemon=True).start()
+
+    def _heartbeat(self) -> None:
+        while not self._stop.wait(HEARTBEAT):
+            self.write()
 
     def begin(self, index: int, title: str) -> None:
         self.index, self.title, self.detail, self.fraction = index, title, "", 0.0
@@ -79,6 +88,7 @@ class Status:
         self.write()
 
     def finish(self) -> None:
+        self._stop.set()
         self.done = True
         self.index, self.fraction = len(self.steps), 0.0
         self.write()
@@ -92,21 +102,27 @@ class Status:
     def write(self) -> None:
         if self.path is None:
             return
+        with self._lock:
+            self.beat += 1
+            self._write_locked()
+
+    def _write_locked(self) -> None:
+        assert self.path is not None
         lines = [
+            f"beat={self.beat}",
             f"step={min(self.index + 1, len(self.steps))}", f"total={len(self.steps)}", f"percent={self.percent}",
             f"title={self.title}", f"detail={self.detail}", f"done={int(self.done)}", f"ok={int(not self.failed)}",
             *(f"failed={f}" for f in self.failed),
         ]
         data = ("\n".join(lines) + "\n").encode("utf-8")
-        with self._lock:
-            tmp = self.path.with_name(self.path.name + ".tmp")
-            for _ in range(20):                           # Setup may be reading the file right now
-                try:
-                    tmp.write_bytes(data)
-                    os.replace(tmp, self.path)
-                    return
-                except PermissionError:
-                    time.sleep(0.05)
+        tmp = self.path.with_name(self.path.name + ".tmp")
+        for _ in range(20):                               # Setup may be reading the file right now
+            try:
+                tmp.write_bytes(data)
+                os.replace(tmp, self.path)
+                return
+            except PermissionError:
+                time.sleep(0.05)
 
 
 def _watch_size(folder: Path, expected_mb: float, report: Callable[[float], None], stop: threading.Event) -> None:
@@ -199,6 +215,8 @@ def fetch(args: argparse.Namespace) -> int:
         plan.append((f"Whisper {whisper}", lambda st: fetch_whisper(st, whisper)))
     if args.agent:
         plan.append(("Hermes agent", fetch_agent))
+    if args.memory:
+        plan.append(("Deep memory", fetch_memory))
     if args.ollama_model:
         plan.append(("Ollama", lambda st: fetch_ollama(st, args.ollama_model)))
     status = Status(Path(args.status) if args.status else None, [title for title, _ in plan])
@@ -263,6 +281,27 @@ def fetch_agent(st: Status) -> None:
                 st.progress("Docker Desktop is not running yet: the app builds the images on its first start", 1.0)
                 return
         await runtime.install()
+
+    asyncio.run(run())
+    st.progress(None, 1.0)
+
+
+def fetch_memory(st: Status) -> None:
+    """Deep memory on this PC (Hindsight + embedded PostgreSQL), unless the user turned it off. Its embedding models
+    still download on the server's first start."""
+    from ..app.wiring import build_harness
+
+    async def run() -> None:
+        harness = build_harness(headless=True)
+        local = harness.components.get("deep_memory_local")
+        if local is None or not local.enabled():
+            st.progress("off", 1.0)
+            return
+        if local.installed():
+            st.progress("already installed", 1.0)
+            return
+        st.progress("hindsight-api-slim, PostgreSQL + pgvector", 0.1)
+        await local.install()
 
     asyncio.run(run())
     st.progress(None, 1.0)
@@ -376,9 +415,23 @@ def uninstall(args: argparse.Namespace) -> int:
     pg_name = "dictator-memory-" + hashlib.sha1(str((home / "hindsight").resolve()).lower().encode()).hexdigest()[:8]
     for folder in (home, Path.home() / ".pg0" / "instances" / pg_name):
         if folder.exists():
-            shutil.rmtree(folder, ignore_errors=True)
-            print(f"removed {folder}", flush=True)
+            remove_tree(folder)
+            print(f"removed {folder}" if not folder.exists() else f"partly removed {folder}", flush=True)
     return 0
+
+
+def remove_tree(folder: Path) -> None:
+    """rmtree that also deletes read-only files (git objects in Hermes' checkout) and goes on past locked ones."""
+    import stat
+
+    def retry_writable(func, path, _exc) -> None:
+        try:
+            os.chmod(path, stat.S_IWRITE)
+            func(path)
+        except OSError:
+            pass
+
+    shutil.rmtree(folder, onexc=retry_writable)
 
 
 # ------------------------------------------------------------------------------------------------------------- main
@@ -402,6 +455,7 @@ def main(argv: list[str] | None = None) -> int:
     f.add_argument("--whisper", default="")
     f.add_argument("--cuda", choices=["on", "off"], default="off")
     f.add_argument("--agent", action="store_true", help="install Hermes (native) or build the images (docker)")
+    f.add_argument("--memory", action="store_true", help="install the local deep-memory server (Hindsight)")
     f.add_argument("--ollama-model", default="")
     f.set_defaults(fn=fetch)
     u = sub.add_parser("uninstall")

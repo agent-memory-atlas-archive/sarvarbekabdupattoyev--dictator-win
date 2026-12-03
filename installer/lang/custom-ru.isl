@@ -51,6 +51,7 @@ NeedsDesc=Установщик сам скачает их из официаль�
 GroupNeeds=Скачиваются и устанавливаются автоматически:
 TaskAgent=Агент Hermes: сам агент (~700 МБ, официальный установщик, фиксированная версия)
 TaskGpu=Ускорение голосового ввода на GPU NVIDIA (библиотеки CUDA, ~1,5 ГБ)
+TaskMemory=Глубокая память на этом ПК: запоминает переписку и факты (Hindsight + PostgreSQL, ~1 ГБ)
 TaskDocker=Docker Desktop для режима изоляции (~600 МБ; может потребоваться перезагрузка)
 TaskPath=Добавить команды &dictator и agent-harness в PATH
 GroupShortcuts=Ярлыки:

@@ -119,6 +119,8 @@ class NativeRuntime(AgentRuntime):
     def _env(self, extra: dict[str, str] | None = None) -> dict[str, str]:
         bundle = windows_ca_bundle(self.h.paths.cache / "ca-bundle.pem")
         env = {k: v for k, v in os.environ.items() if not k.startswith(("HERMES_", "PYTHON"))}
+        if env.pop("DICTATOR_SET_OPENBLAS", None):      # the app's own BLAS cap (app.main) is not the agent's
+            env.pop("OPENBLAS_NUM_THREADS", None)
         env.update({
             "HERMES_HOME": str(self.home), "UV_SYSTEM_CERTS": "1", "UV_NATIVE_TLS": "1",
             "SSL_CERT_FILE": str(bundle), "REQUESTS_CA_BUNDLE": str(bundle), "NODE_EXTRA_CA_CERTS": str(bundle),

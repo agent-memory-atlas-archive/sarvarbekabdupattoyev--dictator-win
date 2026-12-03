@@ -147,6 +147,7 @@ class TrayApp:
 def main() -> int:
     from ..core.tls import use_system_certs
 
+    _cap_blas_threads()
     use_system_certs()
     app = QApplication(sys.argv)
     app.setQuitOnLastWindowClosed(False)
@@ -191,6 +192,21 @@ def main() -> int:
     if tray.restart_requested:
         _relaunch()
     return code
+
+
+BLAS_THREADS = "4"
+BLAS_MARK = "DICTATOR_SET_OPENBLAS"     # NativeRuntime drops the cap again for the agent's own commands
+
+
+def _cap_blas_threads() -> None:
+    """OpenBLAS (numpy) reserves a buffer per thread: ~750 MB of address space on a 32-thread PC for an app that
+    only does light audio math. Four threads reserve ~110 MB. Must run before numpy is first imported (the
+    dictation area imports it in build_harness); the user's own setting wins."""
+    import os
+
+    if "OPENBLAS_NUM_THREADS" not in os.environ:
+        os.environ["OPENBLAS_NUM_THREADS"] = BLAS_THREADS
+        os.environ[BLAS_MARK] = "1"
 
 
 SETUP_MUTEX = "DictatorAppMutex"     # installer/dictator.iss AppMutex: Setup and Uninstall wait until Dictator quits

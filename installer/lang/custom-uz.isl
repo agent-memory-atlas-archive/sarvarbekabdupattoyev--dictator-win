@@ -51,6 +51,7 @@ NeedsDesc=O'rnatuvchi bularni o'zi rasmiy manbalardan yuklab oladi.
 GroupNeeds=Avtomatik yuklab o'rnatiladi:
 TaskAgent=Hermes agenti: agentning o'zi (~700 MB, rasmiy o'rnatuvchi, qat'iy versiya)
 TaskGpu=Diktovka uchun NVIDIA GPU tezlashtirish (CUDA kutubxonalari, ~1.5 GB)
+TaskMemory=Shu kompyuterdagi chuqur xotira: suhbatlar va faktlarni eslab qoladi (Hindsight + PostgreSQL, ~1 GB)
 TaskDocker=Izolyatsiya rejimi uchun Docker Desktop (~600 MB; kompyuterni qayta yoqish kerak bo'lishi mumkin)
 TaskPath=&dictator va agent-harness buyruqlarini PATH'ga qo'shish
 GroupShortcuts=Yorliqlar:

@@ -51,6 +51,7 @@ NeedsDesc=Setup downloads these by itself from their official sources.
 GroupNeeds=Downloaded and installed automatically:
 TaskAgent=Hermes agent: the agent itself (~700 MB, official installer, pinned version)
 TaskGpu=NVIDIA GPU acceleration for dictation (CUDA libraries, ~1.5 GB)
+TaskMemory=Deep memory on this PC: remembers your chats and facts (Hindsight + PostgreSQL, ~1 GB)
 TaskDocker=Docker Desktop for the isolated mode (~600 MB; a restart may be needed)
 TaskPath=Add the &dictator and agent-harness commands to PATH
 GroupShortcuts=Shortcuts:

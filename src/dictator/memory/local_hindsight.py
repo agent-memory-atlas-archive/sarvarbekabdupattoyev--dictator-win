@@ -76,6 +76,22 @@ def _image_path(pid: int) -> str:
         k.CloseHandle(handle)
 
 
+def _bundled_uv() -> str | None:
+    """An installed Dictator ships uv in <app>\\uv (runtime\\Scripts\\python.exe -> <app>); it isn't on PATH."""
+    parents = Path(sys.executable).resolve().parents
+    if len(parents) < 3:
+        return None
+    candidate = parents[2] / "uv" / "uv.exe"
+    return str(candidate) if candidate.is_file() else None
+
+
+def _base_python() -> str:
+    """The interpreter Dictator's own environment is built on (Python 3.12), so uv doesn't fetch another one."""
+    base = Path(getattr(sys, "_base_executable", "") or sys.executable)
+    console = base.with_name("python.exe")
+    return str(console if base.name.lower() == "pythonw.exe" and console.exists() else base)
+
+
 def free_port(preferred: int = PREFERRED_PORT) -> int:
     for port in (preferred, 0):
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
@@ -180,15 +196,20 @@ class LocalHindsight:
             await asyncio.to_thread(self._kill)
 
     # --- install ---
+    async def install(self) -> None:
+        """Install now (Dictator Setup's download step) instead of on the first start."""
+        if not self.installed():
+            await self._install()
+
     async def _install(self) -> None:
         self._set("installing", "downloading Hindsight and its embedded PostgreSQL (first time, a few minutes)")
         self.home.mkdir(parents=True, exist_ok=True)
         env = {**os.environ, "UV_SYSTEM_CERTS": "1", "UV_LINK_MODE": "copy", "PYTHONUTF8": "1",
                "PIP_DISABLE_PIP_VERSION_CHECK": "1"}
-        uv = shutil.which("uv")
+        uv = shutil.which("uv") or _bundled_uv()
         log = self.home / "install.log"
         if uv:
-            steps = [[uv, "venv", str(self.venv), "--python", "3.12", "--allow-existing"],
+            steps = [[uv, "venv", str(self.venv), "--python", _base_python(), "--allow-existing"],
                      [uv, "pip", "install", "--python", str(self.python), *PACKAGES]]
         else:
             steps = [[sys.executable, "-m", "venv", str(self.venv)],
