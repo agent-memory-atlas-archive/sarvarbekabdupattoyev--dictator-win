@@ -102,6 +102,17 @@ to its own optional group in `pyproject.toml`, and talks to other areas only thr
   a DPAPI-held key; an outside edit that loosens is ignored and reported, one that tightens is kept (study 02 §3.3).
 - Telethon session string is a full account credential: DPAPI only, never in config, journal or the container.
 
+## Packaging (Windows installer)
+
+`installer/dictator.iss` (Inno Setup 6.7) builds a ~4 MB `Dictator-Setup-<version>.exe` that carries only the wheel,
+`pyproject.toml` and `uv.lock`. Elevated, before any file is copied (so a failure leaves nothing behind), it downloads
+uv and python-build-standalone CPython (both SHA-256 pinned), installs the Visual C++ runtime when it is older than
+14.40 (Authenticode-checked), and builds `{app}\runtime` with `uv sync --frozen --no-install-project --extra all
+[--extra cuda]` plus the wheel. Then, as the signed-in user (not elevated), it runs
+`python -m dictator.cli.installer configure|fetch` (config, dictation settings, Whisper model, Hermes, Ollama),
+polling a `key=value` status file for progress. Uninstall runs `dictator.cli.installer uninstall [--remove-data]`.
+`.github/workflows/release.yml` builds, smoke-installs and publishes on `v*` tags.
+
 ## Running
 
 ```powershell

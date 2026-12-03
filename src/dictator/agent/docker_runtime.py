@@ -9,6 +9,10 @@ The container's writable layer is the agent's disk; `docker commit` keeps the be
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import shutil
+import ssl
+import sys
 import time
 from importlib import resources
 from pathlib import Path
@@ -32,6 +36,28 @@ def docker_context_dir(name: str) -> Path:
             return candidate
     packaged = resources.files("dictator") / "docker" / name
     return Path(str(packaged))
+
+
+def build_context(name: str, scratch: Path) -> Path:
+    """The folder to `docker build` from. A dev checkout that already holds CA exports in docker/agent/certs/ is
+    used as is. Otherwise (an installed Dictator: the packaged context is read-only and ships no certificates) the
+    context is copied to `scratch` and every root CA this PC trusts is added, so a TLS-inspecting company proxy
+    that Windows trusts is trusted by apt, pip, uv and git inside the image too."""
+    src = docker_context_dir(name)
+    if name != "agent" or any((src / "certs").glob("*.crt")):
+        return src
+    dest = scratch / "docker-context" / name
+    shutil.rmtree(dest, ignore_errors=True)
+    shutil.copytree(src, dest)
+    certs = dest / "certs"
+    certs.mkdir(exist_ok=True)
+    if sys.platform == "win32":
+        for der, encoding, _trust in ssl.enum_certificates("ROOT"):
+            if encoding == "x509_asn":
+                pem = ssl.DER_cert_to_PEM_cert(der)
+                name = f"win-{hashlib.sha1(der).hexdigest()[:16]}.crt"
+                (certs / name).write_bytes(pem.encode("ascii"))            # LF, as update-ca-certificates wants
+    return dest
 
 
 class DockerRuntime(AgentRuntime):
@@ -67,9 +93,9 @@ class DockerRuntime(AgentRuntime):
         if not await self.docker.available():
             raise RuntimeError("Docker Desktop ishlamayapti. Uni ishga tushiring.")
         if not await self.docker.image_exists(self.relay_image):
-            await self._build(self.relay_image, docker_context_dir("relay"), "Relay")
+            await self._build(self.relay_image, build_context("relay", self.h.paths.cache), "Relay")
         if not await self.docker.image_exists(self.base_image):
-            await self._build(self.base_image, docker_context_dir("agent"), "Agent tasviri")
+            await self._build(self.base_image, build_context("agent", self.h.paths.cache), "Agent tasviri")
         (self.h.paths.vm / "image.json").write_text(f'{{"version": {IMAGE_VERSION}}}\n', encoding="utf-8")
 
     async def _wanted_network(self) -> list[str]:

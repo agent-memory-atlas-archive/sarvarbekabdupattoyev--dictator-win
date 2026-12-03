@@ -161,6 +161,7 @@ def main() -> int:
     if not lock.tryLock(100):
         QMessageBox.information(None, tr("app.name"), tr("app.already_running"))
         return 0
+    _hold_setup_mutex()
     theme.apply(app)
     app.setWindowIcon(make_icon())
     build_harness(harness=harness)
@@ -190,6 +191,25 @@ def main() -> int:
     if tray.restart_requested:
         _relaunch()
     return code
+
+
+SETUP_MUTEX = "DictatorAppMutex"     # installer/dictator.iss AppMutex: Setup and Uninstall wait until Dictator quits
+_mutexes: list[int] = []
+
+
+def _hold_setup_mutex() -> None:
+    """Named mutexes (session and global) that live as long as this process, so an update or uninstall asks the
+    user to quit Dictator first instead of replacing libraries that are in use."""
+    if sys.platform != "win32":
+        return
+    import ctypes
+
+    create = ctypes.windll.kernel32.CreateMutexW
+    create.restype = ctypes.c_void_p
+    for name in (SETUP_MUTEX, "Global\\" + SETUP_MUTEX):
+        handle = create(None, False, name)
+        if handle:
+            _mutexes.append(handle)
 
 
 def _qt_translations(app: QApplication, lang: str) -> None:

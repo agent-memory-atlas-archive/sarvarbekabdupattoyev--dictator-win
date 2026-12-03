@@ -32,7 +32,10 @@ Step "Python muhiti va bog'liqliklar"
 Push-Location $root
 try {
     uv python install 3.12
-    uv sync --all-extras
+    # CUDA libraries (~1.5 GB) only on PCs with an NVIDIA driver; Whisper runs on the CPU otherwise
+    $extras = @('--extra', 'all')
+    if (Test-Path (Join-Path $env:SystemRoot 'System32\nvcuda.dll')) { $extras += @('--extra', 'cuda') }
+    uv sync @extras
 } finally { Pop-Location }
 
 $venv = Join-Path $root '.venv\Scripts'

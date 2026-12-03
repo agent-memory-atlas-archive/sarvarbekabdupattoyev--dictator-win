@@ -235,7 +235,7 @@ wheels = [
 
 [[package]]
 name = "dictator-win"
-version = "0.1.0"
+version = "0.2.0"
 source = { editable = "." }
 dependencies = [
     { name = "aiohttp" },
@@ -252,8 +252,6 @@ all = [
     { name = "comtypes", marker = "sys_platform == 'win32'" },
     { name = "faster-whisper" },
     { name = "numpy" },
-    { name = "nvidia-cublas-cu12", marker = "sys_platform == 'win32'" },
-    { name = "nvidia-cudnn-cu12", marker = "sys_platform == 'win32'" },
     { name = "pycaw", marker = "sys_platform == 'win32'" },
     { name = "pyjwt", extra = ["crypto"] },
     { name = "pyside6" },
@@ -276,6 +274,10 @@ all = [
 bot = [
     { name = "regex" },
 ]
+cuda = [
+    { name = "nvidia-cublas-cu12", marker = "sys_platform == 'win32'" },
+    { name = "nvidia-cudnn-cu12", marker = "sys_platform == 'win32'" },
+]
 dev = [
     { name = "pytest" },
     { name = "pytest-aiohttp" },
@@ -286,8 +288,6 @@ dictation = [
     { name = "comtypes", marker = "sys_platform == 'win32'" },
     { name = "faster-whisper" },
     { name = "numpy" },
-    { name = "nvidia-cublas-cu12", marker = "sys_platform == 'win32'" },
-    { name = "nvidia-cudnn-cu12", marker = "sys_platform == 'win32'" },
     { name = "pycaw", marker = "sys_platform == 'win32'" },
     { name = "pyside6" },
     { name = "sounddevice" },
@@ -332,8 +332,8 @@ requires-dist = [
     { name = "httpx", specifier = ">=0.27" },
     { name = "keyring", specifier = ">=25" },
     { name = "numpy", marker = "extra == 'dictation'", specifier = ">=1.26" },
-    { name = "nvidia-cublas-cu12", marker = "sys_platform == 'win32' and extra == 'dictation'", specifier = ">=12.4,<12.9.3" },
-    { name = "nvidia-cudnn-cu12", marker = "sys_platform == 'win32' and extra == 'dictation'", specifier = ">=9,<10" },
+    { name = "nvidia-cublas-cu12", marker = "sys_platform == 'win32' and extra == 'cuda'", specifier = ">=12.4,<12.9.3" },
+    { name = "nvidia-cudnn-cu12", marker = "sys_platform == 'win32' and extra == 'cuda'", specifier = ">=9,<10" },
     { name = "pycaw", marker = "sys_platform == 'win32' and extra == 'dictation'", specifier = ">=20240210" },
     { name = "pycaw", marker = "sys_platform == 'win32' and extra == 'winctl'", specifier = ">=20240210" },
     { name = "pyjwt", extras = ["crypto"], marker = "extra == 'proxy'", specifier = ">=2.8" },
@@ -363,7 +363,7 @@ requires-dist = [
     { name = "winrt-windows-storage-streams", marker = "sys_platform == 'win32' and extra == 'memory'", specifier = ">=2.3" },
     { name = "winrt-windows-ui-notifications", marker = "sys_platform == 'win32' and extra == 'winctl'", specifier = ">=2.3" },
 ]
-provides-extras = ["telegram", "dictation", "ui", "winctl", "memory", "proxy", "bot", "dev", "all"]
+provides-extras = ["telegram", "dictation", "cuda", "ui", "winctl", "memory", "proxy", "bot", "dev", "all"]
 
 [[package]]
 name = "faster-whisper"

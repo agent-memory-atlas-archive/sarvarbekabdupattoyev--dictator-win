@@ -9,3 +9,4 @@ build/
 .dictator-home/
 .build/
 docker/agent/certs/*.crt
+.claude/

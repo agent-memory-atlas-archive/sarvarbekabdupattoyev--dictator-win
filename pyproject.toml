@@ -1,6 +1,6 @@
 [project]
 name = "dictator-win"
-version = "0.1.0"
+version = "0.2.0"
 description = "Dictator for Windows: an AI agent (Hermes) on your PC or in an isolated Docker container, wired to Telegram, with system-wide dictation."
 requires-python = ">=3.12,<3.13"
 readme = "README.md"
@@ -28,7 +28,10 @@ dictation = [
     "soxr>=0.3",
     "truststore>=0.9",
     "PySide6>=6.7",
-    # CUDA 12 runtime DLLs for CTranslate2 on NVIDIA GPUs (Whisper falls back to CPU int8 without a GPU)
+]
+# CUDA 12 runtime DLLs for CTranslate2 on NVIDIA GPUs (~1.5 GB). Separate from `dictation` so PCs without an NVIDIA
+# GPU don't download them: Whisper then runs on the CPU (int8). The installer adds this extra when it finds a GPU.
+cuda = [
     "nvidia-cublas-cu12>=12.4,<12.9.3; sys_platform == 'win32'",   # 12.9.3 ships no Windows wheel
     "nvidia-cudnn-cu12>=9,<10; sys_platform == 'win32'",
 ]
@@ -73,6 +76,16 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/dictator"]
+
+# Dockerfiles for the isolated (docker) mode, found by docker_context_dir(). Listed file by file: docker/agent/certs/
+# holds this PC's CA exports (gitignored), which must never ship; the installed app writes them at build time.
+[tool.hatch.build.targets.wheel.force-include]
+"docker/agent/Dockerfile" = "dictator/docker/agent/Dockerfile"
+"docker/agent/harness-init" = "dictator/docker/agent/harness-init"
+"docker/agent/harness-log" = "dictator/docker/agent/harness-log"
+"docker/agent/certs/README" = "dictator/docker/agent/certs/README"
+"docker/relay/Dockerfile" = "dictator/docker/relay/Dockerfile"
+"docker/relay/relay.py" = "dictator/docker/relay/relay.py"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
