@@ -213,9 +213,8 @@ class AccountTab(QWidget):
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
         outer.addWidget(scrolled(inner))
-        self.timer = QTimer(self, interval=1500)
+        self.timer = QTimer(self, interval=1500)            # runs only while the tab shows (showEvent)
         self.timer.timeout.connect(self.poll)
-        self.timer.start()
         self.render(self._status())
 
     def _status(self) -> dict[str, Any]:
@@ -227,6 +226,15 @@ class AccountTab(QWidget):
     def poll(self) -> None:
         if self.isVisible() and not self.busy:
             self.render(self._status())
+
+    def showEvent(self, e) -> None:  # noqa: N802
+        super().showEvent(e)
+        self.poll()
+        self.timer.start()
+
+    def hideEvent(self, e) -> None:  # noqa: N802 - nothing to poll for while another page (or the tray) shows
+        super().hideEvent(e)
+        self.timer.stop()
 
     def render(self, st: dict[str, Any]) -> None:
         state = st.get("state", "no_api")

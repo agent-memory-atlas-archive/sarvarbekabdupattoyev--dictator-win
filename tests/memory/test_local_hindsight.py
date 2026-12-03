@@ -37,6 +37,13 @@ def test_env_uses_the_proxy_and_its_own_token(tmp_path):
     assert env["HINDSIGHT_API_EMBEDDINGS_PROVIDER"] == "onnx"
 
 
+def test_env_keeps_the_idle_server_quiet(tmp_path):
+    env = LocalHindsight(_harness(tmp_path))._env()
+    assert int(env["HINDSIGHT_API_WORKER_POLL_INTERVAL_MS"]) >= 2000      # default 500 ms: 2 SQL polls a second
+    assert env["HINDSIGHT_API_DB_POOL_MIN_SIZE"] == "1"                     # default holds 5 idle backends
+    assert env["HINDSIGHT_API_LOOP_WATCHDOG_ENABLED"] == "false"            # 4 Hz loop pings, diagnostics only
+
+
 def test_each_data_folder_gets_its_own_postgres(tmp_path):
     a = LocalHindsight(_harness(tmp_path / "a"))
     b = LocalHindsight(_harness(tmp_path / "b"))

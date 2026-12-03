@@ -235,6 +235,14 @@ class LocalHindsight:
             "HINDSIGHT_API_RERANKER_FLASHRANK_CACHE_DIR": str(self.home / "flashrank"),
             "HF_HOME": str(self.home / "models"), "HF_HUB_DISABLE_TELEMETRY": "1",
             "OMP_NUM_THREADS": "2",
+            # Idle cost of a one-user desktop server (Hindsight's defaults are sized for a shared cluster):
+            # the worker looks for queued jobs every 2 s instead of 500 ms (2 SQL round trips a second while idle;
+            # retains are async and the poller still wakes at once when a job finishes), the pool opens extra
+            # Postgres connections on demand instead of holding 5 (each one is a postgres.exe), and the
+            # stall-logging watchdog thread that pings the event loop 4x a second is off (diagnostics only).
+            "HINDSIGHT_API_WORKER_POLL_INTERVAL_MS": "2000",
+            "HINDSIGHT_API_DB_POOL_MIN_SIZE": "1",
+            "HINDSIGHT_API_LOOP_WATCHDOG_ENABLED": "false",
         }
 
     async def _spawn_and_wait(self) -> None:

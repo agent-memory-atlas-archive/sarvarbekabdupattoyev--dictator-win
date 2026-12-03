@@ -506,3 +506,62 @@ def test_conversation_going_on_in_the_bot_shows_up(harness, bridge, qapp):
     win.hide()
     win.deleteLater()
     qapp.processEvents()
+
+
+def test_idle_tick_leaves_unchanged_rows_and_the_hidden_window_alone(harness, bridge, qapp):
+    from dictator.app.window import ROW, MainWindow
+
+    harness.components["history"].append("local-1", "user", "Salom")
+    win = MainWindow(harness, bridge)
+    win.show()
+    qapp.processEvents()
+    changed: list[int] = []
+    win.nav.model().dataChanged.connect(lambda top, _bottom, _roles=(): changed.append(top.row()))
+    win._tick()
+    assert changed == []                                       # nothing changed: no row is repainted
+    win.unread["local-1"] = 2
+    win._tick()
+    assert changed                                             # a real change still updates its row
+    win.hide()
+    win.unread["local-1"] = 3
+    changed.clear()
+    win._tick()
+    assert changed == []                                       # in the tray the tick doesn't touch the rows
+    win.show()                                                 # ... and showing the window catches up at once
+    qapp.processEvents()
+    assert win.nav.item(win.keys.index("chat:local-1")).data(ROW)["badge"] == "3"
+    win.hide()
+    win.deleteLater()
+    qapp.processEvents()
+
+
+def test_setup_checks_are_not_restyled_when_nothing_changed(qapp, monkeypatch):
+    from dictator.app.settings_page import CheckRow
+
+    row = CheckRow("Model")
+    calls: list[str] = []
+    monkeypatch.setattr(row, "setStyleSheet", calls.append)
+    row.set_done(False)
+    row.set_done(False)
+    assert len(calls) == 1
+    row.set_done(True)
+    assert len(calls) == 2 and row.done
+    row.deleteLater()
+
+
+@pytest.mark.parametrize("key", ["ui.bot", "ui.telegram"])
+def test_page_polls_only_while_it_shows(harness, bridge, qapp, key):
+    from PySide6.QtCore import QTimer
+
+    page = harness.components[key](harness, bridge)
+    timers = [t for t in page.findChildren(QTimer) if t.interval() in (1000, 1500)]
+    assert timers
+    assert not any(t.isActive() for t in timers)               # built but not shown: no polling
+    page.show()
+    qapp.processEvents()
+    assert any(t.isActive() for t in timers)
+    page.hide()
+    qapp.processEvents()
+    assert not any(t.isActive() for t in timers)
+    page.deleteLater()
+    qapp.processEvents()

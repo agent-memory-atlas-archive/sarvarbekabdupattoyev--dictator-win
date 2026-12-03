@@ -159,9 +159,8 @@ class BotPage(QWidget):
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
         outer.addWidget(scrolled(inner))
-        self.timer = QTimer(self, interval=1000)
+        self.timer = QTimer(self, interval=1000)            # runs only while the page shows (showEvent)
         self.timer.timeout.connect(self.poll)
-        self.timer.start()
         self.render()
         self.refresh_security()
 
@@ -175,6 +174,15 @@ class BotPage(QWidget):
     def poll(self) -> None:
         if self.isVisible():
             self.render()
+
+    def showEvent(self, e) -> None:  # noqa: N802
+        super().showEvent(e)
+        self.poll()
+        self.timer.start()
+
+    def hideEvent(self, e) -> None:  # noqa: N802 - nothing to poll for while another page (or the tray) shows
+        super().hideEvent(e)
+        self.timer.stop()
 
     def render(self) -> None:
         st = self._status()
