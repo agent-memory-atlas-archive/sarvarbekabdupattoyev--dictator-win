@@ -4,6 +4,8 @@
 
 **Sayt:** [diktator.uz](https://diktator.uz/?lang=uz) — yuklab olish va to‘liq tavsif (o‘zbek, rus, ingliz tillarida).
 
+**Aloqa:** [abdupattoyevsarvar@gmail.com](mailto:abdupattoyevsarvar@gmail.com) · [Telegram](https://t.me/sarvarbekabdupattoyev)
+
 Telegram'ning macOS uchun [Dictator](https://github.com/TelegramMessenger/Dictator) dasturining Windows versiyasi.
 AI agent ([Hermes Agent](https://github.com/NousResearch/hermes-agent)) kompyuteringizda ishlaydi. U Telegram'da
 sizning nomingizdan o'qiydi va yozadi (siz bergan ruxsatlar doirasida), Windows'ni boshqaradi, ovozli diktovkani

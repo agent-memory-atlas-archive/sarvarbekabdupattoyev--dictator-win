@@ -169,7 +169,7 @@
 
   /* ---------------- header scroll spy ---------------- */
   const navLinks = $$(".nav a");
-  const spyTargets = ["#how", "#install", "#faq"].map(id => $(id));
+  const spyTargets = ["#how", "#install", "#faq", "#contact"].map(id => $(id));
   function spy() {
     const y = headerH() + 120;
     let active = 0;

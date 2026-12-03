@@ -4,6 +4,8 @@
 
 **Сайт:** [diktator.uz](https://diktator.uz/?lang=ru) — скачать и подробное описание (на русском, узбекском и английском).
 
+**Связь:** [abdupattoyevsarvar@gmail.com](mailto:abdupattoyevsarvar@gmail.com) · [Telegram](https://t.me/sarvarbekabdupattoyev)
+
 Версия [Dictator](https://github.com/TelegramMessenger/Dictator) от Telegram (macOS) для Windows. AI-агент
 ([Hermes Agent](https://github.com/NousResearch/hermes-agent)) работает на вашем компьютере. Он читает и пишет в
 Telegram от вашего имени (в пределах выданных вами разрешений), управляет Windows и печатает голосовой ввод в любое

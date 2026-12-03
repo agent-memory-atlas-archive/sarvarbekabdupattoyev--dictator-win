@@ -4,6 +4,8 @@
 
 **Website:** [diktator.uz](https://diktator.uz/) — download and full description in English, Russian and Uzbek.
 
+**Feedback:** [abdupattoyevsarvar@gmail.com](mailto:abdupattoyevsarvar@gmail.com) · [Telegram](https://t.me/sarvarbekabdupattoyev)
+
 A Windows port of Telegram's [Dictator](https://github.com/TelegramMessenger/Dictator) for macOS. An AI agent
 ([Hermes Agent](https://github.com/NousResearch/hermes-agent)) runs on your PC. It reads and writes in Telegram on your
 behalf (within the permissions you give it), controls Windows, and types your voice dictation into any app. You talk to
