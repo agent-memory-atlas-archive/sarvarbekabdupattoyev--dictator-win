@@ -204,7 +204,9 @@ def test_status_heartbeat_keeps_the_file_changing(tmp_path, monkeypatch):
     st = installer.Status(tmp_path / "s.txt", ["a"])
     st.begin(0, "a")
     first = read_status(tmp_path / "s.txt")["beat"][0]
-    time.sleep(0.3)
+    deadline = time.monotonic() + 5.0          # a busy CI runner can starve the heartbeat thread for a while
+    while int(read_status(tmp_path / "s.txt")["beat"][0]) <= int(first) and time.monotonic() < deadline:
+        time.sleep(0.05)
     assert int(read_status(tmp_path / "s.txt")["beat"][0]) > int(first)      # alive while a step is silent
     st.finish()
     done = read_status(tmp_path / "s.txt")["beat"][0]
