@@ -202,3 +202,31 @@ def test_elevation_helpers():
     assert process_elevated(os.getpid()) == is_elevated()
     assert process_name(os.getpid()).startswith("python")
     assert secure_desktop_active() is False
+
+
+def test_failed_com_call_releases_its_objects_before_couninitialize(monkeypatch):
+    """A COM pointer released after CoUninitialize crashes the process later (seen at exit on a PC without
+    audio devices): the wrapper must drop what the failed call left in its frames first."""
+    import weakref
+
+    import pythoncom
+
+    from dictator.winctl import backends
+
+    class Pointer:   # stands in for a comtypes interface pointer
+        pass
+
+    alive_at_uninit = []
+    ref = None
+
+    def failing():
+        nonlocal ref
+        pointer = Pointer()
+        ref = weakref.ref(pointer)
+        raise OSError("no audio endpoint")
+
+    real_uninit = pythoncom.CoUninitialize
+    monkeypatch.setattr(pythoncom, "CoUninitialize", lambda: (alive_at_uninit.append(ref() is not None), real_uninit()))
+    with pytest.raises(OSError, match="no audio endpoint"):
+        backends._with_com(failing)
+    assert alive_at_uninit == [False]

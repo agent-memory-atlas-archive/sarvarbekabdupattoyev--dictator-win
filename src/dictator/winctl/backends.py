@@ -13,9 +13,11 @@ from __future__ import annotations
 
 import asyncio
 import datetime as dt
+import gc
 import os
 import re
 import sys
+import traceback
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Any
@@ -102,6 +104,16 @@ def _with_com(fn: Callable[[], Any]) -> Any:
     pythoncom.CoInitialize()
     try:
         return fn()
+    except BaseException as e:
+        # A failed COM call (e.g. no audio device) leaves interface pointers in the traceback's frames. Released
+        # after CoUninitialize, whenever the error is collected (even at exit), they crash the process with an
+        # access violation. Drop them while COM is still up; the error and its message stay as they are.
+        err: BaseException | None = e
+        while err is not None:
+            traceback.clear_frames(err.__traceback__)
+            err = err.__context__
+        gc.collect()
+        raise
     finally:
         pythoncom.CoUninitialize()
 
