@@ -15,7 +15,6 @@ from PySide6.QtWidgets import (
     QGroupBox,
     QHBoxLayout,
     QHeaderView,
-    QInputDialog,
     QLabel,
     QLineEdit,
     QListWidget,
@@ -29,9 +28,10 @@ from PySide6.QtWidgets import (
 )
 
 from ...core.harness import Harness
+from .. import theme
 from ..bridge import Bridge
 from ..i18n import language, tr
-from ..window import page_title
+from ..window import ask_text, page_title
 from .common import (
     alive,
     confirm,
@@ -321,7 +321,7 @@ class AccountTab(QWidget):
         self._call(self.account.cancel_login())
 
     def logout(self) -> None:
-        if confirm(self, tr("tg.ready.logout_confirm")):
+        if confirm(self, tr("tg.ready.logout_confirm"), tr("tg.ready.logout"), danger=True):
             self._call(self.account.logout())
 
 
@@ -453,7 +453,7 @@ class PermissionsTab(QWidget):
             for group, child in self._children():
                 rule = p.rule(child.data(0, ACTION_ROLE))
                 child.setText(1, tr("rule." + rule))
-                child.setForeground(1, QColor(colors.get(rule, "black")))
+                child.setForeground(1, QColor(colors.get(rule, theme.current().text)))
                 c = counts.setdefault(id(group), {})
                 c[rule] = c.get(rule, 0) + 1
             for i in range(self.tree.topLevelItemCount()):
@@ -495,7 +495,7 @@ class PermissionsTab(QWidget):
             return False
         if new.to_json() == current.to_json():
             return False
-        if current.loosens(new) and not confirm(self, tr("loosen.confirm")):
+        if current.loosens(new) and not confirm(self, tr("loosen.confirm"), tr("btn.loosen"), danger=True):
             self.refresh()
             return False
         try:
@@ -523,9 +523,13 @@ class PermissionsTab(QWidget):
         self.apply(*[["set", a, rule] for a in dict.fromkeys(actions)])
 
     def block(self) -> None:
-        chat, ok = QInputDialog.getText(self, tr("tg.perm.block"), tr("tg.perm.block_prompt"))
-        if ok and chat.strip():
+        chat = ask_text(self, tr("tg.perm.block"), tr("tg.perm.block_prompt"), ok=tr("tg.perm.block"))
+        if chat and chat.strip():
             self.apply(["block", chat.strip()])
+
+    def showEvent(self, e) -> None:  # noqa: N802 - the bot or the agent may have changed the rules meanwhile
+        super().showEvent(e)
+        self.refresh()
 
     def unblock(self) -> None:
         item = self.blocked.currentItem()
@@ -597,14 +601,14 @@ class ActivityTab(QWidget):
                 detail = f"{detail} — {e['error']}" if detail else e["error"]
             item = QTreeWidgetItem([local_time(e.get("date")), self._title(e.get("action", "")), e.get("chat", ""),
                                     tr("tg.outcome." + e.get("outcome", "failed")), detail])
-            item.setForeground(3, QColor(colors.get(e.get("outcome"), "black")))
+            item.setForeground(3, QColor(colors.get(e.get("outcome"), theme.current().text)))
             item.setToolTip(4, detail)
             self.tree.addTopLevelItem(item)
         total = data.get("total", 0)
         self.count.setText(tr("tg.act.count", n=total) if total else tr("tg.act.empty"))
 
     def clear(self) -> None:
-        if confirm(self, tr("tg.act.clear_confirm")):
+        if confirm(self, tr("tg.act.clear_confirm"), tr("tg.act.clear"), danger=True):
             self.activity.clear()
             self.refresh()
 

@@ -122,9 +122,10 @@ class ConfigGuards:
     autoApprove: bool = True
     dailyRequestLimit: int = 0
     providerConfigured: bool = False
+    bypassPermissions: bool = False
 
     FIELDS: ClassVar[tuple[str, ...]] = ("lockdown", "lockdownRestore", "internet", "autoApprove",
-                                         "dailyRequestLimit", "providerConfigured")
+                                         "dailyRequestLimit", "providerConfigured", "bypassPermissions")
 
     @classmethod
     def from_config(cls, config: Any) -> ConfigGuards:
@@ -133,7 +134,8 @@ class ConfigGuards:
                    lockdownRestore=_restore(restore) if isinstance(restore, dict) else None,
                    internet=bool(config.internet), autoApprove=bool(config.autoApprove),
                    dailyRequestLimit=int(config.dailyRequestLimit),
-                   providerConfigured=bool(config.providerConfigured))
+                   providerConfigured=bool(config.providerConfigured),
+                   bypassPermissions=bool(getattr(config, "bypassPermissions", False)))
 
     def changes(self) -> dict[str, Any]:
         return {name: getattr(self, name) for name in self.FIELDS}
@@ -141,7 +143,8 @@ class ConfigGuards:
     def seal_object(self) -> dict[str, Any]:
         obj: dict[str, Any] = {"lockdown": self.lockdown, "internet": self.internet, "autoApprove": self.autoApprove,
                                "dailyRequestLimit": self.dailyRequestLimit,
-                               "providerConfigured": self.providerConfigured}
+                               "providerConfigured": self.providerConfigured,
+                               "bypassPermissions": self.bypassPermissions}
         if self.lockdownRestore is not None:
             obj["lockdownRestore"] = _restore(self.lockdownRestore)
         return obj
@@ -159,6 +162,7 @@ class ConfigGuards:
         restore = obj.get("lockdownRestore")
         return cls(lockdown=lockdown, internet=internet, autoApprove=auto, dailyRequestLimit=int(limit),
                    providerConfigured=obj.get("providerConfigured") is True,
+                   bypassPermissions=obj.get("bypassPermissions") is True,
                    lockdownRestore=_restore(restore) if isinstance(restore, dict) else None)
 
     def _restore_values(self) -> dict[str, bool]:
@@ -173,6 +177,8 @@ class ConfigGuards:
         result.autoApprove = self.autoApprove and other.autoApprove and not result.lockdown
         result.dailyRequestLimit = tighter_limit(self.dailyRequestLimit, other.dailyRequestLimit)
         result.providerConfigured = self.providerConfigured or other.providerConfigured
+        # on only if both sides say on, and never under Lockdown (turning it on is the loosening)
+        result.bypassPermissions = self.bypassPermissions and other.bypassPermissions and not result.lockdown
         if result.lockdown:
             mine, theirs = self._restore_values(), other._restore_values()
             result.lockdownRestore = {"internet": mine["internet"] and theirs["internet"],

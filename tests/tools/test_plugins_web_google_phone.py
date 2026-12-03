@@ -125,8 +125,9 @@ async def test_connect_opens_key_page_and_requests_secret(stack, harness, make_c
     assert shown and shown[0].name == "GITHUB_TOKEN"
     unknown = await stack["plugins"].call("connect", {"service": "my spaceship"}, make_ctx())
     assert not unknown.ok and "create_plugin" in unknown.error
+    # a PC preset is really added to the Windows MCP servers now; with nobody to approve it here, it isn't
     mcp = await stack["plugins"].call("connect", {"service": "blender"}, make_ctx())
-    assert mcp.result["kind"] == "mcp"
+    assert not mcp.ok and "connected" in mcp.error
 
 
 async def test_custom_plugin_lifecycle(stack, harness, make_ctx):

@@ -132,6 +132,9 @@ def cmd(argv: list[str]) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
+    from ..core.tls import use_system_certs
+
+    use_system_certs()
     try:
         return cmd(sys.argv[1:] if argv is None else argv)
     except NotRunning:

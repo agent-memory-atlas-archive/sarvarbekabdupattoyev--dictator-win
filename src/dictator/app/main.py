@@ -7,37 +7,41 @@ from __future__ import annotations
 
 import sys
 
-from PySide6.QtCore import QLockFile, Qt
-from PySide6.QtGui import QAction, QColor, QFont, QIcon, QPainter, QPixmap
+from PySide6.QtCore import QLibraryInfo, QLockFile, Qt, QTranslator
+from PySide6.QtGui import QAction, QColor, QFont, QIcon, QLinearGradient, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import QApplication, QMenu, QMessageBox, QSystemTrayIcon
 
 from ..core.harness import Harness, Status
-from . import pages
+from . import pages, theme
 from .approvals import UiDesk
 from .bridge import Bridge
-from .i18n import set_language, tr
+from .i18n import language, set_language, tr
 from .window import MainWindow
 
 PHASE_COLORS = {"ready": "#2f9e44", "starting": "#f08c00", "provisioning": "#f08c00", "failed": "#e03131",
                 "stopping": "#868e96", "stopped": "#868e96"}
 
 
-def make_icon(color: str = "#3b82f6", dot: str | None = None) -> QIcon:
+def make_icon(color: str = "", dot: str | None = None) -> QIcon:
+    """Round blue app icon with a white "D" (and a status dot for the tray)."""
     pm = QPixmap(64, 64)
     pm.fill(Qt.GlobalColor.transparent)
     p = QPainter(pm)
     p.setRenderHint(QPainter.RenderHint.Antialiasing)
-    p.setBrush(QColor(color))
+    grad = QLinearGradient(0, 2, 0, 62)
+    grad.setColorAt(0, QColor(color or "#5fb8f5"))
+    grad.setColorAt(1, QColor(color or "#2a8fe0"))
+    p.setBrush(grad)
     p.setPen(Qt.PenStyle.NoPen)
-    p.drawRoundedRect(4, 4, 56, 56, 14, 14)
+    p.drawEllipse(2, 2, 60, 60)
     p.setPen(QColor("white"))
-    f = QFont("Segoe UI", 30, QFont.Weight.Bold)
+    f = QFont("Segoe UI", 28, QFont.Weight.DemiBold)
     p.setFont(f)
     p.drawText(pm.rect(), Qt.AlignmentFlag.AlignCenter, "D")
     if dot:
         p.setBrush(QColor(dot))
-        p.setPen(QColor("white"))
-        p.drawEllipse(40, 40, 20, 20)
+        p.setPen(QPen(QColor("white"), 3))
+        p.drawEllipse(42, 42, 19, 19)
     p.end()
     return QIcon(pm)
 
@@ -45,17 +49,22 @@ def make_icon(color: str = "#3b82f6", dot: str | None = None) -> QIcon:
 class TrayApp:
     def __init__(self, app: QApplication, harness: Harness):
         self.app, self.h = app, harness
+        self._phase = ""
+        self._quitting = False
+        self.restart_requested = False
+        harness.components["restart_app"] = self.restart
         self.bridge = Bridge(harness)
         harness.approvals.add_desk(UiDesk(self.bridge))
         pages.register(harness)               # idempotent; main() registers right after build_harness too
         self.hud = self._attach_dictation_hud()
         self.window = MainWindow(harness, self.bridge)
         self.tray = QSystemTrayIcon(make_icon(), app)
+        harness.components["tray"] = self.tray          # chat notifications
         menu = QMenu()
         self.status_action = QAction("", menu, enabled=False)
         menu.addAction(self.status_action)
         menu.addSeparator()
-        for text, page in ((tr("tray.open"), "home"), (tr("tray.chat"), "chat")):
+        for text, page in ((tr("tray.open"), "chat"), (tr("page.settings"), "settings")):
             act = QAction(text, menu)
             act.triggered.connect(lambda _=False, p=page: self.window.show_page(p))
             menu.addAction(act)
@@ -90,16 +99,19 @@ class TrayApp:
 
     def on_tray(self, reason: QSystemTrayIcon.ActivationReason) -> None:
         if reason in (QSystemTrayIcon.ActivationReason.Trigger, QSystemTrayIcon.ActivationReason.DoubleClick):
-            self.window.show_page("chat" if self.h.status.phase == "ready" else "home")
+            self.window.show_page("chat" if self.h.status.phase == "ready" else "settings")
 
     def on_status(self, st: Status) -> None:
-        self.status_action.setText(f"{tr('phase.' + st.phase)} — {st.detail}"[:80])
+        detail = f" — {st.detail}" if st.detail else ""
+        self.status_action.setText(f"{tr('phase.' + st.phase)}{detail}"[:80])
         running = st.phase in ("starting", "ready", "provisioning")
         self.start_action.setText(tr("tray.stop") if running else tr("tray.start"))
-        self.tray.setIcon(make_icon(dot=PHASE_COLORS.get(st.phase)))
+        if st.phase != self._phase:                       # the icon only changes with the phase
+            self.tray.setIcon(make_icon(dot=PHASE_COLORS.get(st.phase)))
         self.tray.setToolTip(f"Dictator — {tr('phase.' + st.phase)}")
-        if st.phase == "failed":
+        if st.phase == "failed" and self._phase != "failed":   # once per failure, not on every detail update
             self.tray.showMessage("Dictator", st.detail or tr("phase.failed"), QSystemTrayIcon.MessageIcon.Warning)
+        self._phase = st.phase
 
     def toggle_agent(self) -> None:
         rt = self.h.components.get("runtime")
@@ -108,8 +120,18 @@ class TrayApp:
         running = self.h.status.phase in ("starting", "ready", "provisioning")
         self.bridge.run_async(rt.stop() if running else rt.start())
 
+    def restart(self) -> None:
+        """Quit and start a fresh copy once this one has let go of the single-instance lock (language change)."""
+        self.restart_requested = True
+        self.quit()
+
     def quit(self) -> None:
+        if self._quitting:
+            return
+        self._quitting = True
         self.tray.hide()
+        self.window.hide()                                # stopping the agent can take a while; don't look frozen
+        QApplication.processEvents()
         rt = self.h.components.get("runtime")
         if rt is not None:
             try:
@@ -123,6 +145,9 @@ class TrayApp:
 
 
 def main() -> int:
+    from ..core.tls import use_system_certs
+
+    use_system_certs()
     app = QApplication(sys.argv)
     app.setQuitOnLastWindowClosed(False)
     app.setApplicationName("Dictator")
@@ -130,11 +155,14 @@ def main() -> int:
     from ..app.wiring import build_harness
 
     harness = Harness()
+    set_language(harness.config.language)
+    _qt_translations(app, language())
     lock = QLockFile(str(harness.paths.home / "app.lock"))
     if not lock.tryLock(100):
-        QMessageBox.information(None, "Dictator", "Dictator allaqachon ishlayapti (tray'ga qarang).")
+        QMessageBox.information(None, tr("app.name"), tr("app.already_running"))
         return 0
-    set_language(harness.config.language)
+    theme.apply(app)
+    app.setWindowIcon(make_icon())
     build_harness(harness=harness)
     pages.register(harness)
     harness.start_in_thread()
@@ -149,12 +177,40 @@ def main() -> int:
         pass
     if has_key and harness.components.get("runtime") is not None:
         tray.bridge.run_async(harness.components["runtime"].start())
-        tray.window.show_page("home")
+    from .settings_page import needs_guide
+
+    if needs_guide(harness):                          # the very first run: the step-by-step setup
+        tray.window.start_guide()
+    elif has_key:
+        tray.window.show_page("chat")
     else:
         tray.window.show_page("model")
     code = app.exec()
     lock.unlock()
+    if tray.restart_requested:
+        _relaunch()
     return code
+
+
+def _qt_translations(app: QApplication, lang: str) -> None:
+    """Qt's own texts (context menus, standard buttons) in Russian; Qt ships no Uzbek, so uz/en keep English."""
+    if lang != "ru":
+        return
+    translator = QTranslator(app)
+    if translator.load(f"qtbase_{lang}", QLibraryInfo.path(QLibraryInfo.LibraryPath.TranslationsPath)):
+        app.installTranslator(translator)
+
+
+def _relaunch() -> None:
+    import os
+    import subprocess
+    from pathlib import Path
+
+    exe = Path(sys.executable)
+    windowed = exe.with_name("pythonw.exe")
+    python = str(windowed if windowed.exists() else exe)
+    flags = 0x00000008 | 0x00000200 if os.name == "nt" else 0   # DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
+    subprocess.Popen([python, "-m", "dictator.app.main"], creationflags=flags, close_fds=True)  # noqa: S603
 
 
 if __name__ == "__main__":

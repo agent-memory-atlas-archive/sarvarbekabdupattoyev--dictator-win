@@ -396,8 +396,7 @@ class PluginsService(Service):
         item = self.plugins.find(plugin_id)
         if item is None:
             if any(m.id == plugin_id for m in self.plugins.mcp_presets()):
-                raise ToolFailure(f"{plugin_id} is an MCP server that runs on the PC, not a plugin to install here; "
-                                  "host-side MCP servers are not available in this version")
+                return await self._connect_pc_server(plugin_id, ctx)
             raise ToolFailure(f"no plugin {plugin_id}; see list_plugins")
         return await self._install_payload(item, ctx)
 
@@ -432,11 +431,7 @@ class PluginsService(Service):
                             "Gmail access there. Then use mcp__gmail__search, read, draft, send and modify."}
         item = self.plugins.find(plugin_id)
         if item is None:
-            preset = next((m for m in self.plugins.mcp_presets() if m.id == plugin_id), None)
-            name = preset.name if preset else plugin_id
-            return {"id": plugin_id, "kind": "mcp", "name": name,
-                    "next": f"{name} is an MCP server that runs on the user's PC; host-side MCP servers aren't "
-                            "available in this version of Dictator. Tell the user."}
+            return await self._connect_pc_server(plugin_id, ctx)
         payload = await self._install_payload(item, ctx)
         stored = self.plugins.stored_secrets()
         missing = [s for s in item.secrets if s["name"] not in stored]
@@ -464,6 +459,35 @@ class PluginsService(Service):
             payload["waiting_for_keys"] = [s["name"] for s in missing]
         return payload
 
+    async def _connect_pc_server(self, plugin_id: str, ctx: ToolContext) -> dict[str, Any]:
+        """A preset that runs on the user's PC: add it to the Windows MCP servers (the user approves it)."""
+        preset = next((m for m in self.plugins.mcp_presets() if m.id == plugin_id), None)
+        name = preset.name if preset else plugin_id
+        chrome = self.h.components.get("chrome")
+        winctl = self.h.components.get("winctl")
+        try:
+            if plugin_id == "playwright" and chrome is not None:
+                if not chrome.installed():
+                    raise ToolFailure("Google Chrome isn't installed on the PC; ask the user to install it")
+                await chrome.enable_by_agent(caller_chat(self.h, ctx))
+                return {"id": "chrome", "kind": "mcp", "name": "Chrome", "connected": True,
+                        "next": "The user's Chrome is connected. Call mcp__macmcp__list_mac_tools, then use the "
+                                "chrome server's browser_* tools with mcp__macmcp__call_mac_tool (browser_navigate, "
+                                "browser_snapshot, browser_click, browser_type, browser_fill_form, "
+                                "browser_take_screenshot). A Chrome window opens on the PC."}
+            if winctl is None or preset is None or not getattr(preset, "command", None):
+                raise ToolFailure(f"{name} can't be connected on this PC")
+            from ...winctl.mcp_import import parse as parse_command
+
+            command = preset.command if isinstance(preset.command, str) else " ".join(preset.command)
+            await winctl.servers.add_by_agent(parse_command(command), chat=caller_chat(self.h, ctx), name=name)
+        except ToolFailure:
+            raise
+        except Exception as e:
+            raise ToolFailure(f"{name} wasn't connected: {e}") from None
+        return {"id": plugin_id, "kind": "mcp", "name": name, "connected": True,
+                "next": "Connected on the PC. Call mcp__macmcp__list_mac_tools to see its tools."}
+
     async def t_create_plugin(self, args: dict[str, Any], ctx: ToolContext) -> Any:
         markdown = args.get("markdown")
         if isinstance(markdown, str) and markdown.strip():
@@ -476,7 +500,7 @@ class PluginsService(Service):
         path = self.plugins.save_custom(manifest)
         return {"id": manifest.id, "kind": manifest.kind, "saved": str(path.name),
                 "next": "Install it with install_plugin." if manifest.kind == "vm" else
-                        "It is an MCP server for the PC; host-side MCP servers aren't available in this version."}
+                        "It is an MCP server for the PC: connect it with connect (the user approves it on the PC)."}
 
     async def t_export_plugin(self, args: dict[str, Any], ctx: ToolContext) -> Any:
         plugin_id = text_arg(args, "id").lower()

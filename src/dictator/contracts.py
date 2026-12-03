@@ -20,6 +20,9 @@ ConfirmAnswer = Literal["approved", "declined", "expired"]
 
 # Kinds that may be answered remotely from the paired Telegram bot (04-telegram-bot.md §confirmations).
 REMOTE_KINDS = frozenset({"send_message", "edit_message", "send_file", "gmail-send", "macfile"})
+# With the bot's "answer every approval from the phone" setting on, everything else may be answered there too,
+# except these (they loosen the user's own security settings and stay on the computer).
+COMPUTER_ONLY_KINDS = frozenset({"loosen"})
 
 
 @dataclass

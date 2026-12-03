@@ -129,7 +129,11 @@ class MemoryManager:
         return self.settings()
 
     async def deep_status(self) -> dict[str, Any]:
-        return await self.deep.status(self.store)
+        out = await self.deep.status(self.store)
+        local = self.harness.components.get("deep_memory_local")
+        if local is not None:
+            out["local"] = local.info()
+        return out
 
     # --- daily review ---
     async def review(self, *, force: bool = True) -> int:
@@ -188,4 +192,12 @@ def install(harness: Any) -> MemoryManager:
     harness.components["memory"] = manager
     harness.on_startup(manager.start)
     harness.on_shutdown(manager.stop)
+    # Deep memory on this PC (Hindsight run by Dictator) unless something else already provides the endpoint.
+    from .local_hindsight import LocalHindsight
+
+    local = LocalHindsight(harness)
+    harness.components["deep_memory_local"] = local
+    harness.components.setdefault("deep_memory_url", local.url)
+    harness.on_startup(local.startup)
+    harness.on_shutdown(local.stop)
     return manager

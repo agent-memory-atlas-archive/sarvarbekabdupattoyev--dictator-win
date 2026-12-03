@@ -164,6 +164,9 @@ def cmd_secret(args) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
+    from ..core.tls import use_system_certs
+
+    use_system_certs()
     p = argparse.ArgumentParser(prog="agent-harness", description="Dictator for Windows developer CLI")
     sub = p.add_subparsers(dest="cmd", required=True)
     r = sub.add_parser("run")

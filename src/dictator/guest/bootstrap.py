@@ -156,7 +156,7 @@ def bootstrap_script(config: HarnessConfig, agent_api_key: str, *, services: lis
         f'"$HOME/.local/bin/hermes" config set API_SERVER_KEY {q(agent_api_key)} >/dev/null',
         "hermes config set API_SERVER_HOST 127.0.0.1",
         f"hermes config set API_SERVER_PORT {AGENT_PORT}",
-        f"hermes config set approvals.mode {'off' if config.autoApprove else 'manual'}",
+        f"hermes config set approvals.mode {'off' if config.autoApprove or getattr(config, 'bypassPermissions', False) else 'manual'}",
         "hermes config set memory.memory_enabled false",
         "hermes config set memory.user_profile_enabled false",
         "hermes tools disable memory || true",

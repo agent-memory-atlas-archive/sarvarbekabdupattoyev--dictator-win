@@ -97,6 +97,35 @@ def install(harness: Harness) -> WinCtl:
                     macmcp=macmcp)
     harness.components["winctl"] = winctl
 
+    from . import chrome
+
+    class _Chrome:
+        """harness.components["chrome"]: the user's Chrome as an MCP server (see winctl/chrome.py)."""
+
+        installed = staticmethod(chrome.chrome_installed)
+        node = staticmethod(chrome.node_installed)
+
+        def config(self):
+            return servers.find(chrome.CHROME_ID)
+
+        def enabled(self) -> bool:
+            server = servers.find(chrome.CHROME_ID)
+            return bool(server and server.enabled)
+
+        def enable(self, on: bool = True):
+            return chrome.enable(servers, on)
+
+        async def enable_by_agent(self, chat=None):
+            return await chrome.enable_by_agent(servers, chat)
+
+        async def check(self) -> int:
+            server = servers.find(chrome.CHROME_ID)
+            if server is None:
+                raise ValueError("Chrome is off")
+            return len(await servers.tools(server))
+
+    harness.components["chrome"] = _Chrome()
+
     async def startup() -> None:
         if sys.platform == "win32":
             try:

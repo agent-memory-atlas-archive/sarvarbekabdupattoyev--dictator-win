@@ -6,9 +6,10 @@ deep_status, review. Writes run on the harness loop (the store debounces its sav
 """
 from __future__ import annotations
 
+from html import escape
 from typing import Any
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -29,20 +30,22 @@ from PySide6.QtWidgets import (
 )
 
 from ...core.harness import Harness
+from .. import theme
 from ..bridge import Bridge
 from ..i18n import tr
 from ..window import page_title
 from .common import (
+    FlowLayout,
     confirm,
     error_text,
     hint,
     local_time,
-    muted_style,
     note_label,
     on_loop,
     run,
     show_note,
     unavailable,
+    wrapping_check,
 )
 
 KINDS = ("profile", "preference", "person", "project", "routine", "fact")
@@ -64,10 +67,14 @@ class ItemDialog(QDialog):
         form.addRow(tr("mem.text"), self.text)
         form.addRow(tr("mem.kind"), self.kind)
         lay.addLayout(form)
-        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+        buttons = QDialogButtonBox()
+        save = buttons.addButton(tr("btn.save"), QDialogButtonBox.ButtonRole.AcceptRole)
+        theme.mark(save, primary=True)
+        buttons.addButton(tr("btn.cancel"), QDialogButtonBox.ButtonRole.RejectRole)
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         lay.addWidget(buttons)
+        self.text.setFocus()
 
 
 class MemoryPage(QWidget):
@@ -103,13 +110,19 @@ class MemoryPage(QWidget):
             self.tree.header().setSectionResizeMode(col, QHeaderView.ResizeMode.ResizeToContents)
         self.tree.itemDoubleClicked.connect(lambda *_: self.edit())
         lay.addWidget(self.tree, 1)
+        self.empty = QLabel()
+        self.empty.setObjectName("Muted")
+        self.empty.setWordWrap(True)
+        self.empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.empty.setMinimumHeight(120)
+        lay.addWidget(self.empty, 1)
 
-        row = QHBoxLayout()
+        row = FlowLayout()
         for text, fn in ((tr("btn.add"), self.add), (tr("mem.edit"), self.edit), (tr("mem.forget"), self.forget)):
             b = QPushButton(text)
             b.clicked.connect(fn)
             row.addWidget(b)
-        row.addStretch()
+        row.add_stretch()
         self.count = QLabel()
         row.addWidget(self.count)
         clear = QPushButton(tr("mem.clear"))
@@ -122,6 +135,7 @@ class MemoryPage(QWidget):
         box = QGroupBox(tr("mem.settings"))
         bl = QVBoxLayout(box)
         form = QFormLayout()
+        form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
         mrow = QHBoxLayout()
         self.model = QLineEdit()
         self.model.setPlaceholderText(tr("mem.model.placeholder"))
@@ -132,24 +146,33 @@ class MemoryPage(QWidget):
         form.addRow(tr("mem.model"), mrow)
         bl.addLayout(form)
         self.stats = QLabel()
+        self.stats.setObjectName("Muted")
         self.stats.setWordWrap(True)
-        self.stats.setStyleSheet(muted_style())
         bl.addWidget(self.stats)
+        self.deep_local = QCheckBox(tr("mem.deep.local"))
+        self.deep_local.setChecked(bool(getattr(self.h.config, "deepMemoryLocal", True)))
+        self.deep_local.toggled.connect(self.toggle_local)
+        bl.addWidget(wrapping_check(self.deep_local))
         self.deep_paused = QCheckBox(tr("mem.deep.paused"))
         self.deep_paused.toggled.connect(self.toggle_deep)
-        bl.addWidget(self.deep_paused)
+        bl.addWidget(wrapping_check(self.deep_paused))
         self.deep = QLabel()
+        self.deep.setObjectName("Muted")
         self.deep.setWordWrap(True)
-        self.deep.setStyleSheet(muted_style())
+        self.deep.setTextFormat(Qt.TextFormat.RichText)
         bl.addWidget(self.deep)
-        drow = QHBoxLayout()
+        drow = FlowLayout()
         deep_btn = QPushButton(tr("mem.deep.check"))
         deep_btn.clicked.connect(self.check_deep)
+        self.deep_restart = QPushButton(tr("mem.deep.restart"))
+        self.deep_restart.clicked.connect(self.restart_local)
+        self._deep_timer = QTimer(self, interval=4000)
+        self._deep_timer.timeout.connect(self.check_deep)
         self.review_btn = QPushButton(tr("mem.review"))
         self.review_btn.clicked.connect(self.review)
         drow.addWidget(deep_btn)
+        drow.addWidget(self.deep_restart)
         drow.addWidget(self.review_btn)
-        drow.addStretch()
         bl.addLayout(drow)
         lay.addWidget(box)
 
@@ -179,6 +202,10 @@ class MemoryPage(QWidget):
             if i.get("id") == selected:
                 self.tree.setCurrentItem(item)
         self.count.setText(tr("mem.count", n=len(items)))
+        filtered = bool(needle) or self.kind_filter.currentData() is not None
+        self.empty.setText(tr("mem.empty_filtered") if filtered else tr("mem.empty"))
+        self.tree.setVisible(bool(items))
+        self.empty.setVisible(not items)
 
     def _selected_id(self) -> Any:
         item = self.tree.currentItem()
@@ -216,11 +243,11 @@ class MemoryPage(QWidget):
         if item is None:
             show_note(self.note, tr("mem.select_first"), False)
             return
-        if confirm(self, tr("mem.forget_confirm", text=item.text(0)[:120])):
+        if confirm(self, tr("mem.forget_confirm", text=item.text(0)[:120]), tr("mem.forget"), danger=True):
             self._write(self.memory.forget, item.data(0, ID_ROLE), ok=tr("mem.forgotten"))
 
     def clear(self) -> None:
-        if not confirm(self, tr("mem.clear_confirm")):
+        if not confirm(self, tr("mem.clear_confirm"), tr("mem.clear"), danger=True):
             return
 
         def done(result: Any) -> None:
@@ -251,7 +278,7 @@ class MemoryPage(QWidget):
         self.stats.setText(tr("mem.stats", items=s.get("items", 0), turns=s.get("turns", 0),
                               vectors=s.get("vectors", 0), semantic=semantic, review=review))
         if not s.get("deep_configured"):
-            self.deep.setText(tr("mem.deep.none"))
+            QTimer.singleShot(0, self.check_deep)
 
     def save_model(self) -> None:
         model = self.model.text().strip()
@@ -262,23 +289,54 @@ class MemoryPage(QWidget):
         if not self._loading:
             self._write(self.memory.set_settings, deep_paused=paused)
 
+    # --- deep memory on this PC ---
+    def _local(self) -> Any:
+        return self.h.components.get("deep_memory_local")
+
+    def toggle_local(self, on: bool) -> None:
+        local = self._local()
+        self.h.config_store.set(deepMemoryLocal=on)
+        self.h.log("settings", f"deep memory on this PC {'on' if on else 'off'}")
+        if local is not None:
+            run(self.bridge, self, local.restart() if on else local.stop(), lambda _r: self.check_deep())
+
+    def restart_local(self) -> None:
+        local = self._local()
+        if local is not None:
+            self.deep.setText(tr("mem.deep.local.starting"))
+            run(self.bridge, self, local.restart(), lambda _r: self.check_deep())
+
     def check_deep(self) -> None:
-        self.deep.setText(tr("mem.deep.checking"))
+        if not self._deep_timer.isActive():
+            self.deep.setText(tr("mem.deep.checking"))
 
         def done(result: Any) -> None:
             if isinstance(result, BaseException):
                 self.deep.setText(error_text(result))
                 return
+            local = result.get("local") or {}
+            busy = local.get("state") in ("installing", "starting")
+            self._deep_timer.start() if busy else self._deep_timer.stop()
+            self.deep_restart.setVisible(bool(local) and local.get("enabled", False))
             if not result.get("configured"):
-                self.deep.setText(tr("mem.deep.none"))
+                state = local.get("state", "off")
+                if state in ("installing", "starting", "failed", "stopped"):
+                    text = tr("mem.deep.local." + state)
+                    if local.get("detail"):
+                        color = "#e03131" if state == "failed" else "inherit"
+                        text += f"<br><span style='color:{color}'>{local['detail']}</span>"
+                    self.deep.setText(text)
+                else:
+                    self.deep.setText(tr("mem.deep.local.off") if local else tr("mem.deep.none"))
                 return
             text = tr("mem.deep.status", state=tr("mem.deep.running") if result.get("running")
                       else tr("mem.deep.stopped"), facts=result.get("facts", 0),
                       observations=result.get("observations", 0), pending=result.get("pending_turns", 0))
             if result.get("last_sync"):
                 text += " · " + tr("mem.deep.last_sync", when=local_time(result["last_sync"]))
+            text = escape(text)
             if result.get("last_error"):
-                text += f"<br><span style='color:#e03131'>{result['last_error']}</span>"
+                text += f"<br><span style='color:#e03131'>{escape(str(result['last_error']))}</span>"
             self.deep.setText(text)
 
         run(self.bridge, self, self.memory.deep_status(), done)

@@ -50,9 +50,7 @@ STRINGS: dict[str, dict[str, str]] = {
                            "ru": "Подключите аккаунт Telegram"},
     "home.step.bot": {"uz": "Telegram botni ulang (ixtiyoriy)", "en": "Connect a Telegram bot (optional)",
                       "ru": "Подключите Telegram-бота (необязательно)"},
-    "chat.placeholder": {"uz": "Xabar yozing… (Enter — yuborish, Shift+Enter — yangi qator)",
-                         "en": "Message… (Enter to send, Shift+Enter for a new line)",
-                         "ru": "Сообщение… (Enter — отправить, Shift+Enter — новая строка)"},
+    "chat.placeholder": {"uz": "Xabar yozing…", "en": "Write a message…", "ru": "Написать сообщение…"},
     "chat.not_ready": {"uz": "Agent hali tayyor emas.", "en": "The agent isn't ready yet.",
                        "ru": "Агент ещё не готов."},
     "chatgpt.title": {"uz": "ChatGPT obunasi (Codex orqali kirish)", "en": "ChatGPT plan (Codex sign-in)",
@@ -554,6 +552,445 @@ STRINGS.update({
                            "ru": "Агент пересматривает память…"},
     "mem.review.done": {"uz": "Ko'rib chiqildi: {n} ta o'zgarish.", "en": "Reviewed: {n} changes.",
                         "ru": "Готово: {n} изменений."},
+})
+
+# messenger-style window
+STRINGS.update({
+    "chat.today": {"uz": "Bugun", "en": "Today", "ru": "Сегодня"},
+    "chat.yesterday": {"uz": "Kecha", "en": "Yesterday", "ru": "Вчера"},
+    "chat.copy": {"uz": "Matndan nusxa olish", "en": "Copy Text", "ru": "Копировать текст"},
+    "chat.down": {"uz": "Pastga", "en": "Scroll to bottom", "ru": "Вниз"},
+    "chat.more": {"uz": "Boshqa", "en": "More", "ru": "Ещё"},
+    "chat.empty.title": {"uz": "Hali xabarlar yo'q…", "en": "No messages here yet…", "ru": "Здесь пока нет сообщений…"},
+    "chat.empty.text": {"uz": "Dictator'ga vazifa yozing yoki fayl tashlang.",
+                        "en": "Write Dictator a task or drop a file here.",
+                        "ru": "Напишите Dictator задачу или перетащите файл."},
+    "chat.files": {"uz": "{n} ta fayl biriktirildi", "en": "{n} file(s) attached", "ru": "Прикреплено файлов: {n}"},
+    "chat.online": {"uz": "onlayn", "en": "online", "ru": "в сети"},
+    "chat.typing": {"uz": "yozmoqda…", "en": "typing…", "ru": "печатает…"},
+    "chat.stopped": {"uz": "to'xtatildi", "en": "stopped", "ru": "остановлено"},
+    "search.placeholder": {"uz": "Qidirish", "en": "Search", "ru": "Поиск"},
+    "menu.title": {"uz": "Menyu", "en": "Menu", "ru": "Меню"},
+    "menu.night": {"uz": "Tungi rejim", "en": "Night Mode", "ru": "Ночной режим"},
+    "menu.language": {"uz": "Til", "en": "Language", "ru": "Язык"},
+    "lang.uz": {"uz": "O'zbekcha", "en": "Uzbek", "ru": "Узбекский"},
+    "lang.en": {"uz": "Inglizcha", "en": "English", "ru": "Английский"},
+    "lang.ru": {"uz": "Ruscha", "en": "Russian", "ru": "Русский"},
+    "lang.restart": {"uz": "Til Dictator qayta ochilganda o'zgaradi.",
+                     "en": "The language changes when Dictator is reopened.",
+                     "ru": "Язык сменится после перезапуска Dictator."},
+    "home.steps": {"uz": "Sozlash bosqichlari", "en": "Setup steps", "ru": "Шаги настройки"},
+    "model.section": {"uz": "Til modeli", "en": "Language model", "ru": "Языковая модель"},
+    "agent.options": {"uz": "Imkoniyatlar", "en": "Options", "ru": "Параметры"},
+    "agent.reopen_for_mode": {"uz": "(Rejim almashishi uchun Dictator'ni qayta oching.)",
+                              "en": "(Reopen Dictator to switch the mode.)",
+                              "ru": "(Перезапустите Dictator, чтобы сменить режим.)"},
+    "about.version": {"uz": "Versiya", "en": "Version", "ru": "Версия"},
+    "about.data": {"uz": "Ma'lumotlar papkasi", "en": "Data folder", "ru": "Папка данных"},
+    "sub.model.none": {"uz": "Model tanlanmagan", "en": "No model chosen", "ru": "Модель не выбрана"},
+    "sub.bot.none": {"uz": "Bot ulanmagan", "en": "No bot connected", "ru": "Бот не подключён"},
+    "sub.bot.paired": {"uz": "bog'langan", "en": "paired", "ru": "привязан"},
+    "sub.dictation": {"uz": "Ovozni matnga aylantirish", "en": "Voice to text", "ru": "Голос в текст"},
+    "sub.windows": {"uz": "Agent kompyuterni qanday boshqaradi", "en": "How the agent controls this PC",
+                    "ru": "Как агент управляет компьютером"},
+    "sub.memory": {"uz": "Agent siz haqingizda nimani eslaydi", "en": "What the agent remembers about you",
+                   "ru": "Что агент помнит о вас"},
+    "sub.secrets": {"uz": "{n} ta kalit", "en": "{n} secret(s)", "ru": "Ключей: {n}"},
+    "sub.activity": {"uz": "Hodisalar jurnali", "en": "Event log", "ru": "Журнал событий"},
+    "sub.about": {"uz": "Versiya va ma'lumotlar", "en": "Version and data", "ru": "Версия и данные"},
+})
+
+# chats and scheduled tasks
+STRINGS.update({
+    "btn.cancel": {"uz": "Bekor qilish", "en": "Cancel", "ru": "Отмена"},
+    "chat.new_title": {"uz": "Yangi suhbat", "en": "New chat", "ru": "Новый чат"},
+    "chat.delete": {"uz": "Suhbatni o'chirish", "en": "Delete chat", "ru": "Удалить чат"},
+    "chat.delete.confirm": {"uz": "Bu suhbat va uning tarixi butunlay o'chiriladi. Davom etasizmi?",
+                            "en": "This chat and its history will be deleted for good. Continue?",
+                            "ru": "Чат и его история будут удалены навсегда. Продолжить?"},
+    "weekday.0": {"uz": "Du", "en": "Mon", "ru": "Пн"},
+    "weekday.1": {"uz": "Se", "en": "Tue", "ru": "Вт"},
+    "weekday.2": {"uz": "Ch", "en": "Wed", "ru": "Ср"},
+    "weekday.3": {"uz": "Pa", "en": "Thu", "ru": "Чт"},
+    "weekday.4": {"uz": "Ju", "en": "Fri", "ru": "Пт"},
+    "weekday.5": {"uz": "Sh", "en": "Sat", "ru": "Сб"},
+    "weekday.6": {"uz": "Ya", "en": "Sun", "ru": "Вс"},
+    "page.schedules": {"uz": "Rejalashtirilgan vazifalar", "en": "Scheduled tasks", "ru": "Запланированные задачи"},
+    "sub.schedules": {"uz": "{n} ta faol vazifa", "en": "{n} active task(s)", "ru": "Активных задач: {n}"},
+    "sub.schedules.none": {"uz": "Vazifa yo'q — qo'shing", "en": "No tasks yet", "ru": "Задач пока нет"},
+    "sched.hint": {"uz": "Agent belgilangan vaqtda o'zi ishlaydi va natijani tanlangan chatga yozadi. Chatda ham "
+                         "so'rashingiz mumkin: «har kuni 9:00 da ob-havoni ayt».",
+                   "en": "The agent runs on its own at the set time and posts the result to the chosen chat. You can "
+                         "also ask in a chat: \"every day at 9:00 tell me the weather\".",
+                   "ru": "Агент сам выполнит задачу в назначенное время и напишет результат в выбранный чат. Можно "
+                         "попросить и в чате: «каждый день в 9:00 говори погоду»."},
+    "sched.empty": {"uz": "Hali rejalashtirilgan vazifa yo'q", "en": "No scheduled tasks yet",
+                    "ru": "Запланированных задач пока нет"},
+    "sched.new": {"uz": "Yangi vazifa", "en": "New task", "ru": "Новая задача"},
+    "sched.edit": {"uz": "Tahrirlash", "en": "Edit", "ru": "Изменить"},
+    "sched.pause": {"uz": "Pauza", "en": "Pause", "ru": "Пауза"},
+    "sched.resume": {"uz": "Davom ettirish", "en": "Resume", "ru": "Возобновить"},
+    "sched.run_now": {"uz": "Hozir bajarish", "en": "Run now", "ru": "Выполнить сейчас"},
+    "sched.run_soon": {"uz": "15 soniya ichida bajariladi (agent ishlayotgan bo'lsa).",
+                       "en": "Runs within 15 seconds (while the agent is running).",
+                       "ru": "Запустится в течение 15 секунд (если агент работает)."},
+    "sched.added": {"uz": "Qo'shildi. Birinchi bajarilish: {when}", "en": "Added. First run: {when}",
+                    "ru": "Добавлено. Первый запуск: {when}"},
+    "sched.saved": {"uz": "Saqlandi.", "en": "Saved.", "ru": "Сохранено."},
+    "sched.remove_confirm": {"uz": "«{title}» vazifasi o'chirilsinmi?", "en": "Delete the task \"{title}\"?",
+                             "ru": "Удалить задачу «{title}»?"},
+    "sched.need_fields": {"uz": "Nomi va vazifa matnini yozing.", "en": "Enter a name and what to do.",
+                          "ru": "Укажите название и что сделать."},
+    "sched.agent_off": {"uz": "Agent to'xtatilgan: vazifalar u ishga tushgandan keyin bajariladi.",
+                        "en": "The agent is stopped: tasks run once it is started.",
+                        "ru": "Агент остановлен: задачи выполнятся после его запуска."},
+    "sched.name": {"uz": "Nomi", "en": "Name", "ru": "Название"},
+    "sched.name.hint": {"uz": "Masalan: Ertalabki hisobot", "en": "e.g. Morning report", "ru": "Напр.: Утренний отчёт"},
+    "sched.prompt": {"uz": "Nima qilsin", "en": "What to do", "ru": "Что сделать"},
+    "sched.prompt.hint": {"uz": "Masalan: Telegram'dagi o'qilmagan xabarlarni ko'rib chiq va muhimlarini qisqacha yoz",
+                          "en": "e.g. Check unread Telegram messages and summarise the important ones",
+                          "ru": "Напр.: Просмотри непрочитанные в Telegram и кратко перескажи важное"},
+    "sched.when": {"uz": "Birinchi marta", "en": "First run", "ru": "Первый запуск"},
+    "sched.repeat": {"uz": "Takrorlash", "en": "Repeat", "ru": "Повтор"},
+    "sched.target": {"uz": "Natija qayerga", "en": "Post result to", "ru": "Куда писать результат"},
+    "sched.min": {"uz": "daqiqa", "en": "min", "ru": "мин"},
+    "sched.once": {"uz": "Bir marta", "en": "Once", "ru": "Один раз"},
+    "sched.hourly": {"uz": "Har soat", "en": "Every hour", "ru": "Каждый час"},
+    "sched.daily": {"uz": "Har kuni", "en": "Every day", "ru": "Каждый день"},
+    "sched.weekly": {"uz": "Har hafta", "en": "Every week", "ru": "Каждую неделю"},
+    "sched.every": {"uz": "Har N daqiqada", "en": "Every N minutes", "ru": "Каждые N минут"},
+    "sched.every_days": {"uz": "Har {n} kunda", "en": "Every {n} days", "ru": "Каждые {n} дн."},
+    "sched.every_hours": {"uz": "Har {n} soatda", "en": "Every {n} hours", "ru": "Каждые {n} ч."},
+    "sched.every_minutes": {"uz": "Har {n} daqiqada", "en": "Every {n} min", "ru": "Каждые {n} мин."},
+    "sched.watch_every": {"uz": "Kuzatuv, {n} daq.", "en": "Watch, {n} min", "ru": "Наблюдение, {n} мин."},
+    "sched.active": {"uz": "Faol", "en": "Active", "ru": "Активна"},
+    "sched.paused": {"uz": "Pauzada", "en": "Paused", "ru": "На паузе"},
+    "sched.last": {"uz": "Oxirgi natija", "en": "Last result", "ru": "Последний результат"},
+    "sched.col.name": {"uz": "Vazifa", "en": "Task", "ru": "Задача"},
+    "sched.col.next": {"uz": "Keyingisi", "en": "Next", "ru": "Следующий"},
+    "sched.col.repeat": {"uz": "Takror", "en": "Repeat", "ru": "Повтор"},
+    "sched.col.state": {"uz": "Holat", "en": "State", "ru": "Статус"},
+    "sched.col.runs": {"uz": "Marta", "en": "Runs", "ru": "Раз"},
+})
+
+# Chrome for the agent, approvals from the phone
+STRINGS.update({
+    "win.chrome.title": {"uz": "Chrome brauzer", "en": "Chrome browser", "ru": "Браузер Chrome"},
+    "win.chrome.hint": {"uz": "Agent kompyuteringizdagi Chrome'ni ochib, internetda o'zi ishlaydi: saytlarni ochadi, "
+                              "bosadi, yozadi, formalarni to'ldiradi, skrinshot oladi. U alohida Chrome profilida "
+                              "ishlaydi — asosiy profilingiz, parol va cookie'laringizga tegmaydi. Saytga kirish kerak "
+                              "bo'lsa, ochilgan oynada bir marta o'zingiz kirasiz.",
+                        "en": "The agent opens Chrome on this PC and works on the web by itself: opens sites, clicks, "
+                              "types, fills forms, takes screenshots. It uses a separate Chrome profile — never your "
+                              "main profile, passwords or cookies. If a site needs a sign-in, sign in once in that "
+                              "window.",
+                        "ru": "Агент открывает Chrome на этом компьютере и сам работает в интернете: открывает сайты, "
+                              "нажимает, печатает, заполняет формы, делает скриншоты. Используется отдельный профиль "
+                              "Chrome — без вашего основного профиля, паролей и cookie. Если сайт требует входа, "
+                              "войдите один раз в этом окне."},
+    "win.chrome.enable": {"uz": "Agent Chrome'dan foydalansin", "en": "Let the agent use Chrome",
+                          "ru": "Разрешить агенту Chrome"},
+    "win.chrome.test": {"uz": "Tekshirish", "en": "Test", "ru": "Проверить"},
+    "win.chrome.testing": {"uz": "Chrome ulagichi ishga tushirilmoqda… (birinchi marta 1 daqiqagacha)",
+                           "en": "Starting the Chrome connector… (up to a minute the first time)",
+                           "ru": "Запуск коннектора Chrome… (в первый раз до минуты)"},
+    "win.chrome.ready": {"uz": "Tayyor: agentda {n} ta brauzer vositasi bor.", "en": "Ready: the agent has {n} "
+                         "browser tools.", "ru": "Готово: у агента {n} инструментов браузера."},
+    "win.chrome.failed": {"uz": "Ishga tushmadi: {error}", "en": "Didn't start: {error}", "ru": "Не запустился: {error}"},
+    "win.chrome.on": {"uz": "Yoqildi. Agentga chatda «Chrome'da … och» deb yozing.",
+                      "en": "On. Ask the agent in a chat: \"open … in Chrome\".",
+                      "ru": "Включено. Попросите агента в чате: «открой … в Chrome»."},
+    "win.chrome.off": {"uz": "O'chirildi.", "en": "Off.", "ru": "Выключено."},
+    "win.chrome.missing": {"uz": "Topilmadi: {what}. O'rnating, keyin qayta yoqing.",
+                           "en": "Not found: {what}. Install it, then turn this on again.",
+                           "ru": "Не найдено: {what}. Установите и включите снова."},
+    "bot.approve.title": {"uz": "Telefondan tasdiqlash", "en": "Approve from the phone", "ru": "Подтверждение с телефона"},
+    "bot.approve.hint": {"uz": "Odatda faqat xabar yuborish kabi so'rovlarni botda tasdiqlash mumkin; qolganlari "
+                               "(PowerShell, Windows ilovalari, Chrome, skriptlar, yangi serverlar) faqat kompyuterda. "
+                               "Yoqsangiz, ular ham botga ✅/✖️ tugmali xabar bo'lib keladi. Xavfsizlik sozlamalarini "
+                               "bo'shatish baribir faqat kompyuterda.",
+                         "en": "Normally only requests like sending a message can be approved in the bot; the rest "
+                               "(PowerShell, Windows apps, Chrome, scripts, new servers) only on the computer. Turn "
+                               "this on to get those in the bot too, with ✅/✖️ buttons. Loosening security settings "
+                               "still stays on the computer.",
+                         "ru": "Обычно в боте можно подтверждать только запросы вроде отправки сообщений; остальное "
+                               "(PowerShell, приложения Windows, Chrome, скрипты, новые серверы) — только на компьютере. "
+                               "Включите, чтобы они тоже приходили в бот с кнопками ✅/✖️. Ослабление настроек "
+                               "безопасности всё равно только на компьютере."},
+    "bot.approve.all": {"uz": "Barcha tasdiqlashlarni telefondan berish", "en": "Answer every approval from the phone",
+                        "ru": "Отвечать на все запросы с телефона"},
+    "bot.approve.confirm": {"uz": "Telegram akkauntingizga kirgan odam ham bu tasdiqlashlarni bosa oladi. Telefoningiz "
+                                  "va Telegram'ingiz himoyalangan bo'lsa, yoqing. Davom etasizmi?",
+                            "en": "Anyone who gets into your Telegram account could tap these approvals too. Turn it "
+                                  "on if your phone and Telegram are protected. Continue?",
+                            "ru": "Тот, кто получит доступ к вашему Telegram, тоже сможет нажимать эти подтверждения. "
+                                  "Включайте, если телефон и Telegram защищены. Продолжить?"},
+})
+
+# bypass permissions
+STRINGS.update({
+    "bypass.title": {"uz": "Bypass permissions", "en": "Bypass permissions", "ru": "Bypass permissions"},
+    "bypass.toggle": {"uz": "Hech narsani so'ramasdan bajarsin", "en": "Do everything without asking",
+                      "ru": "Выполнять всё без вопросов"},
+    "bypass.hint": {"uz": "Yoqilganda agent hech qanday tasdiqlash so'ramaydi — na kompyuterda, na botda: PowerShell, "
+                          "Windows ilovalari, Chrome, fayllar, Telegram xabarlari, MCP serverlar hammasi darhol "
+                          "bajariladi, «qilaveraymi?» deb so'ramaydi. Har bir avtomatik ruxsat Faoliyat jurnaliga "
+                          "yoziladi. Faqat shu yerda yoqiladi; botdan /bypass off bilan o'chirsa bo'ladi. «Never» "
+                          "qoidalari va Lockdown baribir ishlaydi.",
+                    "en": "When on, the agent asks for no confirmation — neither on the PC nor in the bot: PowerShell, "
+                          "Windows apps, Chrome, files, Telegram messages and MCP servers all run at once, without "
+                          "\"shall I go ahead?\". Every automatic approval is written to the Activity log. It is "
+                          "turned on only here; /bypass off in the bot turns it off. \"Never\" rules and Lockdown "
+                          "still apply.",
+                    "ru": "Когда включено, агент не спрашивает подтверждений — ни на компьютере, ни в боте: "
+                          "PowerShell, приложения Windows, Chrome, файлы, сообщения Telegram и MCP-серверы выполняются "
+                          "сразу, без «продолжить?». Каждое автоматическое разрешение пишется в журнал. Включается "
+                          "только здесь; в боте /bypass off выключает. Правила «Никогда» и Lockdown продолжают "
+                          "действовать."},
+    "bypass.turn_on": {"uz": "Yoqish", "en": "Turn on", "ru": "Включить"},
+    "bypass.confirm": {"uz": "Bypass yoqilsa, agent hech narsani so'ramaydi: fayllarni o'chirish, dastur o'rnatish, "
+                             "xabar yuborish, saytlarda harakat — hammasini o'zi bajaradi. Begona sayt yoki xabardagi "
+                             "yashirin buyruq ham to'xtatilmaydi. Yoqasizmi?",
+                       "en": "With bypass on, the agent asks about nothing: deleting files, installing programs, sending "
+                             "messages, acting on websites — it does all of it itself. A hidden instruction in a "
+                             "stranger's site or message isn't stopped either. Turn it on?",
+                       "ru": "С bypass агент ни о чём не спрашивает: удаление файлов, установка программ, отправка "
+                             "сообщений, действия на сайтах — всё делает сам. Скрытая команда на чужом сайте или в "
+                             "сообщении тоже не будет остановлена. Включить?"},
+    "bypass.badge": {"uz": "Bypass", "en": "Bypass", "ru": "Bypass"},
+    "bypass.badge.tip": {"uz": "Agent ruxsat so'ramasdan ishlayapti (Agent kompyuteri sahifasida o'chiriladi)",
+                         "en": "The agent works without asking (turn it off on the Agent computer page)",
+                         "ru": "Агент работает без вопросов (выключается на странице «Компьютер агента»)"},
+})
+
+# work while the PC is locked
+STRINGS.update({
+    "win.locked.title": {"uz": "Kompyuter qulflanganda", "en": "While the PC is locked", "ru": "Когда компьютер заблокирован"},
+    "win.locked.hint": {"uz": "Kompyuterni qulflab (Win+L) ketsangiz ham agent ishlayveradi: Chrome, PowerShell, "
+                              "fayllar, Telegram, bot va rejalashtirilgan vazifalar. Buni haqiqiy qulf ostida "
+                              "sinab ko'rganmiz. Faqat kompyuter uyquga ketmasligi kerak.",
+                        "en": "Lock the PC (Win+L) and the agent keeps working: Chrome, PowerShell, files, Telegram, "
+                              "the bot and scheduled tasks — tested under a real lock. The PC just mustn't go to sleep.",
+                        "ru": "Заблокируйте компьютер (Win+L) — агент продолжит работать: Chrome, PowerShell, файлы, "
+                              "Telegram, бот и задачи по расписанию (проверено на реальной блокировке). Главное — "
+                              "чтобы компьютер не уснул."},
+    "win.locked.enable": {"uz": "Qulflanganda ham ishlasin (uyquga ketmasin, Windows'ga kirganda o'zi ishga tushsin)",
+                          "en": "Keep working while locked (no sleep, start with Windows)",
+                          "ru": "Работать при блокировке (без сна, запуск вместе с Windows)"},
+    "win.locked.awake": {"uz": "Dictator ishlayotganda kompyuter uyquga ketmaydi", "en": "The PC won't sleep while "
+                         "Dictator runs", "ru": "Компьютер не уснёт, пока работает Dictator"},
+    "win.locked.never_sleeps": {"uz": "Quvvat sozlamasida uyqu o'chiq", "en": "Sleep is off in the power settings",
+                                "ru": "Сон отключён в настройках питания"},
+    "win.locked.sleeps": {"uz": "Kompyuter {n} daqiqadan keyin uyquga ketadi — shu tugmani yoqing",
+                          "en": "The PC sleeps after {n} min — turn this on", "ru": "Компьютер уснёт через {n} мин — "
+                          "включите это"},
+    "win.locked.may_sleep": {"uz": "Uyqu sozlamasini o'qib bo'lmadi — shu tugmani yoqing",
+                             "en": "Couldn't read the sleep setting — turn this on",
+                             "ru": "Не удалось прочитать настройку сна — включите это"},
+    "win.locked.autostart": {"uz": "Windows'ga kirganingizda Dictator o'zi ishga tushadi",
+                             "en": "Dictator starts when you sign in to Windows",
+                             "ru": "Dictator запускается при входе в Windows"},
+    "win.locked.no_autostart": {"uz": "Dictator Windows bilan birga ishga tushmaydi", "en": "Dictator doesn't start "
+                                "with Windows", "ru": "Dictator не запускается вместе с Windows"},
+    "win.locked.works": {"uz": "Qulf ostida ishlaydi: Chrome, PowerShell, fayllar, Telegram, bot, vazifalar, ilovalarda "
+                               "bosish va qiymat yozish, oyna rasmi",
+                         "en": "Works while locked: Chrome, PowerShell, files, Telegram, the bot, tasks, clicking and "
+                               "filling apps, window screenshots",
+                         "ru": "Работает при блокировке: Chrome, PowerShell, файлы, Telegram, бот, задачи, нажатия и "
+                               "ввод в приложениях, снимки окон"},
+    "win.locked.keyboard": {"uz": "Qulf paytida klaviatura bosish o'chiq (tugmalar parol maydoniga tushmasligi uchun); "
+                                  "Microsoft Store ilovalari (Kalkulyator, Sozlamalar) uxlaydi",
+                            "en": "Keyboard input is off while locked (so keys never reach the password box); "
+                                  "Microsoft Store apps (Calculator, Settings) are suspended",
+                            "ru": "Клавиатура при блокировке отключена (чтобы нажатия не попали в поле пароля); "
+                                  "приложения Microsoft Store (Калькулятор, Параметры) приостановлены"},
+    "win.locked.lid": {"uz": "Noutbuk qopqog'ini yopsangiz yoki quvvat tugmasini bossangiz, baribir uxlaydi",
+                       "en": "Closing the lid or pressing the power button still puts it to sleep",
+                       "ru": "Закрытие крышки или кнопка питания всё равно отправят его в сон"},
+    "win.locked.reboot": {"uz": "Kompyuter qayta yuklansa (masalan, yangilanishdan keyin), Windows'ga parol bilan kirish "
+                                "kerak — shundan keyin Dictator o'zi ishga tushadi",
+                          "en": "After a restart (e.g. an update) someone has to sign in to Windows; Dictator then "
+                                "starts by itself",
+                          "ru": "После перезагрузки (например, обновления) нужно войти в Windows; затем Dictator "
+                                "запустится сам"},
+    "win.locked.approvals": {"uz": "Qulf paytida kompyuterdagi tasdiqlash oynalarini bosib bo'lmaydi: Bypass "
+                                   "permissions'ni yoki botda «Barcha tasdiqlashlarni telefondan berish»ni yoqing",
+                             "en": "While locked, nobody can answer approval windows on the PC: turn on Bypass "
+                                   "permissions or \"Answer every approval from the phone\" in the bot",
+                             "ru": "При блокировке окна подтверждения на компьютере никто не нажмёт: включите Bypass "
+                                   "permissions или «Отвечать на все запросы с телефона» в боте"},
+})
+
+# UI review fixes: translated dialog buttons, empty states, validation and file limits
+STRINGS.update({
+    "btn.confirm": {"uz": "Tasdiqlash", "en": "Confirm", "ru": "Подтвердить"},
+    "btn.loosen": {"uz": "Baribir saqlash", "en": "Save anyway", "ru": "Всё равно сохранить"},
+    "btn.close": {"uz": "Yopish", "en": "Close", "ru": "Закрыть"},
+    "app.already_running": {"uz": "Dictator allaqachon ishlayapti (tray'ga qarang).",
+                            "en": "Dictator is already running (look in the tray).",
+                            "ru": "Dictator уже запущен (посмотрите в трее)."},
+    "agent.reset_confirm": {"uz": "Agent to'xtatiladi va uning suhbatlari hamda o'rgangan narsalari o'chiriladi. "
+                                  "O'rnatilgan agent, sozlamalar va maxfiy kalitlar qoladi.",
+                            "en": "The agent stops and its conversations and learned state are deleted. The "
+                                  "installed agent, settings and secrets stay.",
+                            "ru": "Агент остановится, его разговоры и накопленное состояние будут удалены. "
+                                  "Установленный агент, настройки и секреты останутся."},
+    "secrets.bad_name": {"uz": "Nom faqat lotin harflari, raqamlar va _ dan iborat bo'lsin va raqam bilan "
+                               "boshlanmasin (masalan GITHUB_TOKEN).",
+                         "en": "Use only Latin letters, digits and _, not starting with a digit (e.g. GITHUB_TOKEN).",
+                         "ru": "Только латинские буквы, цифры и _, не начиная с цифры (например GITHUB_TOKEN)."},
+    "secrets.remove_confirm": {"uz": "«{name}» kaliti o'chirilsinmi? Agent uni boshqa ishlata olmaydi.",
+                               "en": "Remove the secret “{name}”? The agent can no longer use it.",
+                               "ru": "Удалить секрет «{name}»? Агент больше не сможет его использовать."},
+    "secrets.empty": {"uz": "Hali kalit yo'q. «Qo'shish» bilan birinchisini kiriting — masalan GITHUB_TOKEN.",
+                      "en": "No secrets yet. Use Add to enter the first one — for example GITHUB_TOKEN.",
+                      "ru": "Секретов пока нет. Нажмите «Добавить», чтобы ввести первый — например GITHUB_TOKEN."},
+    "mem.empty": {"uz": "Hali hech narsa eslab qolinmagan. Agent suhbatlardan o'zi eslab qoladi yoki «Qo'shish» "
+                        "bilan o'zingiz kiriting.",
+                  "en": "Nothing remembered yet. The agent learns from your chats, or use Add to enter a fact.",
+                  "ru": "Пока ничего не запомнено. Агент учится из разговоров, или нажмите «Добавить»."},
+    "mem.empty_filtered": {"uz": "Bu filtr bo'yicha hech narsa topilmadi.", "en": "Nothing matches this filter.",
+                           "ru": "По этому фильтру ничего не найдено."},
+    "chat.files_skipped": {"uz": "Bu fayllar qo'shilmadi (bir xabarga ko'pi bilan {n} ta fayl, jami {mb} MB): "
+                                 "{names}",
+                           "en": "These files weren't attached (at most {n} files, {mb} MB in total per message): "
+                                 "{names}",
+                           "ru": "Эти файлы не прикреплены (не больше {n} файлов и {mb} МБ на сообщение): {names}"},
+    "lang.restart_now": {"uz": "Hozir qayta ochish", "en": "Restart now", "ru": "Перезапустить сейчас"},
+    "lang.later": {"uz": "Keyinroq", "en": "Later", "ru": "Позже"},
+})
+
+# deep memory on this PC
+STRINGS.update({
+    "mem.deep.local": {"uz": "Chuqur xotirani shu kompyuterda ishga tushirish (Hindsight + PostgreSQL)",
+                       "en": "Run deep memory on this PC (Hindsight + PostgreSQL)",
+                       "ru": "Запускать глубокую память на этом компьютере (Hindsight + PostgreSQL)"},
+    "mem.deep.restart": {"uz": "Qayta ishga tushirish", "en": "Restart", "ru": "Перезапустить"},
+    "mem.deep.local.installing": {"uz": "Chuqur xotira o'rnatilmoqda… (birinchi marta bir necha daqiqa)",
+                                  "en": "Installing deep memory… (a few minutes the first time)",
+                                  "ru": "Устанавливается глубокая память… (в первый раз несколько минут)"},
+    "mem.deep.local.starting": {"uz": "Chuqur xotira ishga tushmoqda… (birinchi marta modellar yuklanadi)",
+                                "en": "Starting deep memory… (the first time downloads its models)",
+                                "ru": "Запуск глубокой памяти… (в первый раз загружаются модели)"},
+    "mem.deep.local.failed": {"uz": "Chuqur xotira ishga tushmadi.", "en": "Deep memory didn't start.",
+                              "ru": "Глубокая память не запустилась."},
+    "mem.deep.local.stopped": {"uz": "Chuqur xotira to'xtatilgan.", "en": "Deep memory is stopped.",
+                               "ru": "Глубокая память остановлена."},
+    "mem.deep.local.off": {"uz": "Chuqur xotira o'chiq. Yuqoridagi belgini yoqing.",
+                           "en": "Deep memory is off. Turn on the switch above.",
+                           "ru": "Глубокая память выключена. Включите переключатель выше."},
+})
+
+# Settings in one place, the setup guide, conversations from the bot and other apps
+STRINGS.update({
+    "page.settings": {"uz": "Sozlamalar", "en": "Settings", "ru": "Настройки"},
+    "settings.group.agent": {"uz": "Agent", "en": "Agent", "ru": "Агент"},
+    "settings.group.connections": {"uz": "Ulanishlar", "en": "Connections", "ru": "Подключения"},
+    "settings.group.computer": {"uz": "Shu kompyuter", "en": "This PC", "ru": "Этот компьютер"},
+    "settings.group.app": {"uz": "Ilova", "en": "App", "ru": "Приложение"},
+    "settings.setup.title": {"uz": "Sozlashni yakunlang", "en": "Finish setting up", "ru": "Завершите настройку"},
+    "settings.setup.progress": {"uz": "{total} ta qadamdan {done} tasi bajarildi", "en": "{done} of {total} steps done",
+                                "ru": "Выполнено шагов: {done} из {total}"},
+    "settings.setup.open": {"uz": "Sozlash yo'riqnomasi", "en": "Setup guide", "ru": "Мастер настройки"},
+    "settings.setup.sub": {"uz": "Hammasini qadamma-qadam sozlash", "en": "Set everything up step by step",
+                           "ru": "Пошаговая настройка всего"},
+    "home.step.telegram": {"uz": "Telegram akkauntini ulang (ixtiyoriy)",
+                           "en": "Connect your Telegram account (optional)",
+                           "ru": "Подключите аккаунт Telegram (необязательно)"},
+    "home.step.dictation": {"uz": "Diktovkani yoqing (ixtiyoriy)", "en": "Turn on dictation (optional)",
+                            "ru": "Включите диктовку (необязательно)"},
+    "guide.optional": {"uz": "ixtiyoriy", "en": "optional", "ru": "необязательно"},
+    "guide.step": {"uz": "{n}-qadam, jami {total}", "en": "Step {n} of {total}", "ru": "Шаг {n} из {total}"},
+    "guide.back": {"uz": "Orqaga", "en": "Back", "ru": "Назад"},
+    "guide.skip": {"uz": "O'tkazib yuborish", "en": "Skip", "ru": "Пропустить"},
+    "guide.next": {"uz": "Keyingi", "en": "Next", "ru": "Далее"},
+    "guide.later": {"uz": "Keyinroq sozlayman", "en": "Set up later", "ru": "Настрою позже"},
+    "guide.start": {"uz": "Boshlash", "en": "Get started", "ru": "Начать"},
+    "guide.finish": {"uz": "Chatni ochish", "en": "Open the chat", "ru": "Открыть чат"},
+    "guide.close": {"uz": "Yo'riqnomani yopish", "en": "Close the guide", "ru": "Закрыть мастер"},
+    "guide.short.model": {"uz": "Model", "en": "Model", "ru": "Модель"},
+    "guide.short.agent": {"uz": "Agent", "en": "Agent", "ru": "Агент"},
+    "guide.short.telegram": {"uz": "Telegram", "en": "Telegram", "ru": "Telegram"},
+    "guide.short.bot": {"uz": "Bot", "en": "Bot", "ru": "Бот"},
+    "guide.short.dictation": {"uz": "Diktovka", "en": "Dictation", "ru": "Диктовка"},
+    "guide.welcome.title": {"uz": "Dictator'ga xush kelibsiz", "en": "Welcome to Dictator",
+                            "ru": "Добро пожаловать в Dictator"},
+    "guide.welcome.text": {"uz": "Dictator — kompyuteringizda ishlaydigan AI agent. Uni quyidagi qadamlar bilan "
+                                 "sozlaymiz. Ixtiyoriy qadamlarni o'tkazib yuborib, keyinroq Menyu → Sozlamalar'da "
+                                 "qilishingiz mumkin.",
+                           "en": "Dictator is an AI agent that works on your PC. Let's set it up in the steps below. "
+                                 "You can skip the optional ones and do them later in Menu → Settings.",
+                           "ru": "Dictator — ИИ-агент, который работает на вашем компьютере. Настроим его по шагам "
+                                 "ниже. Необязательные шаги можно пропустить и сделать позже в Меню → Настройки."},
+    "guide.welcome.language": {"uz": "Interfeys tili", "en": "Interface language", "ru": "Язык интерфейса"},
+    "guide.what.model": {"uz": "Agent qaysi sun'iy intellekt bilan ishlaydi: provayder va API kalit "
+                               "(yoki ChatGPT obunasi).",
+                         "en": "Which AI the agent thinks with: a provider and its API key (or a ChatGPT plan).",
+                         "ru": "Какой ИИ использует агент: провайдер и API-ключ (или подписка ChatGPT)."},
+    "guide.what.agent": {"uz": "Agent ishlaydigan alohida muhit; Dictator uni o'zi tayyorlaydi.",
+                         "en": "The separate place where the agent works; Dictator prepares it for you.",
+                         "ru": "Отдельная среда, где работает агент; Dictator подготовит её сам."},
+    "guide.what.telegram": {"uz": "Agent Telegram akkauntingizda xabarlarni o'qishi va yuborishi uchun.",
+                            "en": "So the agent can read and send messages in your Telegram account.",
+                            "ru": "Чтобы агент мог читать и отправлять сообщения в вашем Telegram."},
+    "guide.what.bot": {"uz": "Telefoningizdan, istalgan joydan agentga vazifa berish uchun.",
+                       "en": "To give the agent tasks from your phone, from anywhere.",
+                       "ru": "Чтобы давать агенту задания с телефона, откуда угодно."},
+    "guide.what.dictation": {"uz": "Istalgan dasturda gapirib yozish.", "en": "Type by voice in any app.",
+                             "ru": "Голосовой ввод в любом приложении."},
+    "guide.why.model": {"uz": "Provayderni tanlang, API kalitini kiriting va «Saqlash»ni bosing. ChatGPT obunangiz "
+                              "bo'lsa, «ChatGPT obunasi»ni tanlab, kirish tugmasini bosing. Kalit shu kompyuterda "
+                              "saqlanadi.",
+                        "en": "Pick a provider, paste its API key and press Save. With a ChatGPT plan, choose "
+                              "\u201cChatGPT plan\u201d and sign in instead. The key stays on this PC.",
+                        "ru": "Выберите провайдера, вставьте API-ключ и нажмите «Сохранить». Если у вас подписка "
+                              "ChatGPT, выберите её и войдите. Ключ хранится на этом компьютере."},
+    "guide.why.agent": {"uz": "Agent ishlash rejimini tanlang. Model saqlangach agent o'zi ishga tushadi; birinchi "
+                              "marta tayyorlanish bir necha daqiqa olishi mumkin. Holat «Tayyor» bo'lgach keyingi "
+                              "qadamga o'ting.",
+                        "en": "Choose how the agent runs. It starts by itself once the model is saved; the first "
+                              "start can take a few minutes. Go on when the status says Ready.",
+                        "ru": "Выберите режим работы агента. Он запустится сам после сохранения модели; первый "
+                              "запуск может занять несколько минут. Продолжайте, когда статус станет «Готов»."},
+    "guide.why.telegram": {"uz": "Telefon raqamingizni va Telegram yuborgan kodni kiriting. Shundan keyin agent "
+                                 "sizning nomingizdan Telegram'da ishlay oladi; unga nimaga ruxsat berilishini shu "
+                                 "sahifada belgilaysiz.",
+                           "en": "Enter your phone number and the code Telegram sends. The agent can then work in "
+                                 "Telegram on your behalf; you decide what it may do on this page.",
+                           "ru": "Введите номер телефона и код от Telegram. После этого агент сможет работать в "
+                                 "Telegram от вашего имени; что ему разрешено, вы решаете на этой странице."},
+    "guide.why.bot": {"uz": "@BotFather'da bot yarating, tokenini shu yerga kiriting, botni yoqing va pastdagi kod "
+                            "bilan uni o'zingizga bog'lang. Keyin agentga telefoningizdan yozasiz.",
+                      "en": "Create a bot with @BotFather, paste its token here, turn the bot on and pair it with you "
+                            "using the code below. Then you can message the agent from your phone.",
+                      "ru": "Создайте бота в @BotFather, вставьте токен сюда, включите бота и привяжите его к себе "
+                            "кодом ниже. После этого можно писать агенту с телефона."},
+    "guide.why.dictation": {"uz": "Diktovkani yoqing va tezkor tugmani tanlang. Tugmani bosib gapiring — matn kursor "
+                                  "turgan joyga yoziladi.",
+                            "en": "Turn dictation on and choose a shortcut. Press it and speak — the text is typed "
+                                  "where the cursor is.",
+                            "ru": "Включите диктовку и выберите сочетание клавиш. Нажмите его и говорите — текст "
+                                  "появится там, где курсор."},
+    "guide.done.title": {"uz": "Hammasi tayyor", "en": "You're all set", "ru": "Всё готово"},
+    "guide.done.almost": {"uz": "Deyarli tayyor", "en": "Almost there", "ru": "Почти готово"},
+    "guide.done.text": {"uz": "Agentga birinchi vazifani chatda yozing. Sozlamalar doim Menyu → Sozlamalar'da.",
+                        "en": "Write your first task to the agent in the chat. Settings are always in Menu → Settings.",
+                        "ru": "Напишите агенту первое задание в чате. Настройки всегда в Меню → Настройки."},
+    "guide.done.pending": {"uz": "Hali qilinmagan: {items}.", "en": "Not done yet: {items}.",
+                           "ru": "Ещё не сделано: {items}."},
+    "chat.src.bot": {"uz": "Telegram bot", "en": "Telegram bot", "ru": "Telegram-бот"},
+    "chat.src.bot_note": {"uz": "Bu suhbat Telegram bot orqali bo'lgan. Shu yerdan davom ettirsangiz, agent avvalgi "
+                                "gaplarni eslaydi; javob shu oynada chiqadi, Telegramga yuborilmaydi.",
+                          "en": "This conversation happened through the Telegram bot. Continue it here and the agent "
+                                "remembers what was said; replies show in this window, not in Telegram.",
+                          "ru": "Этот разговор шёл через Telegram-бота. Продолжите его здесь — агент помнит "
+                                "сказанное; ответы появятся в этом окне, а не в Telegram."},
+    "chat.src.api_note": {"uz": "Bu suhbat boshqa ilova orqali bo'lgan. Shu yerdan davom ettirishingiz mumkin — agent "
+                                "avvalgi gaplarni eslaydi.",
+                          "en": "This conversation happened in another app. You can continue it here — the agent "
+                                "remembers what was said.",
+                          "ru": "Этот разговор шёл в другом приложении. Его можно продолжить здесь — агент помнит "
+                                "сказанное."},
 })
 
 _lang = "uz"

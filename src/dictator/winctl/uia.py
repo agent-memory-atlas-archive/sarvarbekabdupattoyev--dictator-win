@@ -281,9 +281,9 @@ class UIADriver:
         return {"displays": out}
 
     def _cmd_status(self, parsed: Parsed, stdin: str | None) -> dict[str, Any]:
-        from .winutil import is_elevated, secure_desktop_active
+        from .winutil import is_elevated, secure_desktop_active, session_locked
         return {"platform": "windows", "backend": "UI Automation", "version": VERSION,
-                "dictator_elevated": is_elevated(), "secure_desktop": secure_desktop_active(),
+                "dictator_elevated": is_elevated(), "secure_desktop": secure_desktop_active(), "pc_locked": session_locked(),
                 "physical_mouse": False}
 
     def _cmd_permissions(self, parsed: Parsed, stdin: str | None) -> dict[str, Any]:
@@ -713,6 +713,9 @@ class UIADriver:
         return {"pressed": chord, "input": "keyboard"}
 
     def _front(self, hwnd: int) -> None:
+        from .winutil import session_locked
+        if session_locked():
+            raise DesktopError(LOCKED_KEYBOARD, retry="safe")
         import win32con  # type: ignore[import-not-found]
         import win32gui  # type: ignore[import-not-found]
         if win32gui.GetForegroundWindow() == hwnd:
@@ -1073,7 +1076,15 @@ class _INPUT(ctypes.Structure):
     _fields_ = [("type", wintypes.DWORD), ("u", _INPUTUNION)]
 
 
+LOCKED_KEYBOARD = ("the PC is locked, so keyboard input is off (keys would go to the lock screen); use UI "
+                   "Automation actions instead (click, set-value, type into a value field, select, toggle, "
+                   "expand, scroll), or Chrome, PowerShell and files")
+
+
 def _send(inputs: list[_INPUT]) -> None:
+    from .winutil import session_locked
+    if session_locked():   # keys would land in the lock screen's password box
+        raise DesktopError(LOCKED_KEYBOARD, retry="safe")
     arr = (_INPUT * len(inputs))(*inputs)
     sent = ctypes.windll.user32.SendInput(len(inputs), arr, ctypes.sizeof(_INPUT))
     if sent != len(inputs):

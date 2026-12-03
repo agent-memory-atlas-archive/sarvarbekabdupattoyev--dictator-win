@@ -43,6 +43,27 @@ class ChatHistory:
     def clear(self, chat: str) -> None:
         self._store(chat).replace([])
 
+    def chats(self, prefix: str = "local-") -> list[tuple[str, float]]:
+        """Chats with a saved history whose id starts with `prefix`, newest activity first: [(chat, epoch)]."""
+        out: list[tuple[str, float]] = []
+        if not self.folder.is_dir():
+            return out
+        for f in self.folder.glob(f"{_safe(prefix)}*.json"):
+            if f.name.endswith(".tmp"):
+                continue
+            items = self.messages(f.stem)
+            if items:
+                out.append((f.stem, float(items[-1].get("at") or f.stat().st_mtime)))
+        return sorted(out, key=lambda x: x[1], reverse=True)
+
+    def delete(self, chat: str) -> None:
+        """Forget a chat entirely (its file goes too)."""
+        path = self.folder / f"{_safe(chat)}.json"
+        try:
+            path.unlink(missing_ok=True)
+        except OSError:
+            self.clear(chat)
+
     def seed(self, chat: str, exclude_last_user: bool = True) -> str:
         """The recent conversation as plain text, newest last, at most SEED_BYTES."""
         items = self.messages(chat)

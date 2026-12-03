@@ -244,6 +244,7 @@ dependencies = [
     { name = "keyring" },
     { name = "pywin32", marker = "sys_platform == 'win32'" },
     { name = "pyyaml" },
+    { name = "truststore" },
 ]
 
 [package.optional-dependencies]
@@ -348,6 +349,7 @@ requires-dist = [
     { name = "sounddevice", marker = "extra == 'dictation'", specifier = ">=0.5" },
     { name = "soxr", marker = "extra == 'dictation'", specifier = ">=0.3" },
     { name = "telethon", marker = "extra == 'telegram'", specifier = ">=1.37" },
+    { name = "truststore", specifier = ">=0.9" },
     { name = "truststore", marker = "extra == 'dictation'", specifier = ">=0.9" },
     { name = "uiautomation", marker = "sys_platform == 'win32' and extra == 'winctl'", specifier = ">=2.0.20" },
     { name = "winrt-runtime", marker = "sys_platform == 'win32' and extra == 'memory'", specifier = ">=2.3" },

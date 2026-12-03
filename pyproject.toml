@@ -12,6 +12,7 @@ dependencies = [
     "cryptography>=43",
     "pywin32>=306; sys_platform == 'win32'",
     "keyring>=25",
+    "truststore>=0.9",
 ]
 
 # Each area owns one group. A session working on an area adds its dependencies

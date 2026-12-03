@@ -1,7 +1,7 @@
 """✅ / ✖️ confirmations in the owner DM (port of TelegramBotConfirm.swift, study 04 §14).
 
 `BotDesk` is the `ApprovalDesk` named "bot" that `core.approvals.ApprovalCenter` races against the app's own dialog:
-the first answer wins. Only `contracts.REMOTE_KINDS` are answerable here, never "Always". A card's buttons stay up
+the first answer wins. Only `contracts.REMOTE_KINDS` are answerable here (all but COMPUTER_ONLY_KINDS when the owner allows it), never "Always". A card's buttons stay up
 to the request's lifetime (at most 12 h); asking again with the same request id re-attaches to the posted card
 (a tap made in between is returned) and never posts twice.
 
@@ -17,7 +17,7 @@ import time
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
-from ...contracts import BOT_CHAT, REMOTE_KINDS, ConfirmRequest, ConfirmResult
+from ...contracts import BOT_CHAT, COMPUTER_ONLY_KINDS, REMOTE_KINDS, ConfirmRequest, ConfirmResult
 from . import fmt
 from .api import APIError, BotAPI
 from .fmt import Formatted
@@ -79,6 +79,10 @@ class BotDesk:
         self.questions: dict[str, Question] = {}      # token -> question
         self.by_request: dict[str, str] = {}          # request id -> token
 
+    def accepts(self, request: ConfirmRequest) -> bool:
+        """Also take computer-only requests when the owner turned on approvals from the phone."""
+        return bool(getattr(self.runner, "approve_all", False)) and request.kind not in COMPUTER_ONLY_KINDS
+
     # --- ApprovalDesk ---
     async def ask(self, request: ConfirmRequest) -> ConfirmResult | None:
         self._prune()
@@ -116,8 +120,9 @@ class BotDesk:
     # --- posting ---
     def can_ask(self, request: ConfirmRequest) -> bool:
         r = self.runner
-        return (request.kind in REMOTE_KINDS and r.is_running and r.owner is not None
-                and (r.turn_running or request.chat == BOT_CHAT) and not r.lockdown())
+        everything = self.accepts(request)
+        return ((request.kind in REMOTE_KINDS or everything) and r.is_running and r.owner is not None
+                and (r.turn_running or request.chat == BOT_CHAT or everything) and not r.lockdown())
 
     def _post(self, request: ConfirmRequest) -> Question | None:
         r = self.runner
@@ -240,7 +245,8 @@ class NoticeDesk:
 
     async def ask(self, request: ConfirmRequest) -> ConfirmResult | None:
         r = self.runner
-        remote = request.remote_ok and request.kind in REMOTE_KINDS
+        remote = (request.remote_ok and request.kind in REMOTE_KINDS) or (
+            bool(getattr(r, "approve_all", False)) and request.kind not in COMPUTER_ONLY_KINDS)
         if not remote:
             await r.note_confirmation(request.title)
         return None

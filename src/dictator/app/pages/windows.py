@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -24,7 +25,7 @@ from ...core.harness import Harness
 from ..bridge import Bridge
 from ..i18n import STRINGS, tr
 from ..window import page_title
-from .common import confirm, error_text, hint, note_label, run_blocking, scrolled, show_note, unavailable
+from .common import confirm, error_text, hint, note_label, run, run_blocking, scrolled, show_note, unavailable
 
 RULES = ("allow", "confirm", "deny")
 ORDER = {"deny": 0, "confirm": 1, "allow": 2}
@@ -69,6 +70,38 @@ class WindowsPage(QWidget):
         pl.addWidget(self.perm_note)
         lay.addWidget(perm_box)
 
+        self.chrome = self.h.components.get("chrome")
+        if self.chrome is not None:
+            chrome_box = QGroupBox(tr("win.chrome.title"))
+            cl = QVBoxLayout(chrome_box)
+            cl.addWidget(hint(tr("win.chrome.hint")))
+            self.chrome_on = QCheckBox(tr("win.chrome.enable"))
+            self.chrome_on.setChecked(self.chrome.enabled())
+            self.chrome_on.toggled.connect(self.toggle_chrome)
+            cl.addWidget(self.chrome_on)
+            crow = QHBoxLayout()
+            self.chrome_test = QPushButton(tr("win.chrome.test"))
+            self.chrome_test.clicked.connect(self.test_chrome)
+            crow.addWidget(self.chrome_test)
+            crow.addStretch()
+            cl.addLayout(crow)
+            self.chrome_note = note_label()
+            cl.addWidget(self.chrome_note)
+            lay.addWidget(chrome_box)
+            self._chrome_state()
+
+        locked_box = QGroupBox(tr("win.locked.title"))
+        kl = QVBoxLayout(locked_box)
+        kl.addWidget(hint(tr("win.locked.hint")))
+        self.work_locked = QCheckBox(tr("win.locked.enable"))
+        self.work_locked.toggled.connect(self.toggle_work_locked)
+        kl.addWidget(self.work_locked)
+        self.locked_checks = QLabel()
+        self.locked_checks.setWordWrap(True)
+        self.locked_checks.setTextFormat(Qt.TextFormat.RichText)
+        kl.addWidget(self.locked_checks)
+        lay.addWidget(locked_box)
+
         sys_box = QGroupBox(tr("win.system.title"))
         sl = QVBoxLayout(sys_box)
         self.login = QCheckBox(tr("win.login"))
@@ -101,6 +134,40 @@ class WindowsPage(QWidget):
         outer.setContentsMargins(0, 0, 0, 0)
         outer.addWidget(scrolled(inner))
         self.load()
+        self.refresh_locked()
+
+    # --- Chrome ---
+    def _chrome_state(self) -> None:
+        missing = []
+        if not self.chrome.installed():
+            missing.append("Google Chrome")
+        if not self.chrome.node():
+            missing.append("Node.js")
+        if missing:
+            show_note(self.chrome_note, tr("win.chrome.missing", what=", ".join(missing)), False)
+        self.chrome_test.setEnabled(self.chrome.enabled() and not missing)
+
+    def toggle_chrome(self, on: bool) -> None:
+        try:
+            self.chrome.enable(on)
+        except Exception as e:  # noqa: BLE001
+            show_note(self.chrome_note, error_text(e), False)
+            return
+        self.h.log("winctl", f"Chrome for the agent {'on' if on else 'off'}")
+        show_note(self.chrome_note, tr("win.chrome.on") if on else tr("win.chrome.off"), True if on else None)
+        self._chrome_state()
+
+    def test_chrome(self) -> None:
+        self.chrome_test.setEnabled(False)
+        show_note(self.chrome_note, tr("win.chrome.testing"))
+
+        def done(result: Any) -> None:
+            self.chrome_test.setEnabled(True)
+            if isinstance(result, BaseException):
+                show_note(self.chrome_note, tr("win.chrome.failed", error=error_text(result)), False)
+            else:
+                show_note(self.chrome_note, tr("win.chrome.ready", n=result), True)
+        run(self.bridge, self, self.chrome.check(), done)
 
     # --- permissions ---
     def load(self) -> None:
@@ -140,7 +207,7 @@ class WindowsPage(QWidget):
         loosening = ((enabled and not current.enabled) or (drives and not current.data_drives)
                      or any(ORDER.get(rule, 0) > ORDER.get(current.scripts.get(name, "deny"), 0)
                             for name, rule in wanted.items()))
-        if loosening and not confirm(self, tr("loosen.confirm")):
+        if loosening and not confirm(self, tr("loosen.confirm"), tr("btn.loosen"), danger=True):
             self.load()
             return
 
@@ -160,14 +227,14 @@ class WindowsPage(QWidget):
         self.load()
 
     def reset(self) -> None:
-        if not confirm(self, tr("win.perm.reset_confirm")):
+        if not confirm(self, tr("win.perm.reset_confirm"), tr("win.perm.reset")):
             return
         try:
             before = self.winctl.load_permissions()
             after = type(before)()
             loosening = (after.enabled and not before.enabled) or any(
                 ORDER.get(r, 0) > ORDER.get(before.scripts.get(n, "deny"), 0) for n, r in after.scripts.items())
-            if loosening and not confirm(self, tr("loosen.confirm")):
+            if loosening and not confirm(self, tr("loosen.confirm"), tr("btn.loosen"), danger=True):
                 return
             self.winctl.permissions.change(lambda p: p.apply(["reset"]))
         except Exception as e:  # noqa: BLE001
@@ -211,6 +278,53 @@ class WindowsPage(QWidget):
         except Exception as e:  # noqa: BLE001
             show_note(self.note, error_text(e), False)
 
+    # --- work while locked ---
+    def toggle_work_locked(self, on: bool) -> None:
+        if self._loading:
+            return
+        if on:   # both switches below do the work (and keep their own notes)
+            self.keep_awake.setChecked(True)
+            self.login.setChecked(True)
+        else:
+            self.keep_awake.setChecked(False)
+        self.refresh_locked()
+
+    def refresh_locked(self) -> None:
+        from ...winctl.power import readiness
+
+        def show(r: Any) -> None:
+            if isinstance(r, BaseException):
+                self.locked_checks.setText(error_text(r))
+                return
+            ok, warn = "<span style='color:#4fae4e'>✔</span>", "<span style='color:#e08a00'>⚠</span>"
+            sleep = r.get("sleep_after_s")
+            lines = []
+            if r["keep_awake"]:
+                lines.append(f"{ok} {tr('win.locked.awake')}")
+            elif sleep == 0:
+                lines.append(f"{ok} {tr('win.locked.never_sleeps')}")
+            else:
+                mins = (sleep or 0) // 60
+                lines.append(f"{warn} {tr('win.locked.sleeps', n=mins) if sleep else tr('win.locked.may_sleep')}")
+            lines.append(f"{ok if r['launch_at_login'] else warn} "
+                         f"{tr('win.locked.autostart') if r['launch_at_login'] else tr('win.locked.no_autostart')}")
+            lines.append(f"{ok} {tr('win.locked.works')}")
+            lines.append(f"{warn} {tr('win.locked.keyboard')}")
+            if r.get("laptop"):
+                lines.append(f"{warn} {tr('win.locked.lid')}")
+            lines.append(f"{warn} {tr('win.locked.reboot')}")
+            bypass = getattr(self.h, "bypass_permissions", lambda: False)()
+            bot = self.h.components.get("bot")
+            if not bypass and not getattr(bot, "approve_all", False):
+                lines.append(f"{warn} {tr('win.locked.approvals')}")
+            self.locked_checks.setText("<br>".join(lines))
+            self._loading = True
+            self.work_locked.setChecked(bool(r["keep_awake"] and r["launch_at_login"]))
+            self._loading = False
+
+        login = bool(self.login.isChecked())
+        run_blocking(self.bridge, self, readiness, bool(self.keep_awake.isChecked()), login, on_done=show)
+
     def toggle_keep_awake(self, on: bool) -> None:
         if self._loading:
             return
@@ -221,6 +335,8 @@ class WindowsPage(QWidget):
             show_note(self.note, error_text(e), False)
             return
         self.h.log("settings", f"keep awake {'on' if on else 'off'}")
+        if hasattr(self, "locked_checks"):
+            self.refresh_locked()
         show_note(self.note, tr("ui.saved"), True)
 
     def test_toast(self) -> None:

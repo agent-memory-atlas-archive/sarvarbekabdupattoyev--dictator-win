@@ -96,6 +96,7 @@ class ProxyServer:
         self.port: int | None = None
         self.relay_token = ""
         self.root_token = ""
+        self.llm_tokens: set[str] = set()     # extra long-lived tokens for /llm/ only (local Hindsight)
         self.rotate_tokens()
         self._runner: web.AppRunner | None = None
         self._client: aiohttp.ClientSession | None = None
@@ -322,6 +323,9 @@ class ProxyServer:
             return False
         if root:
             return hmac.compare_digest(given.encode(), self.root_token.encode())
+        if request.path.startswith("/llm/") and any(hmac.compare_digest(given.encode(), t.encode())
+                                                    for t in self.llm_tokens):
+            return True
         return hmac.compare_digest(given.encode(), self.relay_token.encode()) or \
             hmac.compare_digest(given.encode(), self.root_token.encode())
 

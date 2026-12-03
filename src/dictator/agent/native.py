@@ -193,7 +193,7 @@ class NativeRuntime(AgentRuntime):
             ("agent.auto_recovery_cycles", "0" if chatgpt else "5"),
             ("API_SERVER_KEY", self.api_key), ("API_SERVER_HOST", "127.0.0.1"),
             ("API_SERVER_PORT", str(self.api_port)),
-            ("approvals.mode", "off" if cfg.autoApprove else "manual"),
+            ("approvals.mode", "off" if cfg.autoApprove or cfg.bypassPermissions else "manual"),
             ("memory.memory_enabled", "false"), ("memory.user_profile_enabled", "false"),
             ("plugins.hook_callback_timeout", str(gb.GUARD_HOOK_TIMEOUT)),
             ("plugins.enabled", "[harness-web, harness-guard, harness-context]" if cfg.internet

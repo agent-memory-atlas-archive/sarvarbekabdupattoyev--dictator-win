@@ -37,7 +37,16 @@ class Bridge(QObject):
         self._call.emit(fn)
 
     def run_async(self, coro: Coroutine[Any, Any, Any], on_done: Callable[[Any], None] | None = None) -> None:
-        fut = self.h.submit(coro)
+        """Never raises into the Qt slot that called it: with the harness loop down (starting up, quitting) the
+        coroutine is dropped and on_done gets the error instead."""
+        try:
+            fut = self.h.submit(coro)
+        except RuntimeError as e:
+            coro.close()
+            self.h.log("ui", f"background call skipped: {e}")
+            if on_done is not None:
+                self.ui(lambda error=e: on_done(error))
+            return
         if on_done is not None:
             def done(f) -> None:
                 try:

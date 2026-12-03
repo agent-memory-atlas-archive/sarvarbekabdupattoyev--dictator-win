@@ -39,7 +39,8 @@ class Harness:
         self.journal = Journal(self.paths.journal)
         self.secrets = SecretStore(self.paths.secrets)
         self.approvals = ApprovalCenter(RememberedAnswers(self.paths.state_file("remembered-answers.json")),
-                                        lockdown=lambda: self.config.lockdown)
+                                        lockdown=lambda: self.config.lockdown, bypass=self.bypass_permissions,
+                                        log=lambda m: self.log("bypass", m))
         self.status = Status()
 
         # Filled in by the areas' install() functions.
@@ -92,6 +93,27 @@ class Harness:
                 fn(self.status)
             except Exception:
                 pass
+
+    def bypass_permissions(self) -> bool:
+        """Bypass permissions is on (sealed: a hand edit of config.json can't turn it on; Lockdown wins)."""
+        seal = self.components.get("seal") if hasattr(self, "components") else None
+        if seal is not None:
+            try:
+                seal.check_config()
+            except Exception:  # noqa: BLE001 - an unreadable seal means "off"
+                return False
+        cfg = self.config
+        return bool(getattr(cfg, "bypassPermissions", False)) and not cfg.lockdown
+
+    def set_bypass_permissions(self, on: bool) -> None:
+        """App-side switch (re-seals config.json, so it sticks; a hand edit can't do the same)."""
+        seal = self.components.get("seal")
+        if seal is not None:
+            seal.save_config(bypassPermissions=bool(on))
+        else:
+            self.config_store.set(bypassPermissions=bool(on))
+        self.log("bypass", "bypass permissions " + ("ON: confirmations are approved without asking" if on
+                                                   else "off: confirmations ask again"))
 
     def log(self, category: str, message: str) -> None:
         self.journal.write(category, message)

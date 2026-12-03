@@ -28,7 +28,7 @@ from typing import Any, Protocol
 from ..contracts import ConfirmRequest, ConfirmResult
 from . import l10n
 from .policy import WindowsPermissions
-from .winutil import REFUSED_PROCESSES, is_elevated, secure_desktop_active
+from .winutil import REFUSED_PROCESSES, is_elevated, secure_desktop_active, session_locked
 
 OBSERVE_COMMANDS = ("snapshot", "find", "get", "is", "list-surfaces", "list-windows", "list-apps", "list-displays",
                     "status", "permissions", "version", "wait", "screenshot")
@@ -38,6 +38,11 @@ ACT_COMMANDS = ("click", "type", "set-value", "clear", "focus", "select", "toggl
                 "clipboard-clear", "list-notifications", "dismiss-notification", "dismiss-all-notifications",
                 "notification-action", "open-system-surface")
 REFUSED_FLAGS = ("--headed", "--screenshot", "--debug", "--trace", "--trace-strict")
+# Need the keyboard or the foreground window: off while the PC is locked (the rest is UI Automation patterns,
+# window messages and PrintWindow, which keep working on a locked session; Store apps may be suspended).
+KEYBOARD_COMMANDS = frozenset({"press", "right-click", "focus-window", "open-system-surface"})
+LOCKED_NOTE = ("The PC is locked: UI Automation actions work, keyboard input (press, right-click) doesn't, and "
+               "Microsoft Store apps (Calculator, Settings...) may be suspended until it is unlocked.")
 OWNED_FLAGS = ("--session", "--agent-id", "--multi-agent")
 STDIN_COMMANDS = ("type", "set-value", "clipboard-set")
 STDIN_FLAG = "--stdin"
@@ -340,6 +345,7 @@ class DesktopControl:
     own_pid: int = field(default_factory=os.getpid)
     self_elevated: Callable[[], bool] = is_elevated
     secure_desktop: Callable[[], bool] = secure_desktop_active
+    locked: Callable[[], bool | None] = session_locked
     timeout: float = TIMEOUT
     gate: AppGate | None = None
 
@@ -372,7 +378,12 @@ class DesktopControl:
         rule = perms.rule(name)
         if rule == "deny":
             raise DesktopError(f"the user does not allow {name} in Dictator")
-        if self.secure_desktop():
+        pc_locked = bool(self.locked())
+        if pc_locked and command in KEYBOARD_COMMANDS:
+            raise DesktopError(f"the PC is locked, so {command} (keyboard/foreground) is off; use UI Automation "
+                               "actions (click, set-value, select, toggle, expand, scroll) or Chrome, PowerShell "
+                               "and files until the user unlocks it", retry="safe")
+        if not pc_locked and self.secure_desktop():
             raise DesktopError("Windows is showing a secure screen (a UAC prompt or the lock screen); Dictator can't "
                                "see or use it", retry="safe")
         target = await self.driver.submit(lambda: self.driver.target(command, parsed))
@@ -385,10 +396,13 @@ class DesktopControl:
             raise DesktopError(f"the user does not allow {command} in Dictator")
         if acting and (act_rule == "confirm" or tainted):
             await self._approve(target, command, args, stdin, chat=chat, tainted=tainted)
-        self.log(f"{command} {target.app if target else ''}".rstrip())
+        self.log(f"{command} {target.app if target else ''}{' (PC locked)' if pc_locked else ''}".rstrip())
         try:
-            return await asyncio.wait_for(self.driver.submit(lambda: self.driver.run(command, parsed, stdin)),
-                                          self.timeout)
+            result = await asyncio.wait_for(self.driver.submit(lambda: self.driver.run(command, parsed, stdin)),
+                                            self.timeout)
+            if pc_locked and isinstance(result, dict):
+                result = {**result, "pc_locked": LOCKED_NOTE}
+            return result
         except TimeoutError:
             raise DesktopError(f"{command} didn't finish in {int(self.timeout)} s") from None
 

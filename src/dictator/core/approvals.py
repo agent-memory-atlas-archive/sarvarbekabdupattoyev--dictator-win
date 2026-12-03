@@ -37,10 +37,19 @@ class RememberedAnswers:
 
 
 class ApprovalCenter:
-    def __init__(self, remembered: RememberedAnswers, lockdown: callable = lambda: False):
+    def __init__(self, remembered: RememberedAnswers, lockdown: callable = lambda: False,
+                 bypass: callable = lambda: False, log: callable = lambda message: None):
         self.remembered = remembered
         self._lockdown = lockdown
+        self._bypass = bypass
+        self._log = log
         self.desks: list[ApprovalDesk] = []
+
+    def _bypass_on(self) -> bool:
+        try:
+            return bool(self._bypass()) and not self._lockdown()
+        except Exception:  # noqa: BLE001 - when in doubt, ask
+            return False
 
     def add_desk(self, desk: ApprovalDesk) -> None:
         self.desks.append(desk)
@@ -55,8 +64,12 @@ class ApprovalCenter:
         remembered = self.remembered.get(key) if request.allow_always else None
         if remembered == "declined" or (remembered == "approved" and not self._lockdown()):
             return ConfirmResult(answer=remembered, always=True, answered_by="remembered")  # type: ignore[arg-type]
+        if self._bypass_on():                    # a remembered "never" still wins
+            self._log(f"approved without asking ({request.kind}): {request.title[:160]}")
+            return ConfirmResult(answer="approved", answered_by="bypass")
 
-        desks = [d for d in self.desks if request.remote_ok or getattr(d, "name", "") != "bot"]
+        desks = [d for d in self.desks if request.remote_ok or getattr(d, "name", "") != "bot"
+                 or getattr(d, "accepts", lambda _r: False)(request)]
         if not desks:
             return ConfirmResult(answer="declined", answered_by="no-desk")
 

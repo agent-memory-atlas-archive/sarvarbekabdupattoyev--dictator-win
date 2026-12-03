@@ -7,6 +7,7 @@ key events into a binding with the package's ShortcutCapture.
 from __future__ import annotations
 
 import sys
+from html import escape
 from typing import Any
 
 from PySide6.QtCore import Qt, QTimer
@@ -14,6 +15,7 @@ from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
     QFormLayout,
+    QGridLayout,
     QGroupBox,
     QHBoxLayout,
     QLabel,
@@ -24,6 +26,7 @@ from PySide6.QtWidgets import (
 )
 
 from ...core.harness import Harness
+from .. import theme
 from ..bridge import Bridge
 from ..i18n import tr
 from ..window import page_title
@@ -138,15 +141,19 @@ class DictationPage(QWidget):
         for code, name in LANGUAGES:
             self.locale.addItem(name, code)
         ef.addRow(tr("dict.lang.main"), self.locale)
-        lrow = QHBoxLayout()
+        # a grid, not one row: seven switches side by side made the page wider than the window (cut-off text and a
+        # horizontal scroll bar)
+        lgrid = QGridLayout()
+        lgrid.setHorizontalSpacing(18)
+        lgrid.setVerticalSpacing(2)
         self.lang_checks: dict[str, QCheckBox] = {}
-        for code, name in LANGUAGES:
+        for i, (code, name) in enumerate(LANGUAGES):
             cb = QCheckBox(name)
             self.lang_checks[code] = cb
-            lrow.addWidget(cb)
-        lrow.addStretch()
+            lgrid.addWidget(cb, i // 3, i % 3)
+        lgrid.setColumnStretch(3, 1)
         lcol = QVBoxLayout()
-        lcol.addLayout(lrow)
+        lcol.addLayout(lgrid)
         lcol.addWidget(hint(tr("dict.lang.hint")))
         ef.addRow(tr("dict.lang.extra"), lcol)
         lay.addWidget(eng_box)
@@ -218,6 +225,7 @@ class DictationPage(QWidget):
         self._unsubscribe = service.on_status(lambda st: bridge.ui(lambda: self.show_status(st) if alive(self)
                                                                     else None))
         self.destroyed.connect(lambda *_, u=self._unsubscribe, svc=service: _cleanup(u, svc))
+        theme.signals.changed.connect(lambda _c: alive(self) and self.show_status(service.status))
         self.show_status(service.status)
 
     # --- settings ---
@@ -300,14 +308,15 @@ class DictationPage(QWidget):
             extra.append(f"{st.model} · {st.device}" if getattr(st, "device", "") else st.model)
         if getattr(st, "languages", None):
             extra.append(", ".join(st.languages))
-        text = f"<b>{line}</b>"
+        text = f"<b>{escape(line)}</b>"
         if detail:
-            text += f"<br><span style='color:#e03131'>{detail}</span>"
+            text += f"<br><span style='color:#e03131'>{escape(detail)}</span>"
         if extra:
-            text += f"<br><span style='{muted_style()}'>{' · '.join(extra)}</span>"
+            text += f"<br><span style='{muted_style()}'>{escape(' · '.join(extra))}</span>"
         last = getattr(st, "last_text", "")
         if last:
-            text += f"<br>{tr('dict.last')}: «{last[:160]}»"
+            text += f"<br>{tr('dict.last')}: «{escape(last[:160])}»"
+        self.status.setTextFormat(Qt.TextFormat.RichText)
         self.status.setText(text)
         live = getattr(st, "state", "off") in LIVE_STATES
         self.test_btn.setEnabled(live)

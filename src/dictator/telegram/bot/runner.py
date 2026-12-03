@@ -44,7 +44,7 @@ CONFLICT_MEMORY = 3 * 3600.0
 ALBUM_GAP = 0.8
 ALBUM_POLL = 1
 TYPING_INTERVAL = 4.5
-REPLY_WAIT = 900.0
+REPLY_WAIT = 3600.0
 
 
 class _Cancelled(Exception):
@@ -144,6 +144,15 @@ class TelegramBotRunner:
             return False
 
     @property
+    def approve_all(self) -> bool:
+        """The owner answers every approval (PowerShell, apps, browser, scripts…) from the phone."""
+        return self.settings.value.get("approveAll") is True
+
+    def set_approve_all(self, on: bool) -> None:
+        self.settings.update(lambda d: d.__setitem__("approveAll", bool(on)))
+        self.log(f"approvals from the phone: {'all' if on else 'messages only'}")
+
+    @property
     def enabled(self) -> bool:
         return self.settings.value.get("enabled") is True
 
@@ -203,6 +212,7 @@ class TelegramBotRunner:
             "inline": bool(self.is_running and self.machine.validated and (self.bot or {}).get(
                 "supports_inline_queries")),
             "inlineFeedback": self.settings.value.get("inlineFeedback") is True,
+            "approveAll": self.approve_all,
             "conflict": _iso(conflict) if conflict else None,
             "webhook": self.webhook,
         }

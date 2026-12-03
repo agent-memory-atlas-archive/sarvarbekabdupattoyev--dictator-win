@@ -95,9 +95,12 @@ def test_main_window_shows_area_pages(harness, bridge, qapp):
 
     win = MainWindow(harness, bridge)
     for key in ("telegram", "bot", "dictation", "windows", "memory"):
-        win.nav.setCurrentRow(win.keys.index(key))
+        win.show_page(key)
         qapp.processEvents()
-        assert tr("area.unavailable") not in _texts(win.stack.currentWidget()), key
+        assert win.stack.currentWidget() is win.settings
+        assert win.settings.currentWidget() is win.settings.shells[key]
+        assert tr("area.unavailable") not in _texts(win.settings.currentWidget()), key
+    win.hide()
     win.deleteLater()
     qapp.processEvents()
 
@@ -124,4 +127,382 @@ def test_memory_page_lists_items(harness, bridge, qapp):
     texts = [page.tree.topLevelItem(i).text(0) for i in range(page.tree.topLevelItemCount())]
     assert "Likes green tea" in texts
     page.deleteLater()
+    qapp.processEvents()
+
+
+def test_new_chat_keeps_the_old_one(harness, bridge, qapp):
+    from dictator.app.window import MainWindow
+
+    harness.components["history"].append("local-1", "user", "Birinchi suhbat")
+    win = MainWindow(harness, bridge)
+    assert win.chat_ids() == ["local-1"]
+    win.new_chat()
+    ids = win.chat_ids()
+    assert len(ids) == 2 and ids[1] == "local-1" and ids[0] != "local-1"
+    win.new_chat()                                    # the empty new chat is reused, not stacked
+    assert len(win.chat_ids()) == 2
+    assert harness.components["history"].messages("local-1")[0]["text"] == "Birinchi suhbat"
+    win.deleteLater()
+    qapp.processEvents()
+
+
+def test_messages_for_desktop_chats_are_delivered(harness, bridge, qapp):
+    import asyncio
+
+    from dictator.app.window import MainWindow
+    from dictator.contracts import AssistantMessage
+
+    win = MainWindow(harness, bridge)
+    delivered = asyncio.run(win._deliver(AssistantMessage(chat="local-1", text="Ertalabki hisobot tayyor")))
+    assert delivered
+    qapp.processEvents()
+    assert harness.components["history"].messages("local-1")[-1]["text"] == "Ertalabki hisobot tayyor"
+    assert not asyncio.run(win._deliver(AssistantMessage(chat="-268268", text="bot")))
+    win.deleteLater()
+    qapp.processEvents()
+
+
+def test_schedules_page_lists_jobs(harness, bridge, qapp):
+    import datetime as dt
+
+    from dictator.app.schedules import SchedulesPage
+
+    hub = harness.components["automation"]
+    hub.automations.schedule("Ertalabki hisobot", "Xabarlarni ko'rib chiq", every_minutes=1440,
+                             at=dt.datetime.now().astimezone() + dt.timedelta(hours=1), report_to="local-1")
+    page = SchedulesPage(harness, bridge, hub)
+    assert page.tree.topLevelItemCount() == 1
+    assert page.tree.topLevelItem(0).text(0) == "Ertalabki hisobot"
+    page.deleteLater()
+    qapp.processEvents()
+
+
+# --- UI review regressions ------------------------------------------------------------------------------------------
+
+
+def _visit_all(win, qapp):
+    for i in range(len(win.keys)):
+        win.nav.setCurrentRow(i)
+        qapp.processEvents()
+    for key in ("settings", *win.settings.shells):
+        win.show_page(key)
+        qapp.processEvents()
+    win.start_guide()
+    for step in range(7):
+        win.settings.guide_go(step)
+        qapp.processEvents()
+    win.settings.close_guide()
+
+
+def test_window_can_shrink_to_its_minimum(harness, bridge, qapp):
+    """No page (Telegram tabs, a long chat title, the agent cards) may push the window's minimum size up."""
+    from dictator.app.window import MainWindow
+
+    harness.components["history"].append("local-1", "user", "Juda uzun birinchi xabar " * 8)
+    win = MainWindow(harness, bridge)
+    win.resize(1400, 900)
+    win.show()
+    _visit_all(win, qapp)
+    hint = win.minimumSizeHint()
+    assert hint.width() <= 760 and hint.height() <= 520, hint
+    win.hide()
+    win.deleteLater()
+    qapp.processEvents()
+
+
+def test_side_panel_gives_way_on_a_narrow_window(harness, bridge, qapp):
+    import time
+
+    from dictator.app.window import MainWindow
+
+    win = MainWindow(harness, bridge)
+    win.resize(760, 520)
+    win.show()
+    for _ in range(5):
+        qapp.processEvents()
+        time.sleep(0.01)
+    assert win.split.sizes()[0] == win.side.minimumWidth()
+    win.resize(1300, 800)
+    for _ in range(5):
+        qapp.processEvents()
+        time.sleep(0.01)
+    assert win.split.sizes()[0] == win.side_width
+    win.hide()
+    win.deleteLater()
+    qapp.processEvents()
+
+
+def test_drawer_closes_on_escape_and_keeps_tab_inside(harness, bridge, qapp):
+    from PySide6.QtCore import QEvent, Qt
+    from PySide6.QtGui import QKeyEvent
+
+    from dictator.app.window import MainWindow
+
+    win = MainWindow(harness, bridge)
+    win.show()
+    win.open_drawer()
+    qapp.processEvents()
+    assert win.drawer.isVisible()
+    assert win.drawer.focusNextPrevChild(True)            # Tab is handled by the drawer, not the page behind
+    QApplication.sendEvent(win.drawer, QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_Escape,
+                                                 Qt.KeyboardModifier.NoModifier))
+    assert not win.drawer.isVisible()
+    win.hide()
+    win.deleteLater()
+    qapp.processEvents()
+
+
+def test_deleting_another_chat_keeps_the_open_page(harness, bridge, qapp, monkeypatch):
+    from dictator.app import window as w
+
+    harness.components["history"].append("local-1", "user", "Birinchi")
+    harness.components["history"].append("local-2", "user", "Ikkinchi")
+    win = w.MainWindow(harness, bridge)
+    win.show_page("model")
+    win.delete_chat("local-2", ask=False)
+    assert win.stack.currentWidget() is win.settings
+    assert win.settings.currentWidget() is win.settings.shells["model"]
+    assert "local-2" not in win.chat_ids()
+    win.show_page("chat:local-1")
+    win.delete_chat("local-2", ask=False)                 # already gone: nothing changes
+    assert win.stack.currentWidget() is win.holders["local-1"]
+    win.hide()
+    win.deleteLater()
+    qapp.processEvents()
+
+
+def test_slash_command_without_an_agent_explains_instead_of_crashing(harness, bridge, qapp, monkeypatch):
+    from dictator.app import window as w
+
+    shown: list[str] = []
+    monkeypatch.setattr(w.QMessageBox, "information", lambda *a, **k: shown.append(a[2]))
+    harness.turns = None
+    page = w.ChatPage(harness, bridge)
+    page.input.setPlainText("/help")
+    page.send()
+    assert shown and not page.busy
+    page.deleteLater()
+    qapp.processEvents()
+
+
+def test_attachments_respect_the_message_limits(harness, bridge, qapp, monkeypatch, tmp_path):
+    from dictator.app import window as w
+
+    notices: list[str] = []
+    monkeypatch.setattr(w.QMessageBox, "information", lambda *a, **k: notices.append(a[2]))
+    monkeypatch.setattr(w, "MAX_FILE_BYTES", 10)
+    small, big = tmp_path / "a.txt", tmp_path / "b.txt"
+    small.write_bytes(b"12345")
+    big.write_bytes(b"x" * 50)
+    page = w.ChatPage(harness, bridge)
+    page.add_files([str(small), str(big)])
+    assert [a["name"] for a in page.attachments] == ["a.txt"]
+    assert notices and "b.txt" in notices[0]
+    page.deleteLater()
+    qapp.processEvents()
+
+
+def test_secret_names_are_validated(harness, bridge, qapp, monkeypatch):
+    from dictator.app import window as w
+
+    warnings: list[str] = []
+    answers = iter(["my-key"])
+    monkeypatch.setattr(w, "ask_text", lambda *a, **k: next(answers))
+    monkeypatch.setattr(w.QMessageBox, "warning", lambda *a, **k: warnings.append(a[2]))
+    page = w.SecretsPage(harness)
+    page.add()
+    assert warnings and harness.secrets.env_names() == []
+    answers = iter(["github_token", "s3cret"])
+    page.add()
+    assert harness.secrets.env_names() == ["GITHUB_TOKEN"]
+    page.deleteLater()
+    qapp.processEvents()
+
+
+def test_destructive_confirmations_default_to_cancel(qapp, monkeypatch):
+    from dictator.app import window as w
+
+    seen = {}
+
+    def fake_exec(box):
+        seen["default"] = box.defaultButton().text()
+        seen["escape"] = box.escapeButton().text()
+        seen["buttons"] = [b.text() for b in box.buttons()]
+        return 0
+
+    monkeypatch.setattr(w.QMessageBox, "exec", fake_exec)
+    assert not w.confirm_box(None, "Delete?", "Remove", danger=True)
+    assert seen["default"] == seen["escape"] == w.tr("btn.cancel")
+    assert "Remove" in seen["buttons"] and not any(b.replace("&", "") in ("Yes", "No") for b in seen["buttons"])
+
+
+def test_review_button_is_not_styled_as_destructive(harness, bridge, qapp):
+    from PySide6.QtWidgets import QPushButton
+
+    from dictator.app.i18n import tr
+    from dictator.app.window import AreaPage
+
+    page = AreaPage(harness, bridge, "memory", tr("page.memory"))
+    review = next(b for b in page.findChildren(QPushButton) if b.text() == tr("mem.review"))
+    assert review.property("danger") is not True
+    page.deleteLater()
+    qapp.processEvents()
+
+
+# --- chat list, Settings, setup guide, conversations from the bot ---------------------------------------------------
+
+
+def _wait(qapp, cond, seconds=5.0):
+    import time
+
+    deadline = time.time() + seconds
+    while not cond() and time.time() < deadline:
+        qapp.processEvents()
+        time.sleep(0.01)
+
+
+def test_chat_list_holds_only_conversations_and_the_pinned_pages(harness, bridge, qapp):
+    from dictator.app.window import MainWindow
+
+    harness.components["history"].append("local-1", "user", "Salom")
+    win = MainWindow(harness, bridge)
+    assert win.keys[:2] == ["schedules", "activity"]
+    assert all(k.startswith("chat:") for k in win.keys[2:])
+    for key in ("home", "model", "agent", "telegram", "bot", "dictation", "windows", "memory", "secrets", "about"):
+        assert key not in win.keys
+    assert win.keys[win.nav.currentRow()] == "chat:local-1"   # opens on the newest chat, not a pinned page
+    win.deleteLater()
+    qapp.processEvents()
+
+
+def test_settings_holds_every_section_and_goes_back(harness, bridge, qapp):
+    from dictator.app.window import MainWindow
+
+    win = MainWindow(harness, bridge)
+    win.show_page("settings")
+    assert win.stack.currentWidget() is win.settings
+    assert win.settings.currentWidget() is win.settings.home
+    assert win.nav.currentRow() == -1                           # no chat row looks selected meanwhile
+    assert set(win.settings.shells) == {"model", "agent", "memory", "secrets", "telegram", "bot", "dictation",
+                                        "windows", "about"}
+    win.settings.home_page.rows["agent"].clicked.emit()
+    assert win.settings.currentWidget() is win.settings.shells["agent"]
+    win.settings.shells["agent"].top.back.click()
+    assert win.settings.currentWidget() is win.settings.home
+    win.show_page("home")                                       # the old home page is the settings home now
+    assert win.settings.currentWidget() is win.settings.home
+    win.nav.setCurrentRow(win.keys.index("schedules"))
+    assert win.stack.currentWidget() is win.shells["schedules"]
+    win.hide()
+    win.deleteLater()
+    qapp.processEvents()
+
+
+def test_first_run_opens_the_setup_guide_once(harness, bridge, qapp):
+    from dictator.app import settings_page as sp
+    from dictator.app.window import MainWindow
+
+    assert sp.needs_guide(harness)
+    win = MainWindow(harness, bridge)
+    win.start_guide()
+    area = win.settings
+    assert area.guiding and area.currentWidget() is area.welcome
+    area.bars.next_btn.click()                                  # "Get started"
+    assert area.currentWidget() is area.shells["model"]
+    assert area.bars.stepper.current == 0
+    assert area.bars.skip_btn.isVisibleTo(area.bars.foot) and not area.bars.next_btn.isVisibleTo(area.bars.foot)
+    area.bars.skip_btn.click()                                  # the model is not set up yet: Skip, not Next
+    assert area.currentWidget() is area.shells["agent"]
+    win.show_page("telegram")                                   # a section of the guide opens as its step
+    assert area.guide_step == sp.GUIDE.index("telegram") + 1
+    area.guide_go(len(sp.GUIDE) + 1)
+    assert area.currentWidget() is area.done
+    area.bars.next_btn.click()                                  # "Open the chat"
+    assert not area.guiding and win.stack.currentWidget() is not area
+    assert sp.guide_finished(harness) and not sp.needs_guide(harness)
+    assert area.shells["model"].top.back.isVisibleTo(area.shells["model"].top)   # the back arrows return
+    win.hide()
+    win.deleteLater()
+    qapp.processEvents()
+
+
+def test_guide_texts_exist_in_every_language():
+    from dictator.app.i18n import STRINGS
+    from dictator.app.settings_page import GUIDE
+
+    keys = [f"{prefix}.{k}" for k in GUIDE for prefix in ("guide.why", "guide.what", "guide.short", "home.step")]
+    keys += ["chat.src.bot_note", "chat.src.api_note", "page.settings"]
+    for key in keys:
+        assert set(STRINGS[key]) >= {"uz", "en", "ru"}, key
+
+
+def test_bot_and_app_chats_are_listed_and_can_be_continued(harness, bridge, qapp, monkeypatch):
+    from dictator.app import window as w
+    from dictator.contracts import BOT_CHAT
+
+    hist = harness.components["history"]
+    hist.append("local-1", "user", "Desktop")
+    hist.append(BOT_CHAT, "user", "Botdan salom")
+    hist.append(BOT_CHAT, "assistant", "Salom!")
+    hist.append("cli-7", "user", "CLI dan vazifa")
+
+    def run_now(coro, on_done=None):                           # the turn runs right here, no harness thread
+        import asyncio
+
+        try:
+            result = asyncio.run(coro)
+        except BaseException as e:  # noqa: BLE001
+            result = e
+        if on_done is not None:
+            on_done(result)
+
+    monkeypatch.setattr(bridge, "run_async", run_now)
+    win = w.MainWindow(harness, bridge)
+    assert {"local-1", BOT_CHAT, "cli-7"} <= set(win.chat_ids())
+    win.show_page("chat:" + BOT_CHAT)
+    page = win.pages[BOT_CHAT]
+    assert page.top.title.full_text() == w.tr("chat.src.bot") and page.banner is not None
+    assert [m["text"] for m in page.messages] == ["Botdan salom", "Salom!"]
+    sent: list[tuple[str, str]] = []
+
+    class Turns:
+        async def message(self, chat, text, **_kw):
+            sent.append((chat, text))
+            yield {"reply": "Davom etamiz"}
+
+    monkeypatch.setattr(harness, "turns", Turns())
+    monkeypatch.setattr(harness.status, "phase", "ready")
+    page.input.setPlainText("Davom et")
+    page.send()
+    _wait(qapp, lambda: not page.busy)
+    assert sent == [(BOT_CHAT, "Davom et")]                 # the same conversation, so the agent remembers it
+    assert page.messages[-1]["text"] == "Davom etamiz"
+    win.hide()
+    win.deleteLater()
+    qapp.processEvents()
+
+
+def test_conversation_going_on_in_the_bot_shows_up(harness, bridge, qapp):
+    import os
+
+    from dictator.app.window import MainWindow
+    from dictator.contracts import BOT_CHAT
+
+    hist = harness.components["history"]
+    hist.append("local-1", "user", "Desktop")
+    win = MainWindow(harness, bridge)
+    assert BOT_CHAT not in win.chat_ids()
+    hist.append(BOT_CHAT, "user", "Telefondan yozdim")          # the bot talks while the window is open
+    win._sync_chats()
+    assert win.chat_ids()[0] == BOT_CHAT and win.unread.get(BOT_CHAT) is None   # the last message is the user's
+    win.show_page("chat:" + BOT_CHAT)
+    win.show_page("chat:local-1")
+    entry = hist.append(BOT_CHAT, "assistant", "Javob tayyor")
+    path = hist.folder / f"{BOT_CHAT}.json"
+    os.utime(path, (entry["at"] + 5, entry["at"] + 5))            # a new mtime even on a coarse clock
+    win._sync_chats()
+    assert win.pages[BOT_CHAT].messages[-1]["text"] == "Javob tayyor"
+    assert win.unread.get(BOT_CHAT) == 1
+    win.hide()
+    win.deleteLater()
     qapp.processEvents()

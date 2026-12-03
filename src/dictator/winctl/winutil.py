@@ -99,6 +99,45 @@ def process_name(pid: int) -> str:
     return os.path.basename(process_path(pid)).lower()
 
 
+def session_locked() -> bool | None:
+    """True while this Windows session is locked (Win+L, screen-saver lock), False when unlocked, None if unknown.
+
+    The input-desktop check below doesn't see the Windows 10/11 lock screen (it stays on the "Default" desktop), so
+    this asks Terminal Services: WTSQuerySessionInformation(WTSSessionInfoEx) -> WTSINFOEX_LEVEL1.SessionFlags,
+    WTS_SESSIONSTATE_LOCK = 0, WTS_SESSIONSTATE_UNLOCK = 1 (swapped on Windows 7 / Server 2008 R2). The level-1
+    record starts at offset 8 (the union holds LARGE_INTEGERs, so it is 8-byte aligned): SessionId @8,
+    SessionState @12, SessionFlags @16.
+    """
+    if sys.platform != "win32":
+        return False
+    try:
+        wts = ctypes.WinDLL("wtsapi32")
+        wts.WTSQuerySessionInformationW.argtypes = (wintypes.HANDLE, wintypes.DWORD, ctypes.c_int,
+                                                    ctypes.POINTER(ctypes.c_void_p), ctypes.POINTER(wintypes.DWORD))
+        wts.WTSFreeMemory.argtypes = (ctypes.c_void_p,)
+        session = wintypes.DWORD()
+        if not ctypes.windll.kernel32.ProcessIdToSessionId(os.getpid(), ctypes.byref(session)):
+            return None
+        buf, size = ctypes.c_void_p(), wintypes.DWORD()
+        if not wts.WTSQuerySessionInformationW(None, session.value, 25, ctypes.byref(buf), ctypes.byref(size)):
+            return None
+        try:
+            raw = ctypes.string_at(buf, size.value)
+        finally:
+            wts.WTSFreeMemory(buf)
+        if len(raw) < 20 or int.from_bytes(raw[0:4], "little") != 1:
+            return None
+        flags = int.from_bytes(raw[16:20], "little", signed=True)
+        if flags not in (0, 1):
+            return None
+        locked = flags == 0
+        if sys.getwindowsversion()[:2] == (6, 1):       # Windows 7 / 2008 R2 report the two values swapped
+            locked = not locked
+        return locked
+    except (OSError, AttributeError, ValueError):
+        return None
+
+
 def secure_desktop_active() -> bool:
     """True when the input desktop isn't the normal one (UAC prompt, Ctrl+Alt+Del, lock screen)."""
     if sys.platform != "win32":

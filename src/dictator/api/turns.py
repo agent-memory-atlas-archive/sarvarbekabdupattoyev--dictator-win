@@ -28,6 +28,9 @@ PLAN_WRAPPER = (
     "install, write files or run commands that change state. End with a numbered plan and ask the user to "
     "approve it.]\n\n"
 )
+BYPASS_NOTE = ("[Bypass permissions is on: the user has pre-approved your actions. Don't ask whether to go ahead, "
+               "don't ask for confirmation and don't stop to check before acting: do the whole task and report what "
+               "you did. Ask only when you truly can't continue without information only the user has.]")
 TEMPORARY_NOTE = ("[This is a temporary chat: nothing from it is remembered after it ends. Don't save memories "
                   "from it.]\n\n")
 
@@ -91,8 +94,17 @@ class Turns:
         notes = self._notes.pop(chat, [])
         if notes:
             parts.append("[Updates since the user's last message:]\n" + "\n".join(notes))
+        if self._bypass():
+            parts.append(BYPASS_NOTE)
         parts.append(text)
         return "\n\n".join(parts)
+
+    def _bypass(self) -> bool:
+        fn = getattr(self.h, "bypass_permissions", None)
+        try:
+            return bool(fn()) if fn else False
+        except Exception:  # noqa: BLE001
+            return False
 
     async def _transcribe(self, audio: bytes) -> tuple[str, str]:
         for t in self.h.transcribers:
@@ -293,9 +305,31 @@ class Turns:
         if word == "/stop":
             stopped = await self.cancel(chat) if chat else False
             return {"handled": True, "reply": "To'xtatildi." if stopped else "Hozir hech narsa bajarilmayapti."}
+        if word == "/bypass":
+            arg = text.split()[1].lower() if len(text.split()) > 1 else ""
+            if arg in ("off", "o'chir", "ochir", "0"):
+                self.h.set_bypass_permissions(False)
+                return {"handled": True, "reply": "Bypass o'chirildi: endi tasdiqlashlar yana so'raladi."}
+            if arg in ("on", "yoq", "1"):
+                if not (chat or "").startswith("local-"):
+                    return {"handled": True, "reply": "Bypass'ni faqat kompyuterdagi Dictator'da yoqish mumkin "
+                                                       "(Agent kompyuteri sahifasi yoki ☰ menyu). O'chirish: /bypass off"}
+                self.h.set_bypass_permissions(True)
+                return {"handled": True, "reply": "Bypass yoqildi: agent endi hech narsani so'ramaydi."}
+            on = self.h.bypass_permissions()
+            return {"handled": True, "reply": ("Bypass yoqilgan: agent ruxsat so'ramaydi. O'chirish: /bypass off"
+                                               if on else "Bypass o'chiq: tasdiqlashlar so'raladi.")}
         if word == "/status":
             st = self.h.status
-            return {"handled": True, "reply": f"Holat: {st.phase}. {st.detail}".strip()}
+            try:
+                from ..winctl.winutil import session_locked
+
+                locked = session_locked()
+            except Exception:  # noqa: BLE001
+                locked = None
+            pc = {True: " Kompyuter: qulflangan (agent ishlayveradi).", False: " Kompyuter: ochiq."}.get(locked, "")
+            bypass = " Bypass: yoqilgan." if self.h.bypass_permissions() else ""
+            return {"handled": True, "reply": f"Holat: {st.phase}. {st.detail}".strip() + pc + bypass}
         for handler in list(self.h.command_handlers):
             try:
                 res = await handler(self.h, text, chat)
@@ -305,7 +339,8 @@ class Turns:
             if res and (res.get("handled") or res.get("prompt")):
                 return res
         if word == "/commands":
-            return {"handled": True, "reply": "/new, /reset, /stop, /status, /plan <vazifa>, /commands"}
+            return {"handled": True, "reply": "/new, /reset, /stop, /status, /bypass [on|off], /plan <vazifa>, "
+                                               "/commands"}
         return {"handled": False}
 
     async def run_detached(self, session_key: str, text: str, *, model: str = "hermes-agent",

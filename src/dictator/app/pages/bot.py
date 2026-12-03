@@ -6,6 +6,7 @@ start_pairing, cancel_pairing, unpair, remove_webhook, security_entries.
 from __future__ import annotations
 
 import time
+from html import escape
 from typing import Any
 
 from PySide6.QtCore import Qt, QTimer
@@ -127,6 +128,16 @@ class BotPage(QWidget):
         self.note = note_label()
         lay.addWidget(self.note)
 
+        # approvals from the phone
+        approve_box = QGroupBox(tr("bot.approve.title"))
+        al = QVBoxLayout(approve_box)
+        al.addWidget(hint(tr("bot.approve.hint")))
+        self.approve_all = QCheckBox(tr("bot.approve.all"))
+        self.approve_all.setChecked(bool(getattr(self.bot, "approve_all", False)))
+        self.approve_all.toggled.connect(self.toggle_approve_all)
+        al.addWidget(self.approve_all)
+        lay.addWidget(approve_box)
+
         # strangers
         lay.addWidget(section(tr("bot.security.title")))
         lay.addWidget(hint(tr("bot.security.hint")))
@@ -175,7 +186,7 @@ class BotPage(QWidget):
         if st.get("busy"):
             line += f" · {tr('bot.busy')}"
         if st.get("error"):
-            line += f"<br><span style='color:#e03131'>{st['error']}</span>"
+            line += f"<br><span style='color:#e03131'>{escape(str(st['error']))}</span>"
         if st.get("conflict"):
             line += f"<br><span style='color:#e67700'>{tr('bot.conflict')}</span>"
         if not has_token:
@@ -186,6 +197,11 @@ class BotPage(QWidget):
         self._loading = True
         self.enabled.setChecked(bool(st.get("enabled")))
         self._loading = False
+        approve_all = bool(getattr(self.bot, "approve_all", False))   # may change from the bot (/approve)
+        if self.approve_all.isChecked() != approve_all:
+            self.approve_all.blockSignals(True)
+            self.approve_all.setChecked(approve_all)
+            self.approve_all.blockSignals(False)
         self.enabled.setEnabled(has_token and not self.busy)
 
         owner = st.get("owner")
@@ -230,6 +246,18 @@ class BotPage(QWidget):
             self.security.addTopLevelItem(QTreeWidgetItem(["", tr("bot.security.empty"), ""]))
 
     # --- actions ---
+    def toggle_approve_all(self, on: bool) -> None:
+        if on and not confirm(self, tr("bot.approve.confirm"), tr("btn.loosen"), danger=True):
+            self.approve_all.blockSignals(True)
+            self.approve_all.setChecked(False)
+            self.approve_all.blockSignals(False)
+            return
+        try:
+            self.bot.set_approve_all(on)
+        except Exception as e:  # noqa: BLE001 - e.g. the seal refuses; show it and put the switch back
+            show_note(self.note, error_text(e), False)
+        self.render()
+
     def _call(self, coro: Any, ok_text: str = "") -> None:
         self.busy = True
         self.render()
@@ -252,7 +280,7 @@ class BotPage(QWidget):
         self._call(self.bot.set_token(raw), tr("bot.token.saved_note"))
 
     def remove_token(self) -> None:
-        if confirm(self, tr("bot.token.remove_confirm")):
+        if confirm(self, tr("bot.token.remove_confirm"), tr("bot.token.remove"), danger=True):
             self._call(self.bot.remove_token(), tr("bot.token.removed"))
 
     def toggle(self, on: bool) -> None:
@@ -272,11 +300,11 @@ class BotPage(QWidget):
         self.render()
 
     def unpair(self) -> None:
-        if confirm(self, tr("bot.pair.unpair_confirm")):
+        if confirm(self, tr("bot.pair.unpair_confirm"), tr("bot.pair.unpair"), danger=True):
             self._call(self.bot.unpair(), tr("bot.pair.unpaired"))
 
     def remove_webhook(self) -> None:
-        if confirm(self, tr("bot.webhook.confirm")):
+        if confirm(self, tr("bot.webhook.confirm"), tr("bot.webhook.remove"), danger=True):
             self._call(self.bot.remove_webhook())
 
 

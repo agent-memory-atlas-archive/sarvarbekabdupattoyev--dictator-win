@@ -66,6 +66,8 @@ class HarnessConfig:
     # --- safety ---
     lockdown: bool = False
     lockdownRestore: dict[str, Any] | None = None
+    deepMemoryLocal: bool = True       # run deep memory (Hindsight) on this PC
+    bypassPermissions: bool = False   # approve every confirmation at once (only the app can turn it on)
 
     # --- Windows-only ---
     runMode: str = "native"          # "native": Hermes runs on Windows (full control) | "docker": isolated container

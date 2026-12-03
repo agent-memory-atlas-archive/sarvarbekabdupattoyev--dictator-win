@@ -3,26 +3,49 @@ It races the Telegram bot desk; whichever answers first wins, and `resolved()` c
 from __future__ import annotations
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QCheckBox, QDialog, QDialogButtonBox, QLabel, QPlainTextEdit, QVBoxLayout
+from PySide6.QtWidgets import (
+    QCheckBox,
+    QDialog,
+    QDialogButtonBox,
+    QHBoxLayout,
+    QLabel,
+    QPlainTextEdit,
+    QVBoxLayout,
+)
 
 from ..contracts import ConfirmRequest, ConfirmResult
+from . import icons, theme
 from .bridge import Bridge
 from .i18n import tr
 
 
 class ApprovalDialog(QDialog):
+    """A messenger-style box: bold title, the request in a quiet panel, a switch, flat buttons on the right."""
+
     def __init__(self, request: ConfirmRequest):
         super().__init__(None, Qt.WindowType.Dialog | Qt.WindowType.WindowStaysOnTopHint)
+        c = theme.current()
         self.setWindowTitle(tr("approve.title"))
-        self.setMinimumWidth(480)
+        self.setMinimumWidth(500)
         lay = QVBoxLayout(self)
+        lay.setContentsMargins(24, 22, 16, 14)
+        lay.setSpacing(12)
+        head = QHBoxLayout()
+        glyph = QLabel()
+        glyph.setPixmap(icons.pixmap("key", c.accent, 26, self.devicePixelRatioF() or 1.0))
+        head.addWidget(glyph, 0, Qt.AlignmentFlag.AlignTop)
+        head.addSpacing(6)
         title = QLabel(f"<b>{_esc(request.title)}</b>")
         title.setWordWrap(True)
-        lay.addWidget(title)
+        title.setStyleSheet("font-size: 12pt;")
+        head.addWidget(title, 1)
+        lay.addLayout(head)
         if request.text:
             body = QPlainTextEdit(request.text)
             body.setReadOnly(True)
             body.setMaximumHeight(220)
+            body.setStyleSheet(f"QPlainTextEdit {{ background: {c.page}; border: none; border-radius: 10px; "
+                               "padding: 8px; font-family: Consolas, monospace; font-size: 9.5pt; }")
             lay.addWidget(body)
         self.always = QCheckBox(tr("chk.always"))
         self.always.setVisible(request.allow_always)
@@ -30,10 +53,12 @@ class ApprovalDialog(QDialog):
         buttons = QDialogButtonBox()
         self.allow = buttons.addButton(tr("btn.allow"), QDialogButtonBox.ButtonRole.AcceptRole)
         self.deny = buttons.addButton(tr("btn.deny"), QDialogButtonBox.ButtonRole.RejectRole)
+        theme.mark(self.deny, danger=True)
         self.deny.setDefault(True)  # Enter never approves by accident
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         lay.addWidget(buttons)
+        theme.dark_title_bar(self, c.night)
 
 
 def _esc(s: str) -> str:
