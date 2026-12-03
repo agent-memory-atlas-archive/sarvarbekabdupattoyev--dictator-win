@@ -1,10 +1,18 @@
 name: Website
 
-# Publishes site/ (the download page in English, Russian and Uzbek) to GitHub Pages.
+# Publishes site/ (the download page in English, Russian and Uzbek) to GitHub Pages at diktator.uz.
+# Every build bakes the latest GitHub Release into the page (scripts/site_release.py), so a new release shows up on
+# the site by itself: the build runs when the Release workflow finishes, every 6 hours as a safety net (a release
+# made by hand), on site changes and on demand.
 on:
   push:
     branches: [main]
-    paths: ["site/**", ".github/workflows/pages.yml"]
+    paths: ["site/**", ".github/workflows/pages.yml", "scripts/site_release.py"]
+  workflow_run:
+    workflows: ["Release"]
+    types: [completed]
+  schedule:
+    - cron: "23 */6 * * *"
   workflow_dispatch:
 
 permissions:
@@ -25,6 +33,11 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Bake the latest release into the page
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/site_release.py site
 
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
 

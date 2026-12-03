@@ -191,22 +191,27 @@
     const mb = (release.size / 1048576).toFixed(1);
     $$(".js-version").forEach(el => { el.textContent = `· ${release.tag} · ${mb} ${t("ui.mb")}`; });
   }
+  // The site is rebuilt after every release (pages.yml + scripts/site_release.py), which writes release.json next to
+  // this page and bakes the link into the HTML. The GitHub API is only a fallback for a build without release.json.
+  async function fromSite() {
+    const r = await fetch("release.json", { cache: "no-cache" });
+    if (!r.ok) return null;
+    const j = await r.json();
+    return j && j.url && j.tag ? { tag: j.tag, url: j.url, size: j.size || 0 } : null;
+  }
+  async function fromApi() {
+    const r = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, { headers: { Accept: "application/vnd.github+json" } });
+    if (!r.ok) return null;
+    const j = await r.json();
+    const a = (j.assets || []).find(x => /^Dictator-Setup-.*\.exe$/i.test(x.name));
+    return a ? { tag: j.tag_name, url: a.browser_download_url, size: a.size } : null;
+  }
   async function loadRelease() {
-    try {
-      const cached = sessionStorage.getItem("dictator-release");
-      if (cached) release = JSON.parse(cached);
-    } catch (e) { /* no storage */ }
-    if (!release) {
-      try {
-        const r = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, { headers: { Accept: "application/vnd.github+json" } });
-        if (!r.ok) return;
-        const j = await r.json();
-        const a = (j.assets || []).find(x => /^Dictator-Setup-.*\.exe$/i.test(x.name));
-        if (!a) return;
-        release = { tag: j.tag_name, url: a.browser_download_url, size: a.size };
-        try { sessionStorage.setItem("dictator-release", JSON.stringify(release)); } catch (e) { /* no storage */ }
-      } catch (e) { return; }
+    for (const source of [fromSite, fromApi]) {
+      try { release = await source(); } catch (e) { release = null; }
+      if (release) break;
     }
+    if (!release) return;
     $$(".js-download").forEach(el => { el.href = release.url; });
     renderVersion();
   }

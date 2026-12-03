@@ -126,6 +126,11 @@ tests, builds Setup.exe, installs and uninstalls it on a clean Windows runner, a
 `Dictator-Setup-<version>.exe` and `SHA256SUMS.txt` as a GitHub Release. Code signing is optional: put the full
 `signtool sign ... $f` command into the `SIGNTOOL` repository secret.
 
+The website ([diktator.uz](https://diktator.uz), `site/`) follows releases by itself: when the Release workflow
+finishes (and every 6 hours), the [Website workflow](.github/workflows/pages.yml) runs `scripts/site_release.py`,
+which points every Download button at the newest `Dictator-Setup-<version>.exe` and writes `site/release.json`
+(tag, size, SHA-256) for the page.
+
 Installer layout: [installer/dictator.iss](installer/dictator.iss) (pages and steps),
 [src/dictator/cli/installer.py](src/dictator/cli/installer.py) (the steps run as the signed-in user: settings,
 Whisper, Hermes, deep memory, Ollama), [installer/lang/](installer/lang) (Uzbek, English and Russian texts).
