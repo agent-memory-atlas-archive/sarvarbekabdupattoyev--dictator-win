@@ -67,6 +67,9 @@ jobs:
       - name: Install, update in place, run and uninstall on this clean runner
         shell: pwsh
         run: |
+          # The job's PYTHONFAULTHANDLER=1 stops pythonw (no stderr) at startup: the Dictator that Setup starts
+          # again after the update inherits this environment, so it goes for this step.
+          $env:PYTHONFAULTHANDLER = $null
           $dir = Join-Path $env:RUNNER_TEMP 'Dictator'
           $data = Join-Path $env:RUNNER_TEMP 'DictatorData'
           $log = Join-Path $env:RUNNER_TEMP 'setup.log'
