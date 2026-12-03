@@ -137,43 +137,52 @@ def _watch_size(folder: Path, expected_mb: float, report: Callable[[float], None
 
 # -------------------------------------------------------------------------------------------------------- configure
 def configure(args: argparse.Namespace) -> int:
-    """Write the choices made in Setup into this user's config (no network, a second at most)."""
+    """Write the choices made in Setup into this user's config (no network, a second at most).
+
+    A user who already has Dictator set up (an earlier install, a source checkout) keeps their settings: only what
+    is still missing is filled in, so a provider that already works is never replaced by the Setup default."""
     from ..core.config import ConfigStore
     from ..core.paths import Paths
 
-    paths = Paths.default().ensure()
+    paths = Paths.default()
+    existing = paths.config.exists()
+    dictation_existing = paths.state_file("dictation.json").exists()
+    paths.ensure()
     store = ConfigStore(paths)
+    current = store.load()
     changes: dict[str, object] = {}
-    if args.language in ("uz", "en", "ru"):
+    if args.language in ("uz", "en", "ru") and not (existing and current.language):
         changes["language"] = args.language
-    if args.mode in ("native", "docker"):
+    if args.mode in ("native", "docker") and not existing:
         changes["runMode"] = args.mode
-    if args.provider:
+    if args.provider and not current.providerConfigured:
         changes["provider"] = args.provider
         if args.model:
             changes["model"] = args.model
         # Key and sign-in providers stay "not configured": the app's first-run guide opens on that page and asks
         # for the key (stored with DPAPI) or runs the ChatGPT sign-in. Local providers need nothing more.
         changes["providerConfigured"] = args.provider in LOCAL_PROVIDERS
-    if args.keep_awake:
+    if args.keep_awake and not existing:
         changes["keepAwake"] = args.keep_awake == "on"
-    if args.launch_at_login:
+    if args.launch_at_login and not existing:
         changes["launchAtLogin"] = args.launch_at_login == "on"
+    if existing:
+        print("config: an existing setup is kept; only missing settings are filled in", flush=True)
     if changes:
         store.set(**changes)
         print("config: " + ", ".join(f"{k}={v}" for k, v in changes.items()), flush=True)
 
-    if args.launch_at_login == "on" and sys.platform == "win32":   # "off" leaves an existing entry alone
+    if args.launch_at_login == "on" and not existing and sys.platform == "win32":   # "off" leaves an entry alone
         from ..winctl import login
 
         login.set_enabled(True)
     if args.microphone == "on" and sys.platform == "win32":
         allow_microphone()
-    if args.whisper or args.dictation:
+    if (args.whisper or args.dictation) and not dictation_existing:
         from ..dictation import settings as dsettings
 
         path = paths.state_file("dictation.json")
-        current = dsettings.load(path)
+        saved = dsettings.load(path)
         updates: dict[str, object] = {}
         if args.whisper and args.whisper in dsettings.WHISPER_MODELS:
             updates["whisper_model"] = args.whisper
@@ -182,7 +191,7 @@ def configure(args: argparse.Namespace) -> int:
         if updates:
             import dataclasses
 
-            dsettings.save(path, dataclasses.replace(current, **updates))
+            dsettings.save(path, dataclasses.replace(saved, **updates))
             print("dictation: " + ", ".join(f"{k}={v}" for k, v in updates.items()), flush=True)
     return 0
 

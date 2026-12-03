@@ -223,3 +223,27 @@ def test_remove_tree_deletes_read_only_files(tmp_path):
     os.chmod(f, stat.S_IREAD)
     installer.remove_tree(tmp_path / "data")
     assert not (tmp_path / "data").exists()
+
+
+def test_configure_keeps_an_existing_setup(home):
+    from dictator.core.config import ConfigStore
+    from dictator.core.paths import Paths
+
+    ConfigStore(Paths.default().ensure()).set(provider="anthropic", model="claude-sonnet-5-5", providerConfigured=True,
+                                              language="ru", runMode="docker", keepAwake=True)
+    installer.main(["configure", "--language", "uz", "--mode", "native", "--provider", "chatgpt",
+                    "--keep-awake", "off", "--whisper", "small", "--dictation", "on"])
+    cfg = json.loads((home / "config.json").read_text(encoding="utf-8"))
+    assert (cfg["provider"], cfg["model"], cfg["providerConfigured"]) == ("anthropic", "claude-sonnet-5-5", True)
+    assert (cfg["language"], cfg["runMode"], cfg["keepAwake"]) == ("ru", "docker", True)
+    assert json.loads((home / "state" / "dictation.json").read_text(encoding="utf-8"))["whisperModel"] == "small"
+
+
+def test_configure_fills_in_a_provider_that_is_not_set_up_yet(home):
+    from dictator.core.config import ConfigStore
+    from dictator.core.paths import Paths
+
+    ConfigStore(Paths.default().ensure()).set(language="en")
+    installer.main(["configure", "--provider", "ollama", "--model", "qwen3:8b"])
+    cfg = json.loads((home / "config.json").read_text(encoding="utf-8"))
+    assert cfg["provider"] == "ollama" and cfg["providerConfigured"] is True and cfg["language"] == "en"
