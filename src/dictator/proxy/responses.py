@@ -156,6 +156,11 @@ def error_message(code: str | None, message: str | None, param: str | None, stat
     if code == "subscription_sharing_usage_limit_exceeded":
         return ("Your ChatGPT plan's usage limit for Dictator is reached. See ChatGPT → Settings → Usage, or switch to "
                 "another provider in Dictator → Model.")
+    if code == "usage_limit_reached":
+        return ("Your ChatGPT plan's Codex usage limit is reached. It resets later; see ChatGPT → Settings → Usage, "
+                "or switch to another provider in Dictator → Model.")
+    if code == "usage_not_included":
+        return "This ChatGPT plan doesn't include Codex. It needs ChatGPT Plus, Pro, Business or Enterprise."
     if code == "subscription_sharing_user_not_eligible":
         return "This ChatGPT account can't use its plan in other apps. It needs ChatGPT Plus or Pro."
     if code in ("subscription_sharing_usage_unavailable", "subscription_sharing_user_unavailable"):
@@ -319,8 +324,10 @@ class StreamTranslator:
             error = obj.get("error") if isinstance(obj.get("error"), dict) else {}
             detail = error.get("message") or obj.get("detail") or (
                 self.error_body[:300].decode("utf-8", "replace") if self.error_body else None)
-            message = error_message(error.get("code"), detail, error.get("param"), self.status)
-            return [("respond", (self.status, error_json(message, error.get("code"))))]
+            code = error.get("code") or error.get("type")
+            code = code if isinstance(code, str) else None
+            message = error_message(code, detail, error.get("param"), self.status)
+            return [("respond", (self.status, error_json(message, code)))]
         out: list[tuple[str, Any]] = []
         if self.pending:
             out += self._handle(self.pending)
@@ -461,8 +468,9 @@ class StreamTranslator:
             response = event.get("response") if isinstance(event.get("response"), dict) else {}
             error = response.get("error") if isinstance(response.get("error"), dict) else (
                 event.get("error") if isinstance(event.get("error"), dict) else event)
-            code = error.get("code") if isinstance(error.get("code"), str) else None
-            if code in ("subscription_sharing_usage_limit_exceeded", "rate_limit_exceeded"):
+            code = error.get("code") if isinstance(error.get("code"), str) else (
+                error.get("type") if isinstance(error.get("type"), str) else None)
+            if code in ("subscription_sharing_usage_limit_exceeded", "rate_limit_exceeded", "usage_limit_reached"):
                 status = 429
             elif code in ("subscription_sharing_usage_unavailable", "subscription_sharing_user_unavailable", "server_error"):
                 status = 503

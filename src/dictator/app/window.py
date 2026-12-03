@@ -9,6 +9,7 @@ from pathlib import Path
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QKeyEvent
 from PySide6.QtWidgets import (
+    QApplication,
     QCheckBox,
     QComboBox,
     QFileDialog,
@@ -256,7 +257,7 @@ class ModelPage(QWidget):
         form = QFormLayout()
         self.provider = QComboBox()
         for pid, title, _url, _m, _page in provider_rows():
-            self.provider.addItem(title, pid)
+            self.provider.addItem(tr("chatgpt.title") if pid == "chatgpt" else title, pid)
         self.model = QLineEdit(h.config.model)
         self.base = QLineEdit(h.config.llmBaseURL)
         self.key = QLineEdit()
@@ -271,7 +272,7 @@ class ModelPage(QWidget):
         save = QPushButton(tr("btn.save"))
         save.clicked.connect(self.save)
         row.addWidget(save)
-        self.chatgpt = QPushButton("ChatGPT bilan kirish")
+        self.chatgpt = QPushButton(tr("chatgpt.sign_in"))
         self.chatgpt.clicked.connect(self.chatgpt_sign_in)
         row.addWidget(self.chatgpt)
         row.addStretch()
@@ -327,22 +328,61 @@ class ModelPage(QWidget):
             self.note.setText(tr("agent.restart_needed"))
 
     def chatgpt_sign_in(self) -> None:
+        """Codex device sign-in: show the code, open auth.openai.com/codex/device, wait for the approval."""
         import webbrowser
 
-        account = getattr(self.h.components.get("proxy"), "chatgpt", None)
+        proxy = self.h.components.get("proxy")
+        account = getattr(proxy, "chatgpt", None)
         if account is None:
             self.note.setText(tr("area.unavailable"))
             return
-        self.note.setText("Brauzerda ChatGPT'ga kiring…")
+        self.chatgpt.setEnabled(False)
 
-        def done(result) -> None:
-            if isinstance(result, BaseException):
-                self.note.setText(f"ChatGPT: {result}")
+        def failed(error: BaseException) -> None:
+            self.chatgpt.setEnabled(True)
+            self.note.setText(tr("chatgpt.failed").format(error=error))
+
+        def switched(model) -> None:
+            self.chatgpt.setEnabled(True)
+            if isinstance(model, BaseException):
+                failed(model)
                 return
-            self.h.config_store.set(provider="chatgpt", providerConfigured=True)
-            self.note.setText("ChatGPT ulandi.")
+            self.provider.setCurrentIndex(max(0, self.provider.findData("chatgpt")))
+            if model:
+                self.model.setText(model)
+            self.note.setText(tr("chatgpt.done").format(model=model or "—"))
+            runtime = self.h.components.get("runtime")
+            if runtime is not None and self.h.status.phase == "ready":
+                self.bridge.run_async(runtime.restart())
+            elif runtime is not None and self.h.status.phase in ("stopped", "failed"):
+                self.bridge.run_async(runtime.start())
 
-        self.bridge.run_async(account.sign_in(open_url=webbrowser.open), done)
+        def signed_in(result) -> None:
+            if isinstance(result, BaseException):
+                failed(result)
+                return
+            self.note.setText(tr("chatgpt.connecting"))
+            self.bridge.run_async(proxy.use_chatgpt(), switched)
+
+        if not hasattr(account, "start_sign_in"):     # upstream plan sign-in: loopback browser flow
+            self.note.setText(tr("chatgpt.browser"))
+            self.bridge.run_async(account.sign_in(open_url=webbrowser.open), signed_in)
+            return
+
+        def got_code(code) -> None:
+            if isinstance(code, BaseException):
+                failed(code)
+                return
+            QApplication.clipboard().setText(code.user_code)
+            self.note.setTextFormat(Qt.TextFormat.RichText)
+            self.note.setText(tr("chatgpt.code").format(
+                code=f"<b style='font-size:18px'>{code.user_code}</b>", url=f'<a href="{code.url}">{code.url}</a>'))
+            self.note.setOpenExternalLinks(True)
+            webbrowser.open(code.url)
+            self.bridge.run_async(account.finish_sign_in(code), signed_in)
+
+        self.note.setText(tr("chatgpt.starting"))
+        self.bridge.run_async(account.start_sign_in(), got_code)
 
 
 class AgentPage(QWidget):

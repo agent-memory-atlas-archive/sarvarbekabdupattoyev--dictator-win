@@ -36,7 +36,7 @@ def install(harness: Harness) -> None:
         from .keys import has_model_key
 
         has_key = has_model_key(h)
-        step("provider", cfg.providerConfigured and (has_key or cfg.provider in ("chatgpt", "ollama", "lmstudio")),
+        step("provider", cfg.providerConfigured and (has_key or cfg.provider in ("ollama", "lmstudio")),
              "Model provider and key", "user" if cfg.providerConfigured else "agent",
              f"{cfg.provider}/{cfg.model}")
         runtime = h.components.get("runtime")
@@ -101,7 +101,9 @@ def install(harness: Harness) -> None:
         fn = getattr(harness.components.get("proxy"), "chatgpt_sign_in", None)
         if fn is None:
             raise ValueError("ChatGPT sign-in is not available in this build")
-        return {"ok": True, "result": await fn()}
+        import webbrowser
+
+        return {"ok": True, "result": await fn(open_url=webbrowser.open)}
 
     harness.components["doctor"] = doctor
     harness.components["setup_actions"] = {

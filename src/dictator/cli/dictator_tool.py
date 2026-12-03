@@ -30,7 +30,8 @@ GUIDE = """Dictator for Windows setup playbook (for AI agents)
 2. If the app isn't running: `dictator launch`.
 3. Model: ask the user which provider and key to use. Pass the key on stdin:
    `echo <key> | dictator setup provider --provider openrouter --api-key-stdin`. Never print, log or store it.
-   For a ChatGPT plan: `dictator setup chatgpt` and let the user sign in in the browser.
+   For a ChatGPT plan: `dictator setup chatgpt`. It prints a code and opens auth.openai.com/codex/device;
+   the user enters the code and approves there, and Dictator switches to ChatGPT by itself.
 4. `dictator setup provision` - installs Hermes (native) or builds the images (docker); takes 5-10 minutes the
    first time. Poll `dictator doctor --json` every 30 s until `agent` is done.
 5. Telegram: the user signs in on the Telegram page of the app (phone, code, 2FA password typed by them).

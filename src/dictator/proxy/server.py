@@ -25,10 +25,11 @@ from aiohttp import web
 
 from . import lockdown, policy, responses
 from .chatgpt import ChatGPTAccount, ChatGPTForwarder
+from .codex import CodexAccount, CodexForwarder, DeviceCode
 from .guard import EgressProcess, InjectionGuard
 from .jobs import VMJobQueue
 from .learning import ToolLearning, TurnRecipes
-from .providers import LOCAL_KEY, EffortStore, Provider, key_account, parse_efforts, provider
+from .providers import LOCAL_KEY, EffortStore, Provider, key_account, parse_efforts, pick_model, provider
 from .redact import Redactor
 from .tools import ProxySessions, ToolRouter
 
@@ -119,8 +120,14 @@ class ProxyServer:
         self.usage = policy.UsageCounter(harness.paths.state_file("usage.json"), harness.config.dailyRequestLimit)
         self.memory_calls = policy.RateWindow(policy.MEMORY_CALLS_PER_HOUR, 3600)
         self.efforts = EffortStore()
-        self.chatgpt = ChatGPTAccount(harness.secrets, lambda m: harness.log("chatgpt", m), session=self._http)
-        self.chatgpt_forwarder = ChatGPTForwarder(self.chatgpt, self._http, lambda m: harness.log("chatgpt", m))
+        chatgpt_log = lambda m: harness.log("chatgpt", m)  # noqa: E731
+        if (getattr(harness.config, "chatGPTBackend", "codex") or "codex") == "codex":
+            self.chatgpt = CodexAccount(harness.secrets, chatgpt_log, session=self._http)
+            self.chatgpt_forwarder = CodexForwarder(self.chatgpt, self._http, chatgpt_log)
+        else:
+            self.chatgpt = ChatGPTAccount(harness.secrets, chatgpt_log, session=self._http)
+            self.chatgpt_forwarder = ChatGPTForwarder(self.chatgpt, self._http, chatgpt_log)
+        self._sign_in_task: asyncio.Task | None = None
         self.telegram_rule_source: Callable[[str], str | None] | None = None
         self.on_completion_request: Callable[[dict[str, Any]], None] | None = None
         self.app = self._make_app()
@@ -197,6 +204,56 @@ class ProxyServer:
         if result.answer == "declined":
             return False
         return None
+
+    # --- ChatGPT (Codex) sign-in ---
+    async def chatgpt_sign_in(self, open_url: Callable[[str], None] | None = None) -> dict[str, Any]:
+        """Start the ChatGPT sign-in for a client that can't wait (setup API, CLI, MCP).
+
+        Codex: returns the device code and page at once; the sign-in finishes in the background and switches
+        the provider to ChatGPT. The upstream plan sign-in has no code, so it just opens the browser."""
+        if self._sign_in_task is not None and not self._sign_in_task.done():
+            raise ValueError("a ChatGPT sign-in is already waiting for the browser")
+        account = self.chatgpt
+        if isinstance(account, CodexAccount):
+            code = await account.start_sign_in()
+            if open_url is not None:
+                try:
+                    open_url(code.url)
+                except Exception:  # noqa: BLE001
+                    pass
+            self._sign_in_task = asyncio.create_task(self._finish_sign_in(account, code))
+            return {"userCode": code.user_code, "url": code.url,
+                    "note": "Open the page, enter the code and approve; Dictator switches to ChatGPT by itself."}
+        import webbrowser
+
+        self._sign_in_task = asyncio.create_task(self._finish_sign_in(account, None, open_url or webbrowser.open))
+        return {"note": "Sign in to ChatGPT in the browser that opened."}
+
+    async def _finish_sign_in(self, account: Any, code: DeviceCode | None,
+                              open_url: Callable[[str], None] | None = None) -> None:
+        try:
+            if code is not None:
+                await account.finish_sign_in(code)
+            else:
+                await account.sign_in(open_url=open_url)
+            await self.use_chatgpt()
+        except Exception as e:  # noqa: BLE001
+            self.harness.log("chatgpt", f"sign-in failed: {e}")
+
+    async def use_chatgpt(self) -> str:
+        """After a sign-in: switch the provider to ChatGPT and pick a model the plan offers."""
+        self.chatgpt_forwarder._models = None
+        status, listed = await self.chatgpt_forwarder.models()
+        available = [m["id"] for m in listed.get("data") or [] if isinstance(m, dict) and m.get("id")]             if status == 200 else []
+        p = provider("chatgpt")
+        current = self.harness.config.model if self.harness.config.provider == "chatgpt" else ""
+        model = current if current in available else (pick_model(p, available) if available else current)
+        changes: dict[str, Any] = {"provider": "chatgpt", "providerConfigured": True, "llmBaseURL": p.base_url}
+        if model:
+            changes["model"] = model
+        self.harness.config_store.set(**changes)
+        self.harness.log("chatgpt", f"using ChatGPT, model {model or '(none)'}; {len(available)} models on the plan")
+        return model
 
     def provider(self) -> Provider:
         config = self.harness.config

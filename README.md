@@ -14,7 +14,12 @@ powershell -ExecutionPolicy Bypass -File install.ps1 -Mode docker  # izolyatsiya
 ```
 
 Keyin Start menyusidan **Dictator**'ni oching:
-1. **Model** sahifasida provayderni tanlang va API kalitni kiriting (kalit DPAPI bilan shifrlanib saqlanadi).
+1. **Model** sahifasida provayderni tanlang:
+   - **ChatGPT obunasi (Codex orqali kirish)**: *ChatGPT bilan kirish* tugmasini bosing. Dastur kod ko'rsatadi va
+     `auth.openai.com/codex/device` sahifasini ochadi; kodni kiritib, ruxsat bering. API kalit kerak emas,
+     ChatGPT Plus/Pro/Business limitidan foydalaniladi. Codex ilovangiz yoki CLI'dagi kirish buzilmaydi
+     (Dictator alohida sessiya oladi).
+   - Boshqa provayderlar: API kalitni kiriting (kalit DPAPI bilan shifrlanib saqlanadi).
 2. **Bosh sahifa** → *Ishga tushirish*. Agent tayyor bo'lgach, **Chat** sahifasida yozishingiz mumkin.
 3. **Telegram** sahifasida akkauntingizni ulang (my.telegram.org'dan api_id/api_hash, telefon va kodni o'zingiz kiritasiz).
 4. Ixtiyoriy: **Telegram bot** sahifasida @BotFather'dan olingan bot tokenini kiriting va `/pair` bilan bog'lang.

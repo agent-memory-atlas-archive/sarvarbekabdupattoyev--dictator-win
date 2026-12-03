@@ -38,6 +38,7 @@ class HarnessConfig:
     embeddingModel: str = ""
     autoSpeed: bool = True
     chatGPTWebSocket: bool = True
+    chatGPTBackend: str = "codex"  # "codex" (Codex sign-in) or "plan" (upstream's plan-sharing sign-in)
 
     # --- agent (Hermes in Docker) ---
     toolsets: list[str] = field(default_factory=lambda: list(DEFAULT_TOOLSETS))

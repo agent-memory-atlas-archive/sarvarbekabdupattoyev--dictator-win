@@ -109,6 +109,8 @@ class Authorization:
 
 
 class ChatGPTAccount:
+    secret_name = SECRET
+
     def __init__(self, secrets: Any, log: Callable[[str], None] = lambda _m: None,
                  session: Callable[[], aiohttp.ClientSession] | None = None):
         self.secrets = secrets
@@ -127,7 +129,7 @@ class ChatGPTAccount:
             return self._cache[1]
         creds = Credentials()
         try:
-            raw = self.secrets.get(SECRET)
+            raw = self.secrets.get(self.secret_name)
             if raw:
                 creds = Credentials.from_json(json.loads(raw))
         except Exception:
@@ -137,7 +139,7 @@ class ChatGPTAccount:
 
     def save(self, creds: Credentials) -> None:
         creds.savedAt = time.time()
-        self.secrets.set(SECRET, json.dumps(asdict(creds)))
+        self.secrets.set(self.secret_name, json.dumps(asdict(creds)))
         self._cache = (time.time(), creds)
 
     def sign_out(self) -> None:
@@ -248,7 +250,7 @@ class ChatGPTAccount:
         own = self._session_factory is None
         session = self._session()
         try:
-            async with session.post(TOKEN_URL, data=form, headers={"Accept": "application/json"}) as resp:
+            async with session.post(self._token_url(), data=form, headers={"Accept": "application/json"}) as resp:
                 text = await resp.text()
                 status = resp.status
         finally:
@@ -266,6 +268,9 @@ class ChatGPTAccount:
             err.code = code  # type: ignore[attr-defined]
             raise err
         return body if isinstance(body, dict) else {}
+
+    def _token_url(self) -> str:
+        return TOKEN_URL
 
     @staticmethod
     async def _verify_id_token(token: str, client_id: str, nonce: str) -> dict[str, Any]:
@@ -390,6 +395,13 @@ class ChatGPTForwarder:
         self._loop_cuts: dict[str, float] = {}
         self._models: tuple[float, dict[str, Any]] | None = None
 
+    def build_request(self, chat: dict[str, Any], options: dict[str, Any]) -> dict[str, Any]:
+        return responses.request_from_chat(chat, options)
+
+    def request_headers(self, token: str, conversation: str) -> dict[str, str]:
+        return {"Authorization": f"Bearer {token}", "Content-Type": "application/json",
+                "Accept": "text/event-stream", "session_id": conversation, "conversation_id": conversation}
+
     async def models(self) -> tuple[int, dict[str, Any]]:
         now = time.time()
         if self._models and now - self._models[0] < MODELS_FRESH:
@@ -422,7 +434,7 @@ class ChatGPTForwarder:
         opts = dict(options)
         if self.drop_service_tier:
             opts.pop("service_tier", None)
-        request = responses.request_from_chat(chat, opts)
+        request = self.build_request(chat, opts)
         conversation = request.get("prompt_cache_key") or ""
         print_ = fingerprint(chat)
         if time.time() - self._gave_up.get(conversation, 0) < GIVE_UP_REPEAT:
@@ -431,8 +443,7 @@ class ChatGPTForwarder:
             self.turn_states.clear(conversation)
         loop_guard = time.time() - self._loop_cuts.get(print_, 0) >= LOOP_CUT_LIFETIME
         max_tokens = chat.get("max_tokens") or chat.get("max_completion_tokens")
-        headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json",
-                   "Accept": "text/event-stream", "session_id": conversation, "conversation_id": conversation}
+        headers = self.request_headers(token, conversation)
         state = self.turn_states.get(conversation)
         if state:
             headers["x-codex-turn-state"] = state
