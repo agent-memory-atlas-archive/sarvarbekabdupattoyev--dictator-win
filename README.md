@@ -1,113 +1,129 @@
+**English** | [O'zbekcha](README.uz.md) | [Русский](README.ru.md)
+
 # Dictator for Windows
 
-Telegram'ning macOS uchun [Dictator](https://github.com/TelegramMessenger/Dictator) dasturining Windows 11 versiyasi.
-AI agent ([Hermes Agent](https://github.com/NousResearch/hermes-agent)) kompyuteringizda ishlaydi. U Telegram'da
-sizning nomingizdan o'qiydi va yozadi (siz bergan ruxsatlar doirasida), Windows'ni boshqaradi, ovozli diktovkani
-istalgan dasturga yozib beradi. Agent bilan dastur oynasidagi chatda yoki o'zingizning Telegram botingiz orqali
-gaplashasiz.
+A Windows port of Telegram's [Dictator](https://github.com/TelegramMessenger/Dictator) for macOS. An AI agent
+([Hermes Agent](https://github.com/NousResearch/hermes-agent)) runs on your PC. It reads and writes in Telegram on your
+behalf (within the permissions you give it), controls Windows, and types your voice dictation into any app. You talk to
+the agent in the app's chat window or through your own Telegram bot.
 
-## O'rnatish
+## Installation
 
-[**Releases**](../../releases/latest) sahifasidan `Dictator-Setup-<versiya>.exe` ni yuklab oling va ishga tushiring
-(Windows 10 1809+ yoki Windows 11, 64-bit). Setup.exe kichik (~4 MB); kerakli hamma narsani o'zi yuklaydi.
+Download `Dictator-Setup-<version>.exe` from the [**Releases**](../../releases/latest) page and run it
+(Windows 10 1809+ or Windows 11, 64-bit). The setup is small (~4 MB) and downloads everything else by itself.
+It speaks Uzbek, English and Russian.
 
-O'rnatuvchi ketma-ketligi:
+What the installer asks, in order:
 
-1. **Ruxsat** — "barcha foydalanuvchilar uchun" (UAC, tavsiya) yoki "faqat men uchun".
-2. **Ruxsatlar** — mikrofon (diktovka), Windows bilan birga ochilish, uyqu rejimi, agent kompyuterni qanday
-   boshqarishi: to'liq boshqaruv (native) yoki izolyatsiya (Docker).
-3. **AI model** — ChatGPT obunasi, Claude, OpenAI, OpenRouter, Grok, Ollama Cloud, lokal Ollama (model tanlanadi),
-   LM Studio yoki "keyinroq".
-4. **Nutq modeli** — Whisper (NVIDIA GPU bo'lsa avtomatik `large-v3-turbo`, aks holda `small`).
-5. **Kerakli qismlar** — Hermes agenti, NVIDIA GPU tezlashtirish (GPU bo'lsa), Docker Desktop (izolyatsiya rejimida),
-   `dictator` buyruqlari PATH'ga, ish stoli yorlig'i.
+1. **Access** — "for all users" (UAC prompt, recommended) or "only for me".
+2. **Permissions** — microphone (dictation), start with Windows, keep the PC awake while the agent works, and how the
+   agent controls the computer: full control (native) or isolation (Docker).
+3. **AI model** — ChatGPT plan, Claude, OpenAI, OpenRouter, Grok, Ollama Cloud, local Ollama (you pick the model),
+   LM Studio, or "later".
+4. **Speech model** — Whisper (`large-v3-turbo` automatically with an NVIDIA GPU, otherwise `small`).
+5. **Required components** — Hermes agent, NVIDIA GPU acceleration (if you have a GPU), deep memory on this PC,
+   Docker Desktop (isolated mode), the `dictator` commands on PATH, a desktop shortcut.
 
-Keyin o'rnatuvchi hech narsa so'ramay o'zi yuklab oladi va tekshiradi:
+After that the installer downloads and verifies everything without asking again:
 
-| Nima | Qayerdan | Tekshiruv |
+| What | From | Check |
 |---|---|---|
-| uv 0.13.5 | github.com/astral-sh/uv | SHA-256 qat'iy |
-| Python 3.12.15 | github.com/astral-sh/python-build-standalone | SHA-256 qat'iy |
-| Python kutubxonalari | PyPI | `uv.lock` dagi xeshlar |
-| Visual C++ runtime (yo'q bo'lsa) | Microsoft (aka.ms) | Authenticode imzosi (Microsoft) |
-| Hermes Agent | github.com/NousResearch/hermes-agent | rasmiy o'rnatuvchi, qat'iy commit |
-| Whisper modeli | huggingface.co (Systran / mobiuslabs) | — |
-| Ollama + model (tanlansa) | github.com/ollama/ollama, ollama.com | SHA-256 qat'iy |
-| Docker Desktop (tanlansa) | winget | winget manifest xeshi |
+| uv 0.13.5 | github.com/astral-sh/uv | pinned SHA-256 |
+| Python 3.12.15 | github.com/astral-sh/python-build-standalone | pinned SHA-256 |
+| Python libraries | PyPI | hashes from `uv.lock` |
+| Visual C++ runtime (if missing or older than 14.40) | Microsoft (aka.ms) | Authenticode signature (Microsoft) |
+| Hermes Agent | github.com/NousResearch/hermes-agent | official installer, pinned commit |
+| Whisper model | huggingface.co (Systran / mobiuslabs) | — |
+| Deep memory (Hindsight + PostgreSQL) | PyPI (`hindsight-api-slim` 1.1.0) | pinned version |
+| Ollama + model (if chosen) | github.com/ollama/ollama, ollama.com | pinned SHA-256 |
+| Docker Desktop (if chosen) | winget | winget manifest hash |
 
-Dastur `C:\Program Files\Dictator` ga, ma'lumotlaringiz `%LOCALAPPDATA%\Dictator` ga o'rnatiladi. O'chirishda
-(Sozlamalar → Ilovalar) ma'lumotlarni ham o'chirish-o'chirmaslik so'raladi.
+Depending on your connection this takes 5–20 minutes. If Python or the libraries can't be installed, Setup stops
+before copying anything, so you never end up with a Dictator that can't start.
 
-Jim o'rnatish (IT uchun): `Dictator-Setup-<versiya>.exe /VERYSILENT /PROVIDER=chatgpt /WHISPER=auto /MODE=native` —
-barcha parametrlar [installer/dictator.iss](installer/dictator.iss) boshida.
+The program goes to `C:\Program Files\Dictator`, your data to `%LOCALAPPDATA%\Dictator`. Installing over an existing
+Dictator keeps your settings (provider, language, mode); only what is missing is filled in. When you uninstall
+(Settings → Apps), you are asked whether to delete your data too.
 
-Birinchi ochilishda Dictator sozlash qo'llanmasini ko'rsatadi:
-1. **Model** sahifasida provayderni tanlang:
-   - **ChatGPT obunasi (Codex orqali kirish)**: *ChatGPT bilan kirish* tugmasini bosing. Dastur kod ko'rsatadi va
-     `auth.openai.com/codex/device` sahifasini ochadi; kodni kiritib, ruxsat bering. API kalit kerak emas,
-     ChatGPT Plus/Pro/Business limitidan foydalaniladi. Codex ilovangiz yoki CLI'dagi kirish buzilmaydi
-     (Dictator alohida sessiya oladi).
-   - Boshqa provayderlar: API kalitni kiriting (kalit DPAPI bilan shifrlanib saqlanadi).
-2. **Bosh sahifa** → *Ishga tushirish*. Agent tayyor bo'lgach, **Chat** sahifasida yozishingiz mumkin.
-3. **Telegram** sahifasida akkauntingizni ulang (my.telegram.org'dan api_id/api_hash, telefon va kodni o'zingiz kiritasiz).
-4. Ixtiyoriy: **Telegram bot** sahifasida @BotFather'dan olingan bot tokenini kiriting va `/pair` bilan bog'lang.
+**SmartScreen:** the installer is not code-signed yet, so Windows may say "Windows protected your PC" — choose
+*More info → Run anyway*. You can compare the file with `SHA256SUMS.txt` from the release:
 
-## Ishlash rejimlari
+```powershell
+Get-FileHash .\Dictator-Setup-*.exe -Algorithm SHA256
+```
 
-| | Native (sukut bo'yicha) | Docker |
+Silent install (for IT): `Dictator-Setup-<version>.exe /VERYSILENT /PROVIDER=chatgpt /WHISPER=auto /MODE=native` —
+all options are listed at the top of [installer/dictator.iss](installer/dictator.iss).
+
+On the first start Dictator shows a setup guide:
+1. On the **Model** page choose the provider:
+   - **ChatGPT plan (sign-in through Codex)**: click *Sign in with ChatGPT*. The app shows a code and opens
+     `auth.openai.com/codex/device`; enter the code and allow access. No API key is needed; your ChatGPT
+     Plus/Pro/Business limits are used. Your sign-in in the Codex app or CLI is not affected (Dictator gets its own
+     session).
+   - Other providers: enter the API key (it is stored encrypted with DPAPI).
+2. **Home** → *Start*. Once the agent is ready, you can write on the **Chat** page.
+3. On the **Telegram** page connect your account (you enter the api_id/api_hash from my.telegram.org, your phone
+   number and the code yourself).
+4. Optional: on the **Telegram bot** page enter a bot token from @BotFather and link it with `/pair`.
+
+## Run modes
+
+| | Native (default) | Docker |
 |---|---|---|
-| Agent qayerda | Windows'da, `%LOCALAPPDATA%\Dictator\hermes` | `dictator-agent` konteynerida |
-| Kompyuterni boshqarish | To'liq: terminal, fayllar, dasturlar + UI Automation | Faqat Dictator vositalari orqali (UI Automation, PowerShell — so'rov bilan) |
-| Model kaliti | Proksida qo'shiladi, lekin agent siz bilan bir foydalanuvchi | Konteynerga hech qachon kirmaydi |
-| Internetsiz rejim | Yo'q | Bor (`--network none`) |
+| Where the agent runs | On Windows, `%LOCALAPPDATA%\Dictator\hermes` | In the `dictator-agent` container |
+| Control of the PC | Full: terminal, files, apps + UI Automation | Only through Dictator's tools (UI Automation, PowerShell — on request) |
+| Model key | Added by the proxy, but the agent runs as the same user as you | Never enters the container |
+| Offline mode | No | Yes (`--network none`) |
 
-Ikkala rejimda ham agentning har bir model so'rovi Dictator proksisi orqali o'tadi (har ishga tushishda yangi token).
-Begonalarning xabarlarini o'qigan sessiya xavfli amal bajarmoqchi bo'lsa, sizdan so'raladi (injection guard).
-Telegram amallari uchun Allow/Ask/Never qoidalari amal qiladi.
+In both modes every model request of the agent goes through Dictator's proxy (with a new token on every start).
+When a session that has read messages from strangers wants to do something risky, you are asked first (injection
+guard). Telegram actions follow the Allow/Ask/Never rules.
 
-## Buyruq qatori
+## Command line
 
 ```powershell
 agent-harness status | start | stop | restart | reset | journal
-agent-harness ask local-1 "salom"
+agent-harness ask local-1 "hello"
 agent-harness config show
-dictator doctor          # sozlash bosqichlari (boshqa AI agentlar uchun ham)
-dictator mcp             # Claude Code / Claude Desktop uchun MCP server: claude mcp add dictator -- dictator mcp
+dictator doctor          # setup steps (also for other AI agents)
+dictator mcp             # MCP server for Claude Code / Claude Desktop: claude mcp add dictator -- dictator mcp
 ```
 
-## macOS versiyasidan farqlar
+## Differences from the macOS version
 
-- Telegram Desktop'da ichki "AI Assistant" chati yo'q. Uning o'rnida dastur oynasidagi chat va Telegram bot ishlatiladi.
-  Agentning Telegram amallarini akkauntingizda Telethon bajaradi.
-- Loom vidjetlari va Telegram ekranlarini o'zgartiruvchi add-on'lar faqat Telegram for macOS'da mavjud. Windows'da
-  agent javobni matn, jadval, rasm yoki fayl ko'rinishida beradi.
-- AppleScript'lar o'rnini PowerShell/COM skriptlari va UI Automation egalladi.
+- Telegram Desktop has no built-in "AI Assistant" chat. The app's chat window and a Telegram bot take its place.
+  Telethon carries out the agent's Telegram actions in your account.
+- Loom widgets and the add-ons that change Telegram's screens exist only in Telegram for macOS. On Windows the agent
+  answers with text, tables, images or files.
+- PowerShell/COM scripts and UI Automation replace the AppleScripts.
 
-## Ishlab chiquvchilar uchun
+## For developers
 
-[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — tuzilma; `docs/study/` — asl loyihaning batafsil tahlili.
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — structure; `docs/study/` — a detailed study of the original project.
 
 ```powershell
-uv sync --extra all --extra dev          # NVIDIA GPU bo'lsa: --extra cuda ham
+uv sync --extra all --extra dev          # with an NVIDIA GPU also: --extra cuda
 uv run ruff check src tests scripts
 uv run pytest -q
-powershell -ExecutionPolicy Bypass -File install.ps1   # manba koddan o'rnatish (Start menyusi yorlig'i bilan)
+powershell -ExecutionPolicy Bypass -File install.ps1   # install from source (with a Start menu shortcut)
 ```
 
-Smoke testlar (API kalitisiz, soxta model bilan): `scripts/smoke_native.py`, `scripts/smoke_docker.py`.
+Smoke tests (no API key, with a fake model): `scripts/smoke_native.py`, `scripts/smoke_docker.py`.
 
-### Reliz (Windows o'rnatuvchisi)
+### Release (Windows installer)
 
 ```powershell
-winget install JRSoftware.InnoSetup                          # bir marta
-powershell -ExecutionPolicy Bypass -File installer\build.ps1   # -> dist\Dictator-Setup-<versiya>.exe
+winget install JRSoftware.InnoSetup                          # once
+powershell -ExecutionPolicy Bypass -File installer\build.ps1   # -> dist\Dictator-Setup-<version>.exe
 ```
 
-GitHub'da: `pyproject.toml` dagi versiyani oshiring, so'ng `git tag v<versiya> && git push origin v<versiya>`.
-[Release workflow](.github/workflows/release.yml) testlarni o'tkazadi, Setup.exe'ni yig'adi, uni toza Windows'da
-o'rnatib-o'chirib sinaydi va GitHub Release'ga `Dictator-Setup-<versiya>.exe` hamda `SHA256SUMS.txt` ni joylaydi.
-Kod imzosi ixtiyoriy: `SIGNTOOL` repository secret'iga to'liq `signtool sign ... $f` buyrug'ini yozing.
+On GitHub: raise the version in `pyproject.toml` (and add it to `CHANGELOG.md`), then
+`git tag v<version> && git push origin v<version>`. The [Release workflow](.github/workflows/release.yml) runs the
+tests, builds Setup.exe, installs and uninstalls it on a clean Windows runner, and publishes
+`Dictator-Setup-<version>.exe` and `SHA256SUMS.txt` as a GitHub Release. Code signing is optional: put the full
+`signtool sign ... $f` command into the `SIGNTOOL` repository secret.
 
-O'rnatuvchi tuzilmasi: [installer/dictator.iss](installer/dictator.iss) (sahifalar va bosqichlar),
-[src/dictator/cli/installer.py](src/dictator/cli/installer.py) (foydalanuvchi nomidan bajariladigan qadamlar:
-sozlamalar, Whisper, Hermes, Ollama), [installer/lang/](installer/lang) (o'zbek, ingliz, rus matnlari).
+Installer layout: [installer/dictator.iss](installer/dictator.iss) (pages and steps),
+[src/dictator/cli/installer.py](src/dictator/cli/installer.py) (the steps run as the signed-in user: settings,
+Whisper, Hermes, deep memory, Ollama), [installer/lang/](installer/lang) (Uzbek, English and Russian texts).
