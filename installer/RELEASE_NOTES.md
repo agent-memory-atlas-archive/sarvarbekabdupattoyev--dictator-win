@@ -2,6 +2,7 @@
 
 **Sayt · Website · Сайт: [diktator.uz](https://diktator.uz)**
 
+Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
 **Code signing policy:** [CODE_SIGNING_POLICY.md](https://github.com/sarvarbekabdupattoyev/dictator-win/blob/main/CODE_SIGNING_POLICY.md) · **Privacy:** [PRIVACY.md](https://github.com/sarvarbekabdupattoyev/dictator-win/blob/main/PRIVACY.md)
 
 ## O'zbekcha
