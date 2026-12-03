@@ -565,3 +565,95 @@ def test_page_polls_only_while_it_shows(harness, bridge, qapp, key):
     assert not any(t.isActive() for t in timers)
     page.deleteLater()
     qapp.processEvents()
+
+
+MODELS = {"models": [{"id": "gpt-6.2-sol", "name": "GPT-6.2 Sol", "efforts": ["low", "medium", "high"],
+                      "default_effort": "medium", "context": 400000},
+                     {"id": "gpt-6-luna", "name": "GPT-6 Luna"}], "source": "live", "error": "", "current": ""}
+USAGE = {"provider": "chatgpt", "source": "live", "plan": "plus", "account": "me@example.com", "error": "",
+         "windows": [{"key": "5h", "label": "", "used_percent": 62.0, "resets_at": 1900000000.0, "window_minutes": 300,
+                      "used": None, "limit": None, "unit": ""},
+                     {"key": "week", "label": "", "used_percent": 18.0, "resets_at": 1900500000.0,
+                      "window_minutes": 10080, "used": None, "limit": None, "unit": ""}],
+         "credits": {"has_credits": True, "unlimited": False, "balance": "0"}, "limit_reached": False, "notes": [],
+         "fetched_at": 1800000000.0, "extra": {}, "dictator": {"active": True, "requests": 37, "limit": 500}}
+
+
+def test_model_page_lists_models_and_draws_usage(harness, bridge, qapp):
+    from dictator.app.model_page import ModelPage, UsageBar
+
+    harness.config_store.set(provider="chatgpt", model="gpt-6-luna")
+    page = ModelPage(harness, bridge)
+    page._fill_models("chatgpt", MODELS)
+    assert [page.model.itemText(i) for i in range(page.model.count())] == ["gpt-6.2-sol", "gpt-6-luna"]
+    assert page.model.currentText() == "gpt-6-luna"                       # the configured model stays chosen
+    page.model.setEditText("gpt-6.2-sol")
+    info = page.model_info.text()
+    assert "GPT-6.2 Sol" in info and "low, medium, high" in info and "400K" in info
+    page._render_usage("chatgpt", USAGE)
+    bars = page.windows.findChildren(UsageBar)
+    assert [b.value for b in bars] == [62.0, 18.0]
+    text = _texts(page)
+    assert "62% " in text and "38% " in text and "Plus" in text and "37 / 500" in text
+    assert not page.bridge_row.isVisibleTo(page) and not page.tokens.isVisibleTo(page)
+    page.deleteLater()
+    qapp.processEvents()
+
+
+def test_model_page_claude_code_option(harness, bridge, qapp):
+    from dictator.app.i18n import tr
+    from dictator.app.model_page import CLAUDE_CODE, ModelPage
+
+    page = ModelPage(harness, bridge)
+    page.provider.setCurrentIndex(page.provider.findData(CLAUDE_CODE))
+    assert page.cc_notice.isVisibleTo(page) and page.use_api.isVisibleTo(page)
+    assert not page.form.isRowVisible(page.key) and not page.form.isRowVisible(page.base)   # no key, no address
+    assert page.save_button.text() == tr("cc.save")
+    page._fill_models(CLAUDE_CODE, {"models": [{"id": "default", "name": "Account default", "tag": "alias"},
+                                               {"id": "opus", "name": "Opus", "tag": "alias"},
+                                               {"id": "claude-opus-5-5", "name": "Claude Opus 5.5"}],
+                                    "current": "opus", "source": "builtin", "error": "", "where": "settings"})
+    assert page.model.currentText() == "opus"
+    page._cc_status = {"installed": True, "version": "2.1.302", "model": "opus"}
+    page._render_usage(CLAUDE_CODE, {
+        "provider": CLAUDE_CODE, "source": "local", "windows": [], "credits": None, "notes": [], "error": "",
+        "plan": "", "account": "", "limit_reached": False, "fetched_at": 1800000000.0,
+        "extra": {"bridge": {"connected": False, "other": ""}, "tokens": {"files": 1, "5h": [], "7d": [], "today": [
+            {"model": "claude-opus-5-5", "requests": 12, "input": 1200, "output": 34000, "cache_write": 1,
+             "cache_read": 2_500_000, "cost": 1.25}]}},
+        "dictator": {"active": False, "requests": 0, "limit": 0}})
+    assert page.connect_btn.isVisibleTo(page) and not page.disconnect_btn.isVisibleTo(page)
+    text = _texts(page)
+    assert "2.1.302" in text and "claude-opus-5-5" in text and "34K" in text and "$1.25" in text
+    page.model.setEditText("sonnet")
+    page.claude_with_api_key()
+    assert page.provider.currentData() == "anthropic" and page.model.currentText() == "claude-sonnet-5-5"
+    page.deleteLater()
+    qapp.processEvents()
+
+
+def test_model_page_texts_exist_in_every_language():
+    from dictator.app.i18n import STRINGS
+
+    keys = [k for k in STRINGS if k.startswith(("usage.", "cc.", "model."))]
+    assert len(keys) > 50
+    for key in keys:
+        assert all(STRINGS[key].get(lang) for lang in ("uz", "en", "ru")), key
+
+
+def test_model_page_forgets_a_typed_key_when_the_provider_changes(harness, bridge, qapp):
+    from dictator.app.model_page import CLAUDE_CODE, ModelPage
+
+    harness.config_store.set(provider="openai", model="gpt-5.5")
+    page = ModelPage(harness, bridge)
+    page._fill_models("openai", MODELS)
+    page.key.setText("sk-typed-for-openai")
+    page.provider.setCurrentIndex(page.provider.findData("xai"))
+    assert page.key.text() == ""                                          # never sent to xAI's listing
+    assert page.model.count() == 0                                        # OpenAI's ids aren't offered for xAI
+    page.provider.setCurrentIndex(page.provider.findData(CLAUDE_CODE))
+    page.model.setEditText("")
+    page.save_claude_code()                                               # list not loaded: nothing is written
+    assert harness.config.provider == "openai"
+    page.deleteLater()
+    qapp.processEvents()

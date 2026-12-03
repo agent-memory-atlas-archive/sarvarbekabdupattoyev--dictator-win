@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import dataclasses
 import json
 import time
 from collections.abc import Callable
@@ -29,7 +30,9 @@ from typing import Any
 
 import aiohttp
 
+from .catalog import ModelInfo, parse_models
 from .chatgpt import ChatGPTAccount, ChatGPTError, ChatGPTForwarder, Credentials
+from .usage import Usage, drop_expired, parse_codex_usage
 
 SECRET = "codex-oauth"
 CLIENT_ID = "app_EMoamEEZ73f0CkXaXp7hrann"
@@ -51,6 +54,7 @@ DEFAULT_MODELS = ("gpt-6-sol", "gpt-6-luna", "gpt-5.6-sol", "gpt-5.6-terra", "gp
 ORIGINATOR = "hermes-agent"
 USER_AGENT = "HermesAgent/0.23.6 (Dictator for Windows)"
 DEFAULT_INSTRUCTIONS = "You are a helpful assistant."
+USAGE_FRESH = 30.0
 
 
 def jwt_claims(token: str | None) -> dict[str, Any]:
@@ -262,6 +266,7 @@ class CodexForwarder(ChatGPTForwarder):
     def __init__(self, account: CodexAccount, session: Callable[[], aiohttp.ClientSession],
                  log: Callable[[str], None], base: str = BASE_URL):
         super().__init__(account, session, log, base)
+        self._usage: Usage | None = None
 
     def build_request(self, chat: dict[str, Any], options: dict[str, Any]) -> dict[str, Any]:
         return codex_request(super().build_request(chat, options))
@@ -275,11 +280,11 @@ class CodexForwarder(ChatGPTForwarder):
         headers.update(account_headers(token))
         return headers
 
-    async def models(self) -> tuple[int, dict[str, Any]]:
+    async def models(self, force: bool = False) -> tuple[int, dict[str, Any]]:
         from . import responses
 
         now = time.time()
-        if self._models and now - self._models[0] < 600:
+        if self._models and now - self._models[0] < 600 and not force:
             return 200, self._models[1]
         try:
             token = await self.account.access_token()
@@ -295,9 +300,54 @@ class CodexForwarder(ChatGPTForwarder):
                     if resp.status == 200 and responses.model_ids(body):
                         listed = responses.models_list(body)
                         self._models = (now, listed)
+                        self._catalog = parse_models("chatgpt", body)
                         return 200, listed
             except Exception:
                 continue
         if self._models:
             return 200, self._models[1]
         return 200, responses.models_list({"data": [{"id": m} for m in DEFAULT_MODELS]})
+
+    async def catalog(self, refresh: bool = False) -> tuple[list[ModelInfo], bool]:
+        """(models with names, reasoning levels and context, live?) — the plan's listing, else the defaults."""
+        status, listed = await self.models(force=refresh)      # a failed refetch keeps the last good list
+        if status != 200:
+            raise ChatGPTError(str((listed.get("error") or {}).get("message") or "ChatGPT's model list failed"),
+                               status)
+        ids = [m["id"] for m in listed.get("data") or [] if isinstance(m, dict) and m.get("id")]
+        by_id = {m.id: m for m in self._catalog}
+        live = bool(by_id) and all(i in by_id for i in ids)
+        return [by_id.get(i) or ModelInfo(i) for i in ids], live
+
+    def usage_url(self) -> str:
+        """https://chatgpt.com/backend-api/wham/usage (Codex backend-client: "/backend-api" bases use /wham)."""
+        base = self.base.rstrip("/").removesuffix("/codex")
+        return f"{base}/wham/usage" if "/backend-api" in base else f"{base}/api/codex/usage"
+
+    async def usage(self, refresh: bool = False) -> Usage:
+        """The plan's limits as the Codex CLI's /status shows them; falls back to the last answer's headers."""
+        now = time.time()
+        if not refresh and self._usage is not None and now - self._usage.fetched_at < USAGE_FRESH:
+            return self._usage
+        try:
+            token = await self.account.access_token()
+        except ChatGPTError as e:
+            return Usage("chatgpt", "none", error=str(e))
+        headers = {"Authorization": f"Bearer {token}", "Accept": "application/json", "originator": ORIGINATOR,
+                   "User-Agent": USER_AGENT, **account_headers(token)}
+        error = ""
+        try:
+            async with self._session().get(self.usage_url(), headers=headers,
+                                           timeout=aiohttp.ClientTimeout(total=20)) as resp:
+                body = await resp.json(content_type=None)
+                if resp.status == 200 and isinstance(body, dict):
+                    self._usage = parse_codex_usage(body, now)
+                    return self._usage
+                error = f"HTTP {resp.status}"
+        except Exception as e:
+            error = str(e) or e.__class__.__name__
+        fallback = self.last_usage or self._usage
+        if fallback is not None:
+            return dataclasses.replace(fallback, windows=drop_expired(fallback.windows, now), error=error,
+                                       fetched_at=fallback.fetched_at)
+        return Usage("chatgpt", "none", error=error or "no usage data")

@@ -993,6 +993,142 @@ STRINGS.update({
                                 "сказанное."},
 })
 
+# Model page: model list, usage and limits, Claude Code.
+STRINGS.update({
+    "model.refresh": {"uz": "Ro'yxatni yangilash", "en": "Reload the list", "ru": "Обновить список"},
+    "model.list.loading": {"uz": "Modellar ro'yxati olinmoqda…", "en": "Getting the model list…",
+                           "ru": "Получаю список моделей…"},
+    "model.list.live": {"uz": "Provayderda {n} ta model bor. Ro'yxatdan tanlang yoki nomini yozing.",
+                        "en": "{n} models from the provider. Pick one or type a name.",
+                        "ru": "У провайдера {n} моделей. Выберите из списка или впишите имя."},
+    "model.list.builtin": {"uz": "Tavsiya etilgan modellar ko'rsatilmoqda ({error}).",
+                           "en": "Showing the recommended models ({error}).",
+                           "ru": "Показаны рекомендуемые модели ({error})."},
+    "model.list.cached": {"uz": "Oldin olingan ro'yxat ko'rsatilmoqda ({error}).",
+                          "en": "Showing the list fetched earlier ({error}).",
+                          "ru": "Показан ранее полученный список ({error})."},
+    "model.info.efforts": {"uz": "fikrlash: {levels}", "en": "reasoning: {levels}", "ru": "рассуждение: {levels}"},
+    "model.info.default_effort": {"uz": "standart: {level}", "en": "default: {level}", "ru": "по умолчанию: {level}"},
+    "model.info.context": {"uz": "kontekst {n}", "en": "context {n}", "ru": "контекст {n}"},
+    "model.info.price": {"uz": "${inp} / ${out} 1M token uchun", "en": "${inp} / ${out} per 1M tokens",
+                         "ru": "${inp} / ${out} за 1M токенов"},
+    "model.info.alias": {"uz": "Claude Code taxallusi", "en": "Claude Code alias", "ru": "Псевдоним Claude Code"},
+    "usage.section": {"uz": "Foydalanish va limitlar", "en": "Usage and limits", "ru": "Использование и лимиты"},
+    "usage.refresh": {"uz": "Yangilash", "en": "Refresh", "ru": "Обновить"},
+    "usage.loading": {"uz": "Ma'lumot olinmoqda…", "en": "Loading…", "ru": "Загрузка…"},
+    "usage.window.5h": {"uz": "5 soatlik limit", "en": "5-hour limit", "ru": "Лимит на 5 часов"},
+    "usage.window.day": {"uz": "Kunlik limit", "en": "Daily limit", "ru": "Дневной лимит"},
+    "usage.window.week": {"uz": "Haftalik limit", "en": "Weekly limit", "ru": "Недельный лимит"},
+    "usage.window.month": {"uz": "Oylik limit", "en": "Monthly limit", "ru": "Месячный лимит"},
+    "usage.window.year": {"uz": "Yillik limit", "en": "Annual limit", "ru": "Годовой лимит"},
+    "usage.window.usage": {"uz": "Foydalanish limiti", "en": "Usage limit", "ru": "Лимит использования"},
+    "usage.window.usage2": {"uz": "Qo'shimcha limit", "en": "Secondary limit", "ru": "Дополнительный лимит"},
+    "usage.window.spend": {"uz": "Xarajat limiti", "en": "Spend limit", "ru": "Лимит расходов"},
+    "usage.window.credit": {"uz": "Kalit krediti", "en": "Key credit", "ru": "Кредит ключа"},
+    "usage.window.rl:requests": {"uz": "So'rovlar", "en": "Requests", "ru": "Запросы"},
+    "usage.window.rl:tokens": {"uz": "Tokenlar", "en": "Tokens", "ru": "Токены"},
+    "usage.window.rl:input-tokens": {"uz": "Kirish tokenlari", "en": "Input tokens", "ru": "Входные токены"},
+    "usage.window.rl:output-tokens": {"uz": "Chiqish tokenlari", "en": "Output tokens", "ru": "Выходные токены"},
+    "usage.used": {"uz": "{used}% ishlatildi · {left}% qoldi", "en": "{used}% used · {left}% left",
+                   "ru": "использовано {used}% · осталось {left}%"},
+    "usage.count": {"uz": "{used} / {limit}", "en": "{used} / {limit}", "ru": "{used} / {limit}"},
+    "usage.resets": {"uz": "{when} da yangilanadi", "en": "resets {when}", "ru": "сброс {when}"},
+    "usage.plan": {"uz": "Tarif: {plan}", "en": "Plan: {plan}", "ru": "Тариф: {plan}"},
+    "usage.credits": {"uz": "Kreditlar: {balance}", "en": "Credits: {balance}", "ru": "Кредиты: {balance}"},
+    "usage.credits.unlimited": {"uz": "Kreditlar: cheksiz", "en": "Credits: unlimited", "ru": "Кредиты: без лимита"},
+    "usage.credits.available": {"uz": "Kreditlar: bor", "en": "Credits: available", "ru": "Кредиты: есть"},
+    "usage.reached": {"uz": "Limit tugagan — yangilanishini kuting yoki boshqa provayderga o'ting.",
+                      "en": "The limit is reached — wait for the reset or switch provider.",
+                      "ru": "Лимит исчерпан — дождитесь сброса или смените провайдера."},
+    "usage.none": {"uz": "Bu provayder limitlarini Dictator orqali birinchi so'rovdan keyin ko'rsatadi.",
+                   "en": "This provider shows its limits after the first request through Dictator.",
+                   "ru": "Этот провайдер показывает лимиты после первого запроса через Dictator."},
+    "usage.from_headers": {"uz": "Oxirgi javobdagi limitlar.", "en": "Limits from the last answer.",
+                           "ru": "Лимиты из последнего ответа."},
+    "usage.dictator": {"uz": "Dictator bugun: {n} / {limit} so'rov", "en": "Dictator today: {n} / {limit} requests",
+                       "ru": "Dictator сегодня: {n} / {limit} запросов"},
+    "usage.dictator.unlimited": {"uz": "Dictator bugun: {n} so'rov", "en": "Dictator today: {n} requests",
+                                 "ru": "Dictator сегодня: {n} запросов"},
+    "usage.updated": {"uz": "Yangilandi: {time}", "en": "Updated {time}", "ru": "Обновлено {time}"},
+    "usage.error": {"uz": "Ma'lumot olinmadi: {error}", "en": "Couldn't get the data: {error}",
+                    "ru": "Не удалось получить данные: {error}"},
+    "usage.spent": {"uz": "Sarflangan: bugun ${day} · hafta ${week} · oy ${month}",
+                    "en": "Spent: today ${day} · week ${week} · month ${month}",
+                    "ru": "Потрачено: сегодня ${day} · неделя ${week} · месяц ${month}"},
+    "cc.title": {"uz": "Claude Code (Claude obunasi)", "en": "Claude Code (Claude plan)",
+                 "ru": "Claude Code (подписка Claude)"},
+    "cc.notice": {"uz": "Anthropic Claude obunasidan (Claude Code'dagi login) boshqa ilovalarda foydalanishga "
+                        "ruxsat bermaydi, shuning uchun Dictator agenti u orqali ishlamaydi. Bu yerda Claude "
+                        "Code'ning o'z modelini tanlaysiz va obuna limitlarini kuzatasiz. Dictator agentiga Claude "
+                        "kerak bo'lsa — Claude API kalitini ulang.",
+                  "en": "Anthropic doesn't allow the Claude plan login (the one in Claude Code) in other apps, so "
+                        "Dictator's agent doesn't run on it. Here you pick Claude Code's own model and watch the "
+                        "plan's limits. For Claude in Dictator's agent, connect a Claude API key.",
+                  "ru": "Anthropic не разрешает использовать вход по подписке Claude (тот, что в Claude Code) в "
+                        "других приложениях, поэтому агент Dictator через неё не работает. Здесь вы выбираете "
+                        "модель самого Claude Code и следите за лимитами подписки. Чтобы агент Dictator работал "
+                        "на Claude, подключите API-ключ Claude."},
+    "cc.use_api": {"uz": "Claude'ni API kalit bilan ulash", "en": "Use Claude with an API key",
+                   "ru": "Подключить Claude по API-ключу"},
+    "cc.save": {"uz": "Claude Code'ga saqlash", "en": "Save to Claude Code", "ru": "Сохранить в Claude Code"},
+    "cc.saved": {"uz": "Claude Code yangi sessiyalarda {model} modelidan foydalanadi.",
+                 "en": "Claude Code uses {model} in new sessions.",
+                 "ru": "Claude Code будет использовать {model} в новых сессиях."},
+    "cc.not_installed": {"uz": "Claude Code bu kompyuterda topilmadi. O'rnatish: {url}",
+                         "en": "Claude Code isn't installed on this PC. Install it: {url}",
+                         "ru": "Claude Code не найден на этом компьютере. Установка: {url}"},
+    "cc.installed": {"uz": "Claude Code {version} · hozirgi model: {model}",
+                     "en": "Claude Code {version} · current model: {model}",
+                     "ru": "Claude Code {version} · текущая модель: {model}"},
+    "cc.env": {"uz": "ANTHROPIC_MODEL muhit o'zgaruvchisi settings.json'dagi modeldan ustun turadi.",
+               "en": "The ANTHROPIC_MODEL environment variable overrides the model in settings.json.",
+               "ru": "Переменная окружения ANTHROPIC_MODEL главнее модели из settings.json."},
+    "cc.connect": {"uz": "Limitlarni ulash", "en": "Connect limits", "ru": "Подключить лимиты"},
+    "cc.connect_hint": {"uz": "5 soatlik va haftalik limitlarni Claude Code faqat o'z status line'iga beradi. "
+                              "«Limitlarni ulash» Claude Code sozlamalariga kichik status line skriptini qo'shadi: "
+                              "u limitlarni Dictator uchun saqlaydi. Istalgan payt uzish mumkin.",
+                        "en": "Claude Code hands its 5-hour and weekly limits only to its status line. “Connect "
+                              "limits” adds a small status line script to Claude Code's settings that saves them for "
+                              "Dictator. You can disconnect it any time.",
+                        "ru": "Лимиты на 5 часов и неделю Claude Code передаёт только своей строке состояния. "
+                              "«Подключить лимиты» добавит в настройки Claude Code небольшой скрипт строки состояния, "
+                              "который сохраняет их для Dictator. Отключить можно в любой момент."},
+    "cc.other": {"uz": "Claude Code'da boshqa status line sozlangan: {command}. Almashtirsangiz, uzganda u qaytariladi.",
+                 "en": "Claude Code already has a status line: {command}. If you replace it, disconnecting brings it "
+                       "back.",
+                 "ru": "В Claude Code уже есть строка состояния: {command}. Если заменить, при отключении она "
+                       "вернётся."},
+    "cc.replace": {"uz": "Almashtirish", "en": "Replace", "ru": "Заменить"},
+    "cc.disconnect": {"uz": "Uzish", "en": "Disconnect", "ru": "Отключить"},
+    "cc.waiting": {"uz": "Ulandi. Limitlar Claude Code'dagi keyingi javobdan keyin ko'rinadi (Pro, Max va Ultra "
+                         "tariflarida).",
+                   "en": "Connected. The limits show after Claude Code's next answer (Pro, Max and Ultra plans).",
+                   "ru": "Подключено. Лимиты появятся после следующего ответа Claude Code (тарифы Pro, Max и "
+                         "Ultra)."},
+    "cc.limits_at": {"uz": "Limitlar Claude Code'dan: {time}", "en": "Limits from Claude Code at {time}",
+                     "ru": "Лимиты от Claude Code: {time}"},
+    "cc.tokens": {"uz": "Tokenlar (Claude Code loglaridan, taxminiy)", "en": "Tokens (from Claude Code's logs, approximate)",
+                  "ru": "Токены (по журналам Claude Code, примерно)"},
+    "cc.bucket.5h": {"uz": "Oxirgi 5 soat", "en": "Last 5 hours", "ru": "Последние 5 часов"},
+    "cc.bucket.today": {"uz": "Bugun", "en": "Today", "ru": "Сегодня"},
+    "cc.bucket.7d": {"uz": "7 kun", "en": "7 days", "ru": "7 дней"},
+    "cc.col.model": {"uz": "Model", "en": "Model", "ru": "Модель"},
+    "cc.col.requests": {"uz": "So'rov", "en": "Requests", "ru": "Запросы"},
+    "cc.col.input": {"uz": "Kirish", "en": "Input", "ru": "Вход"},
+    "cc.col.output": {"uz": "Chiqish", "en": "Output", "ru": "Выход"},
+    "cc.col.cache": {"uz": "Kesh (o'qish)", "en": "Cache reads", "ru": "Чтение кэша"},
+    "cc.col.cost": {"uz": "≈ API narxi", "en": "≈ API price", "ru": "≈ цена API"},
+    "cc.cost_note": {"uz": "Narx API tariflari bo'yicha taxmin; obunada bu alohida to'lanmaydi.",
+                     "en": "The price is an estimate at API rates; a plan doesn't bill it separately.",
+                     "ru": "Цена — оценка по тарифам API; по подписке отдельно не списывается."},
+    "cc.no_logs": {"uz": "Bu davrda Claude Code sessiyalari yo'q.", "en": "No Claude Code sessions in this period.",
+                   "ru": "За этот период сессий Claude Code нет."},
+    "cc.pick": {"uz": "Ro'yxatdan model tanlang.", "en": "Pick a model from the list.",
+                "ru": "Выберите модель из списка."},
+    "cc.failed": {"uz": "Claude Code sozlamasi o'zgarmadi: {error}", "en": "Claude Code's setting wasn't changed: {error}",
+                  "ru": "Настройка Claude Code не изменена: {error}"},
+})
+
 _lang = "uz"
 
 

@@ -23,8 +23,9 @@ from typing import Any
 import aiohttp
 from aiohttp import web
 
-from . import lockdown, policy, responses
-from .chatgpt import ChatGPTAccount, ChatGPTForwarder
+from . import catalog, claude_code, lockdown, policy, responses
+from . import usage as usage_info
+from .chatgpt import ChatGPTAccount, ChatGPTError, ChatGPTForwarder
 from .codex import CodexAccount, CodexForwarder, DeviceCode
 from .guard import EgressProcess, InjectionGuard
 from .jobs import VMJobQueue
@@ -42,6 +43,8 @@ MAC_ONLY_SECRETS = {"TGCLOUD_TOKEN"}
 REQUEST_TIMEOUT = 600.0
 IDLE_TIMEOUT = 300.0
 CHUNK = 1024 * 1024
+CATALOG_FRESH = 600.0
+OPENROUTER_KEY_URL = "https://openrouter.ai/api/v1/key"
 
 
 def _json(status: int, body: Any, headers: dict[str, str] | None = None) -> web.Response:
@@ -129,6 +132,10 @@ class ProxyServer:
             self.chatgpt = ChatGPTAccount(harness.secrets, chatgpt_log, session=self._http)
             self.chatgpt_forwarder = ChatGPTForwarder(self.chatgpt, self._http, chatgpt_log)
         self._sign_in_task: asyncio.Task | None = None
+        self._catalogs: dict[tuple[str, str], tuple[float, list[catalog.ModelInfo]]] = {}
+        self.rate_limits: dict[str, usage_info.Usage] = {}      # provider id -> last answer's rate-limit headers
+        self.claude_code = claude_code.Bridge(harness.paths.state)
+        self.claude_code_logs = claude_code.LogScanner()
         self.telegram_rule_source: Callable[[str], str | None] | None = None
         self.on_completion_request: Callable[[dict[str, Any]], None] | None = None
         self.app = self._make_app()
@@ -255,6 +262,138 @@ class ProxyServer:
         self.harness.config_store.set(**changes)
         self.harness.log("chatgpt", f"using ChatGPT, model {model or '(none)'}; {len(available)} models on the plan")
         return model
+
+    # --- model lists and usage for the Model page ---
+    def key_for(self, p: Provider) -> str | None:
+        """The stored key of provider `p` (the legacy single "llm" key counts only for the configured provider)."""
+        if p.sign_in:
+            return "chatgpt" if self.chatgpt.signed_in else None
+        names = [key_account(p.id)] + (["llm"] if p.id == self.harness.config.provider else [])
+        for name in names:
+            try:
+                value = self.harness.secrets.get(name)
+            except Exception:
+                value = None
+            if value:
+                return value
+        return LOCAL_KEY if p.is_local or p.is_custom else None
+
+    async def model_catalog(self, provider_id: str, base_url: str = "", key: str | None = None,
+                            refresh: bool = False) -> dict[str, Any]:
+        """{"models": [ModelInfo json], "current": id, "source": live|cached|builtin, "error": str}.
+
+        `key` is a key typed on the page but not saved yet; it is used for this listing only."""
+        config = self.harness.config
+        if provider_id == claude_code.PROVIDER_ID:
+            scan = await asyncio.to_thread(self.claude_code_logs.scan)
+            seen = [row["model"] for row in scan.get("7d") or []]
+            model, where = claude_code.current_model()
+            return {"models": [m.to_json() for m in claude_code.catalog(seen)], "current": model, "where": where,
+                    "source": "builtin", "error": ""}
+        p = provider(provider_id, base_url)
+        current = config.model if config.provider == p.id else ""
+        cache_key = (p.id, p.base_url)
+        cached = self._catalogs.get(cache_key)
+        now = time.time()
+        if cached and not refresh and key is None and now - cached[0] < CATALOG_FRESH:
+            return {"models": [m.to_json() for m in cached[1]], "current": current, "source": "cached", "error": ""}
+        error, source = "", "live"
+        try:
+            if p.sign_in:
+                if not self.chatgpt.signed_in:
+                    raise ChatGPTError("Sign in with ChatGPT to see the plan's models.")
+                if not hasattr(self.chatgpt_forwarder, "catalog"):
+                    raise ChatGPTError("this ChatGPT sign-in has no model details")
+                models, live = await self.chatgpt_forwarder.catalog(refresh)
+                source = "live" if live else "builtin"
+            else:
+                auth = key or self.key_for(p)
+                if auth is None and not (p.public_model_list or p.id == "openrouter"):
+                    raise ValueError("Save the API key to see this provider's models.")
+                models = catalog.preferred_first(p, await catalog.fetch(self._http(), p,
+                                                                        None if auth == LOCAL_KEY else auth))
+            if not models:
+                raise ValueError("the provider listed no models")
+            if source == "live" and key is None:
+                self._catalogs[cache_key] = (now, models)
+        except Exception as e:
+            error = str(e) or e.__class__.__name__
+            models = cached[1] if cached else catalog.fallback(p, current)
+            source = "cached" if cached else "builtin"
+        return {"models": [m.to_json() for m in models], "current": current, "source": source, "error": error}
+
+    async def plan_usage(self, provider_id: str, refresh: bool = False) -> dict[str, Any]:
+        """usage.Usage json for the page, plus Dictator's own request counter for the provider in use."""
+        config = self.harness.config
+        if provider_id == claude_code.PROVIDER_ID:
+            result = await claude_code.usage(self.claude_code, self.claude_code_logs)
+        elif provider_id == "chatgpt":
+            if not self.chatgpt.signed_in:
+                result = usage_info.Usage("chatgpt", "none", error="Sign in with ChatGPT to see the plan's limits.")
+            elif hasattr(self.chatgpt_forwarder, "usage"):
+                result = await self.chatgpt_forwarder.usage(refresh)
+            else:
+                result = usage_info.Usage("chatgpt", "none", error="this ChatGPT sign-in has no usage endpoint")
+            describe = getattr(self.chatgpt, "describe", None)
+            if callable(describe):
+                info = describe()
+                result.account = info.get("email") or result.account
+                result.plan = result.plan or info.get("plan") or ""
+        elif provider_id == "openrouter":
+            result = self.rate_limits.get(provider_id) or usage_info.Usage(provider_id, "none")
+            key = self.key_for(provider("openrouter"))
+            if key and key != LOCAL_KEY:
+                try:
+                    async with self._http().get(OPENROUTER_KEY_URL, headers={"Authorization": f"Bearer {key}"},
+                                                timeout=aiohttp.ClientTimeout(total=15)) as resp:
+                        parsed = usage_info.parse_openrouter_key(await resp.json(content_type=None))
+                        if resp.status == 200 and parsed is not None:
+                            parsed.windows += [w for w in result.windows if w.key.startswith("rl:")]
+                            result = parsed
+                        else:
+                            result.error = f"HTTP {resp.status}"
+                except Exception as e:
+                    result.error = str(e) or e.__class__.__name__
+        else:
+            result = self.rate_limits.get(provider_id) or usage_info.Usage(provider_id, "none")
+        out = result.to_json()
+        today = time.strftime("%Y-%m-%d")
+        out["dictator"] = {"active": config.provider == provider_id,
+                           "requests": self.usage.count if self.usage.day == today else 0,
+                           "limit": self.usage.limit}
+        return out
+
+    def _note_rate_limits(self, p: Provider, headers: Any) -> None:
+        try:
+            snapshot = usage_info.parse_rate_headers(p.id, headers)
+        except Exception:
+            snapshot = None
+        if snapshot is not None:
+            self.rate_limits[p.id] = snapshot
+
+    # --- Claude Code (models and limits only; see claude_code.py for why it is never a model source) ---
+    async def claude_code_status(self) -> dict[str, Any]:
+        path = await asyncio.to_thread(claude_code.find_cli)
+        version = await claude_code.cli_version(path) if path else ""
+        model, where = await asyncio.to_thread(claude_code.current_model)
+        bridge = await asyncio.to_thread(self.claude_code.status)
+        return {"installed": bool(path), "path": path or "", "version": version, "model": model, "where": where,
+                "bridge": bridge, "config": str(claude_code.config_dir()), "docs": claude_code.INSTALL_DOCS}
+
+    async def claude_code_set_model(self, model: str) -> str:
+        await asyncio.to_thread(claude_code.set_model, model)
+        self.harness.log("claude-code", f"Claude Code's default model set to {model}")
+        return model
+
+    async def claude_code_connect(self, replace: bool = False) -> dict[str, Any]:
+        await asyncio.to_thread(self.claude_code.connect, replace)
+        self.harness.log("claude-code", "status line bridge connected (Claude Code's plan limits)")
+        return await asyncio.to_thread(self.claude_code.status)
+
+    async def claude_code_disconnect(self) -> dict[str, Any]:
+        await asyncio.to_thread(self.claude_code.disconnect)
+        self.harness.log("claude-code", "status line bridge disconnected")
+        return await asyncio.to_thread(self.claude_code.status)
 
     def provider(self) -> Provider:
         config = self.harness.config
@@ -647,6 +786,7 @@ class ProxyServer:
         except (TimeoutError, aiohttp.ClientError) as e:
             return _json(502, {"ok": False, "error": {"message": f"upstream request failed: {e or 'timeout'}"}})
         async with upstream:
+            self._note_rate_limits(p, upstream.headers)
             if upstream.status >= 400:
                 data = await upstream.read()
                 self._log_upstream_error(upstream.status, data, body)
@@ -756,6 +896,7 @@ class ProxyServer:
             async with self._http().post(p.base_url.rstrip("/") + "/responses", data=json.dumps(translated).encode(),
                                          headers=headers, timeout=aiohttp.ClientTimeout(total=REQUEST_TIMEOUT)) as up:
                 translator.head(up.status)
+                self._note_rate_limits(p, up.headers)
                 while True:
                     chunk = await asyncio.wait_for(up.content.readany(), IDLE_TIMEOUT)
                     if not chunk:

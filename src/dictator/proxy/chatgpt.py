@@ -394,6 +394,8 @@ class ChatGPTForwarder:
         self._gave_up: dict[str, float] = {}
         self._loop_cuts: dict[str, float] = {}
         self._models: tuple[float, dict[str, Any]] | None = None
+        self._catalog: list[Any] = []                        # catalog.ModelInfo from the last full listing
+        self.last_usage: Any = None                          # usage.Usage from the last answer's x-codex-* headers
 
     def build_request(self, chat: dict[str, Any], options: dict[str, Any]) -> dict[str, Any]:
         return responses.request_from_chat(chat, options)
@@ -495,6 +497,14 @@ class ChatGPTForwarder:
             return emitted
         async with resp:
             translator.head(resp.status)
+            try:
+                from .usage import parse_codex_headers
+
+                limits = parse_codex_headers(resp.headers)
+                if limits is not None:
+                    self.last_usage = limits
+            except Exception:
+                pass
             value = resp.headers.get("x-codex-turn-state")
             if value:
                 self.turn_states.put(conversation, value)

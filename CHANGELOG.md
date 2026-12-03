@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+- **Model page: a model list per provider.** The model field is a searchable list filled from the provider's own
+  listing (ChatGPT plan, Anthropic, OpenAI, OpenRouter, xAI, Ollama, LM Studio, custom), with display names,
+  reasoning levels, context window and price where the provider gives them; any id can still be typed, and the
+  recommended models show when the listing can't be reached.
+- **Usage and limits card.** ChatGPT plan: the 5-hour and weekly limits, credits and plan, from the endpoint the
+  Codex CLI's `/status` reads (`/wham/usage`) and the `x-codex-*` headers of every answer. API keys: the rate limits
+  of the last answer (`anthropic-ratelimit-*`, `x-ratelimit-*`); OpenRouter: the key's credit. Plus Dictator's own
+  requests today against the daily limit.
+- **Claude Code in the provider list.** Anthropic doesn't allow the Claude plan login in other apps, so it is never
+  Dictator's model source; the entry shows Claude Code's models (saving writes Claude Code's default model, as
+  `/model` does), its 5-hour and weekly limits through an opt-in status line bridge (restorable, never replaces an
+  existing status line silently), and token use per model from its session logs with an API-price estimate. A
+  button moves Dictator's agent to Claude with an API key.
+
 ## 0.2.0 — 2026-12-03
 
 First release with a Windows installer.

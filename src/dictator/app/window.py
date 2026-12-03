@@ -29,7 +29,6 @@ from PySide6.QtGui import QColor, QFont, QFontMetrics, QKeySequence, QPainter, Q
 from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
-    QComboBox,
     QDialog,
     QFileDialog,
     QFormLayout,
@@ -602,152 +601,6 @@ class ChatPage(QWidget):
             return tr("chat.empty.title"), None, False
         m = self.messages[-1]
         return plain(str(m.get("text", ""))), m.get("at"), m.get("role") == "user"
-
-
-class ModelPage(QWidget):
-    def __init__(self, h: Harness, bridge: Bridge):
-        super().__init__()
-        self.h, self.bridge = h, bridge
-        lay = QVBoxLayout(self)
-        lay.setContentsMargins(0, 0, 0, 0)
-        lay.addWidget(page_title(tr("page.model")))
-        box, bl = card(tr("model.section"))
-        form = QFormLayout()
-        form.setVerticalSpacing(10)
-        form.setHorizontalSpacing(18)
-        form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
-        self.provider = QComboBox()
-        self.provider.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
-        self.provider.setMinimumContentsLength(14)
-        for pid, title, _url, _m, _page in provider_rows():
-            self.provider.addItem(tr("chatgpt.title") if pid == "chatgpt" else title, pid)
-        self.model = QLineEdit(h.config.model)
-        self.base = QLineEdit(h.config.llmBaseURL)
-        self.key = QLineEdit()
-        self.key.setEchoMode(QLineEdit.EchoMode.Password)
-        self.key.setPlaceholderText(tr("model.key_saved") if self._has_key() else "")
-        form.addRow(tr("model.provider"), self.provider)
-        form.addRow(tr("model.model"), self.model)
-        form.addRow(tr("model.base_url"), self.base)
-        form.addRow(tr("model.key"), self.key)
-        bl.addLayout(form)
-        self.note = QLabel()
-        self.note.setWordWrap(True)
-        self.note.setObjectName("Muted")
-        bl.addWidget(self.note)
-        row = QHBoxLayout()
-        row.addStretch()
-        self.chatgpt = QPushButton(tr("chatgpt.sign_in"))
-        self.chatgpt.clicked.connect(self.chatgpt_sign_in)
-        row.addWidget(self.chatgpt)
-        save = theme.mark(QPushButton(tr("btn.save")), primary=True)
-        save.clicked.connect(self.save)
-        row.addWidget(save)
-        bl.addLayout(row)
-        lay.addWidget(box)
-        lay.addStretch()
-        idx = max(0, self.provider.findData(h.config.provider))
-        self.provider.setCurrentIndex(idx)
-        self.provider.currentIndexChanged.connect(self.provider_changed)
-        self.provider_changed()
-
-    def _has_key(self) -> bool:
-        return has_model_key(self.h)
-
-    def provider_changed(self) -> None:
-        pid = self.provider.currentData()
-        for p, _t, url, model, key_page in provider_rows():
-            if p == pid:
-                if pid != self.h.config.provider:
-                    self.base.setText(url)
-                    if model:
-                        self.model.setText(model)
-                self.note.setText(f'<a href="{key_page}">{key_page}</a>' if key_page else "")
-                self.note.setOpenExternalLinks(True)
-        self.chatgpt.setVisible(pid == "chatgpt")
-        self.key.setEnabled(pid != "chatgpt")
-
-    def save(self) -> None:
-        pid = self.provider.currentData()
-        key = self.key.text().strip()
-        if key:
-            try:
-                from ..proxy.providers import key_account
-
-                account = key_account(pid)
-            except ImportError:
-                account = "llm"
-            self.h.secrets.set(account, key)
-            self.key.clear()
-            self.key.setPlaceholderText(tr("model.key_saved"))
-        self.h.config_store.set(provider=pid, model=self.model.text().strip() or self.h.config.model,
-                                llmBaseURL=self.base.text().strip(), providerConfigured=True)
-        self.h.log("settings", f"provider {pid}, model {self.h.config.model}")
-        runtime = self.h.components.get("runtime")
-        if runtime is not None and self.h.status.phase == "ready":
-            self.note.setText(tr("phase.starting") + "…")
-            self.bridge.run_async(runtime.restart())
-        elif runtime is not None and self.h.status.phase in ("stopped", "failed") and has_model_key(self.h):
-            self.bridge.run_async(runtime.start())
-        else:
-            self.note.setText(tr("agent.restart_needed"))
-
-    def chatgpt_sign_in(self) -> None:
-        """Codex device sign-in: show the code, open auth.openai.com/codex/device, wait for the approval."""
-        import webbrowser
-
-        proxy = self.h.components.get("proxy")
-        account = getattr(proxy, "chatgpt", None)
-        if account is None:
-            self.note.setText(tr("area.unavailable"))
-            return
-        self.chatgpt.setEnabled(False)
-
-        def failed(error: BaseException) -> None:
-            self.chatgpt.setEnabled(True)
-            self.note.setText(tr("chatgpt.failed").format(error=error))
-
-        def switched(model) -> None:
-            self.chatgpt.setEnabled(True)
-            if isinstance(model, BaseException):
-                failed(model)
-                return
-            self.provider.setCurrentIndex(max(0, self.provider.findData("chatgpt")))
-            if model:
-                self.model.setText(model)
-            self.note.setText(tr("chatgpt.done").format(model=model or "—"))
-            runtime = self.h.components.get("runtime")
-            if runtime is not None and self.h.status.phase == "ready":
-                self.bridge.run_async(runtime.restart())
-            elif runtime is not None and self.h.status.phase in ("stopped", "failed"):
-                self.bridge.run_async(runtime.start())
-
-        def signed_in(result) -> None:
-            if isinstance(result, BaseException):
-                failed(result)
-                return
-            self.note.setText(tr("chatgpt.connecting"))
-            self.bridge.run_async(proxy.use_chatgpt(), switched)
-
-        if not hasattr(account, "start_sign_in"):     # upstream plan sign-in: loopback browser flow
-            self.note.setText(tr("chatgpt.browser"))
-            self.bridge.run_async(account.sign_in(open_url=webbrowser.open), signed_in)
-            return
-
-        def got_code(code) -> None:
-            if isinstance(code, BaseException):
-                failed(code)
-                return
-            QApplication.clipboard().setText(code.user_code)
-            self.note.setTextFormat(Qt.TextFormat.RichText)
-            self.note.setText(tr("chatgpt.code").format(
-                code=f"<b style='font-size:18px'>{code.user_code}</b>", url=f'<a href="{code.url}">{code.url}</a>'))
-            self.note.setOpenExternalLinks(True)
-            webbrowser.open(code.url)
-            self.bridge.run_async(account.finish_sign_in(code), signed_in)
-
-        self.note.setText(tr("chatgpt.starting"))
-        self.bridge.run_async(account.start_sign_in(), got_code)
 
 
 class AgentPage(QWidget):
@@ -1369,6 +1222,7 @@ class MainWindow(QMainWindow):
             self.stack.addWidget(shell)
             self.keys.append(key)
             self.titles[key] = title
+        from .model_page import ModelPage
         from .settings_page import SettingsArea
 
         sections: list[tuple[str, str, QWidget]] = [

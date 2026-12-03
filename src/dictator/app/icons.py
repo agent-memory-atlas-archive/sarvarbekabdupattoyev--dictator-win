@@ -64,6 +64,7 @@ PATHS: dict[str, str] = {
     "link": f'<path {_S} d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 '
             f'5.7 5.7l1-1"/>',
     "clock": f'<circle {_S} cx="12" cy="12" r="8.5"/><path {_S} d="M12 7v5l3.5 2"/>',
+    "refresh": f'<path {_S} d="M19.5 12a7.5 7.5 0 1 1-2.3-5.4M19.5 4.5v4.2h-4.2"/>',
     "play": '<path fill="currentColor" d="M8 5.5v13l10.5-6.5z"/>',
     "pause": '<g fill="currentColor"><rect x="7" y="5.5" width="3.6" height="13" rx="1.2"/>'
              '<rect x="13.4" y="5.5" width="3.6" height="13" rx="1.2"/></g>',
