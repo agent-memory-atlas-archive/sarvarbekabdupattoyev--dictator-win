@@ -170,7 +170,11 @@ Type: filesandordirs; Name: "{app}\uv"
 Type: filesandordirs; Name: "{app}\lib"
 Type: filesandordirs; Name: "{app}\bin"
 Type: filesandordirs; Name: "{app}\setup-logs"
+Type: filesandordirs; Name: "{app}\runtime.old"
+Type: filesandordirs; Name: "{app}\python.old"
+Type: filesandordirs; Name: "{app}\uv.old"
 Type: files; Name: "{app}\datadir.txt"
+Type: files; Name: "{app}\tools-version.txt"
 
 [Code]
 const
@@ -297,8 +301,15 @@ begin
   OldAppGone := WaitForOldApp({#OldAppWaitSeconds});
   if not OldAppGone then
     Result := CustomMessage('UpdateAppStillRunning')
-  else
+  else begin
+    Log('Update mode: the old app has exited');
     RelaunchDir := ExpandConstant('{app}');
+    { another copy started meanwhile (by hand, or another Windows user): it would lock the files being replaced }
+    if CheckForMutexes('{#AppMutexName},Global\{#AppMutexName}') then begin
+      Result := CustomMessage('UpdateAppReopened');
+      RelaunchDir := '';                         { it already runs: don't start a second one }
+    end;
+  end;
 end;
 
 procedure DeinitializeSetup;
@@ -312,7 +323,8 @@ begin
   if not OldAppGone then exit;                   { it still runs: never start a second copy }
   Exe := RelaunchDir + '\runtime\Scripts\dictator-app.exe';
   if FileExists(Exe) then
-    ExecAsOriginalUser(Exe, '', RelaunchDir, SW_SHOWNORMAL, ewNoWait, Code);
+    { --after-update: the app waits until this Setup has exited (dictator.app.launch) }
+    ExecAsOriginalUser(Exe, '--after-update', RelaunchDir, SW_SHOWNORMAL, ewNoWait, Code);
 end;
 
 function IsUpgrade: Boolean;
@@ -850,6 +862,48 @@ begin
 end;
 
 // uv and CPython: download (SHA-256 pinned) and unpack into the app's uv and python folders.
+{ ------------------------------------------------------------------------------------------------ upgrades keep a way back
+  An upgrade (also the in-app update) never leaves a half-replaced Dictator: uv and Python are moved aside (not
+  deleted) before new ones are unpacked, the runtime is copied to runtime.old before uv changes it, and if the new
+  runtime doesn't pass its import check everything is put back. On success the old copies are deleted. }
+
+const
+  ToolsVersion = 'uv {#UvVersion} python {#PyVersion}+{#PyBuild}';
+
+function ToolsCurrent: Boolean;
+var
+  App: String;
+  S: AnsiString;
+begin
+  App := ExpandConstant('{app}');
+  Result := LoadStringFromFile(App + '\tools-version.txt', S) and (Trim(String(S)) = ToolsVersion) and
+    FileExists(App + '\uv\uv.exe') and FileExists(App + '\python\python.exe');
+end;
+
+procedure MoveAside(const Dir: String);
+begin
+  if not DirExists(Dir) then exit;
+  if DirExists(Dir + '.old') then
+    DelTree(Dir, True, True, True)              { a retry: .old already holds the installed copy }
+  else if not RenameFile(Dir, Dir + '.old') then
+    DelTree(Dir, True, True, True);
+end;
+
+procedure RestoreOld(const Dir: String);
+begin
+  if not DirExists(Dir + '.old') then exit;
+  DelTree(Dir, True, True, True);
+  if RenameFile(Dir + '.old', Dir) then
+    Log('Restored ' + Dir)
+  else
+    Log('Could not restore ' + Dir + ' from ' + Dir + '.old');
+end;
+
+procedure DropOld(const Dir: String);
+begin
+  if DirExists(Dir + '.old') then DelTree(Dir + '.old', True, True, True);
+end;
+
 function FetchTools: Boolean;
 var
   App, Tmp: String;
@@ -857,17 +911,22 @@ begin
   Result := False;
   App := ExpandConstant('{app}');
   Tmp := ExpandConstant('{tmp}');
+  if IsUpgrade and ToolsCurrent then begin
+    Log('uv and Python are current (' + ToolsVersion + '): kept');
+    Result := True;
+    exit;
+  end;
   if not Fetch(CustomMessage('StepRuntime'),
     'https://github.com/astral-sh/uv/releases/download/{#UvVersion}/uv-x86_64-pc-windows-msvc.zip',
     'uv-{#UvVersion}.zip', '{#UvSha256}', 60, 80) then exit;
   if not Fetch(CustomMessage('StepRuntime'), '{#PyUrl}', 'python-{#PyVersion}.tar.gz', '{#PySha256}', 80, 120) then exit;
   ProgressPage.SetText(CustomMessage('StepRuntime'), 'uv {#UvVersion}, Python {#PyVersion}');
   try
-    DelTree(App + '\uv', True, True, True);
+    if IsUpgrade then MoveAside(App + '\uv') else DelTree(App + '\uv', True, True, True);
     ExtractArchive(Tmp + '\uv-{#UvVersion}.zip', App + '\uv', '', True, nil);
     // .tar.gz -> .tar -> app\python (the archive's top folder is "python")
     ExtractArchive(Tmp + '\python-{#PyVersion}.tar.gz', Tmp + '\py', '', True, nil);
-    DelTree(App + '\python', True, True, True);
+    if IsUpgrade then MoveAside(App + '\python') else DelTree(App + '\python', True, True, True);
     ExtractArchive(Tmp + '\py\python-{#PyVersion}.tar', App, '', True, nil);
     Result := FileExists(App + '\uv\uv.exe') and FileExists(App + '\python\python.exe');
     if not Result then Warnings := Warnings + 'uv/Python: unpacked files are missing' + #13#10;
@@ -879,11 +938,25 @@ end;
 
 function InstallRuntime: Boolean;
 var
-  App, Tmp, Body, Extras, Failures, Before: String;
+  App, Tmp, Body, Backup, Extras, Failures, Before: String;
   Code: Integer;
 begin
   App := ExpandConstant('{app}');
   Tmp := ExpandConstant('{tmp}');
+  Backup := '';
+  if IsUpgrade then begin
+    { a .old copy is deleted when an upgrade succeeds: one left over means the last one never finished }
+    RestoreOld(App + '\runtime');
+    RestoreOld(App + '\python');
+    RestoreOld(App + '\uv');
+    Backup :=
+      'if exist ' + Q(App + '\runtime.old') + ' goto backed' + #13#10 +
+      'if not exist ' + Q(App + '\runtime\Scripts\python.exe') + ' goto backed' + #13#10 +
+      'robocopy ' + Q(App + '\runtime') + ' ' + Q(App + '\runtime.old') +
+        ' /MIR /MT:16 /R:1 /W:1 /NFL /NDL /NJH /NJS /NP >> "%LOG%" 2>&1' + #13#10 +
+      'if errorlevel 8 goto fail' + #13#10 +
+      ':backed' + #13#10;
+  end;
   { the lock file and the wheel ship inside Setup; take them out before the normal file copy }
   ExtractTemporaryFile('pyproject.toml');
   ExtractTemporaryFile('uv.lock');
@@ -891,7 +964,7 @@ begin
   ExtractTemporaryFile('{#WheelFile}');
   Extras := '--extra all';
   if WizardIsTaskSelected('gpu') then Extras := Extras + ' --extra cuda';
-  Body :=
+  Body := Backup +
     'set "UV=' + App + '\uv\uv.exe"' + #13#10 +
     'set "UV_SYSTEM_CERTS=1"' + #13#10 +
     'set "UV_NO_CONFIG=1"' + #13#10 +
@@ -997,16 +1070,26 @@ begin
     finally
       ProgressPage.Hide;
     end;
+    App := ExpandConstant('{app}');
     if not RuntimeOk then begin
-      App := ExpandConstant('{app}');
       Log('Python runtime failed: ' + Warnings);
-      if not IsUpgrade then begin
+      if IsUpgrade then begin
+        { put the installed version back as it was: it keeps working, and an update started by the app
+          starts it again (DeinitializeSetup) }
+        RestoreOld(App + '\runtime');
+        RestoreOld(App + '\python');
+        RestoreOld(App + '\uv');
+      end else begin
         DelTree(App + '\runtime', True, True, True);
         DelTree(App + '\python', True, True, True);
         DelTree(App + '\uv', True, True, True);
       end;
       Abort;
     end;
+    DropOld(App + '\runtime');
+    DropOld(App + '\python');
+    DropOld(App + '\uv');
+    SaveStringToFile(App + '\tools-version.txt', ToolsVersion, False);
   end;
   if CurStep = ssPostInstall then begin
     if WizardIsTaskSelected('path') then EnvPath(ExpandConstant('{app}\bin'), True);

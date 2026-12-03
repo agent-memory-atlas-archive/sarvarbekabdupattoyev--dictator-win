@@ -6,11 +6,13 @@ updater's coroutines through Bridge.run_async.
 """
 from __future__ import annotations
 
+import html
 import time
 from datetime import datetime
 from typing import Any
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QUrl
+from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
     QCheckBox,
     QDialog,
@@ -26,6 +28,17 @@ from ..core.harness import Harness
 from . import theme
 from .bridge import Bridge
 from .i18n import tr
+
+
+def open_web_link(url: QUrl) -> None:
+    """Release notes come from the release page: only web links are opened (no file:, no custom handlers)."""
+    if url.scheme() in ("http", "https"):
+        QDesktopServices.openUrl(url)
+
+
+def _link(url: str, text: str) -> str:
+    safe = url if url.startswith("https://github.com/") else ""
+    return f'<a href="{html.escape(safe, quote=True)}">{html.escape(text)}</a>' if safe else ""
 
 
 def _muted(text: str = "") -> QLabel:
@@ -64,6 +77,7 @@ class UpdateDialog(QDialog):
         status = self.updater.status() if self.updater is not None else {}
         release = status.get("available") or {}
         self.release = release
+        self._closed = False
         head = QLabel(tr("update.available", new=release.get("version", "?"), current=status.get("current", "?")))
         head.setObjectName("BigTitle")
         head.setWordWrap(True)
@@ -72,12 +86,14 @@ class UpdateDialog(QDialog):
         notes_title = _muted(tr("update.notes"))
         lay.addWidget(notes_title)
         self.notes = QTextBrowser()
-        self.notes.setOpenExternalLinks(True)
+        self.notes.setOpenLinks(False)
+        self.notes.anchorClicked.connect(open_web_link)
         self.notes.setMarkdown(release.get("notes") or "—")
         self.notes.setMinimumHeight(180)
         lay.addWidget(self.notes, 1)
-        link = QLabel(f'<a href="{release.get("page", "")}">{tr("update.release_page")}</a>')
-        link.setOpenExternalLinks(True)
+        link = QLabel(_link(str(release.get("page") or ""), tr("update.release_page")))
+        link.setOpenExternalLinks(False)
+        link.linkActivated.connect(lambda url: open_web_link(QUrl(url)))
         lay.addWidget(link)
         self.keeps = _muted(tr("update.keeps"))
         lay.addWidget(self.keeps)
@@ -135,6 +151,8 @@ class UpdateDialog(QDialog):
             self.bridge.ui(lambda: self._say(tr("update.downloading", p=round(fraction * 100)), fraction))
 
         def downloaded(result: Any) -> None:
+            if self._closed:                       # "Later" during the download: keep the file, install nothing
+                return
             if isinstance(result, BaseException):
                 self._busy(False)
                 self._say(tr("update.failed", error=result))
@@ -146,6 +164,8 @@ class UpdateDialog(QDialog):
 
     def install(self, release: Any) -> None:
         def done(result: Any) -> None:
+            if self._closed:
+                return
             if isinstance(result, BaseException):
                 self._busy(False)
                 cancelled = str(result) == "cancelled"
@@ -154,6 +174,11 @@ class UpdateDialog(QDialog):
             self.accept()                          # Dictator quits now; Setup starts it again when it's done
 
         self.bridge.run_async(self.updater.install(release), done)
+
+
+    def done(self, result: int) -> None:  # noqa: D102 - Later, Esc and the close button all end here
+        self._closed = True
+        super().done(result)
 
 
 def open_update_dialog(parent: QWidget | None, h: Harness, bridge: Bridge) -> None:
@@ -184,7 +209,7 @@ class UpdatesCard(QWidget):
         lay.addWidget(self.auto)
         row = QHBoxLayout()
         self.page = QLabel()
-        self.page.setOpenExternalLinks(True)
+        self.page.linkActivated.connect(lambda url: open_web_link(QUrl(url)))
         row.addWidget(self.page)
         row.addStretch()
         self.install_btn = theme.mark(QPushButton(tr("update.now")), primary=True)
@@ -238,8 +263,7 @@ class UpdatesCard(QWidget):
             details.append(tr("update.checked", time=datetime.fromtimestamp(st["checked_at"]).strftime("%d.%m %H:%M")))
         self.detail.setText(" · ".join(details))
         self.install_btn.setVisible(bool(release))
-        self.page.setText(f'<a href="{(release or {}).get("page") or st.get("releases", "")}">'
-                          f'{tr("update.release_page")}</a>')
+        self.page.setText(_link(str((release or {}).get("page") or st.get("releases", "")), tr("update.release_page")))
 
 
 def outcome_message(outcome: dict[str, Any] | None) -> tuple[str, str, bool] | None:

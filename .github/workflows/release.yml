@@ -90,15 +90,28 @@ jobs:
             Set-Content "$d\state\sentinel.txt" 'user data'
           }
           $before = Get-ChildItem $data -Recurse -File | Get-FileHash | ForEach-Object { "$($_.Path)=$($_.Hash)" }
-          $old = Start-Process -PassThru powershell -ArgumentList '-NoProfile', '-Command', 'Start-Sleep 5'
+          # the "old app": a process that outlives Setup's start, so the wait in PrepareToInstall is exercised
+          $old = Start-Process -PassThru powershell -ArgumentList '-NoProfile', '-Command', 'Start-Sleep 20'
           $ulog = Join-Path $env:RUNNER_TEMP 'update.log'
-          $p = Start-Process -PassThru -Wait $setup -ArgumentList '/CURRENTUSER', '/SILENT', '/SUPPRESSMSGBOXES',
+          # no -Wait: it would also wait for the Dictator that Setup starts at the end, which never exits
+          $p = Start-Process -PassThru $setup -ArgumentList '/CURRENTUSER', '/SILENT', '/SUPPRESSMSGBOXES',
             '/NORESTART', '/NOCANCEL', '/UPDATE=1', "/WAITPID=$($old.Id)", '/SIGNAL=DictatorCiUpdate',
             "/LOG=$ulog", '/NOUSERSTEPS=1'
+          $null = $p.Handle          # cache the handle, or ExitCode comes back empty for a process started this way
+          if (-not $p.WaitForExit(1800000)) { throw 'the update Setup did not finish in 30 minutes' }
           Get-Content $ulog -Tail 25
           if ($p.ExitCode -ne 0) { throw "update Setup exit code $($p.ExitCode)" }
-          if (-not $old.HasExited) { throw 'Setup went on while the old process was still running' }
-          if (-not (Select-String $ulog -Pattern 'Update mode: waiting for process' -Quiet)) { throw 'update mode did not run' }
+          foreach ($line in 'Update mode: signalled DictatorCiUpdate', 'Update mode: the old app has exited',
+                            'uv and Python are current') {
+            if (-not (Select-String $ulog -SimpleMatch $line -Quiet)) { throw "update log lacks: $line" }
+          }
+          $waited = (Select-String $ulog -SimpleMatch 'the old app has exited').Line.Substring(11, 12)
+          $began = (Select-String $ulog -SimpleMatch 'Update mode: waiting for process').Line.Substring(11, 12)
+          if (([TimeSpan]$waited - [TimeSpan]$began).TotalSeconds -lt 5) { throw 'Setup did not wait for the old app' }
+          foreach ($leftover in 'runtime.old', 'python.old', 'uv.old') {
+            if (Test-Path "$dir\$leftover") { throw "a successful update left $leftover behind" }
+          }
+          if (-not (Test-Path "$dir\tools-version.txt")) { throw 'tools-version.txt is missing' }
           $after = Get-ChildItem $data -Recurse -File | Get-FileHash | ForEach-Object { "$($_.Path)=$($_.Hash)" }
           if (Compare-Object $before $after) { throw 'the update changed the data folder' }
           if ((Get-Content "$userdata\state\sentinel.txt") -ne 'user data') { throw 'the update changed user data' }

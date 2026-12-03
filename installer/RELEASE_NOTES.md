@@ -8,8 +8,8 @@
 
 - **Ilova ichida yangilanish.** Dictator GitHub'dagi yangi versiyani o'zi topadi: chat ro'yxati ostida
   "Dictator X ga yangilash" tugmasi chiqadi. Yangilash sozlamalar, kalitlar, chatlar, xotira va modellarni saqlab
-  qoladi, faqat dastur fayllarini almashtiradi va Dictator'ni o'zi qayta ochadi. O'rnatuvchi hajmi va SHA-256 bilan
-  tekshiriladi.
+  qoladi, faqat dastur fayllarini almashtiradi va Dictator'ni o'zi qayta ochadi. O'rnatuvchi hajmi, SHA-256 va relizning
+  Ed25519 imzosi bilan tekshiriladi.
 - **Model ro'yxati.** Model endi provayderning o'z ro'yxatidan tanlanadi (nomi, fikrlash darajalari, kontekst, narx).
 - **Foydalanish va limitlar.** ChatGPT obunasining 5 soatlik va haftalik limitlari, API kalitlarining limitlari,
   OpenRouter krediti va Dictator'ning bugungi so'rovlari.
@@ -48,7 +48,8 @@ Get-FileHash .\Dictator-Setup-*.exe -Algorithm SHA256
 
 - **In-app updates.** Dictator finds a new version on GitHub by itself: an "Update Dictator to X" button shows
   under the chat list. Updating keeps settings, keys, chats, memory and models, replaces only the program files and
-  opens Dictator again. The installer is checked against its size and SHA-256.
+  opens Dictator again. The installer is checked against its size, SHA-256 and
+  the release's Ed25519 signature.
 - **Model list.** Pick the model from the provider's own list (names, reasoning levels, context, price).
 - **Usage and limits.** The ChatGPT plan's 5-hour and weekly limits, API keys' rate limits, OpenRouter credit and
   Dictator's requests today.
@@ -86,7 +87,8 @@ Get-FileHash .\Dictator-Setup-*.exe -Algorithm SHA256
 
 - **Обновление внутри приложения.** Dictator сам находит новую версию на GitHub: под списком чатов появляется
   кнопка «Обновить Dictator до X». Обновление сохраняет настройки, ключи, чаты, память и модели, заменяет только
-  файлы программы и снова открывает Dictator. Установщик проверяется по размеру и SHA-256.
+  файлы программы и снова открывает Dictator. Установщик проверяется по размеру, SHA-256 и
+  подписи Ed25519 релиза.
 - **Список моделей.** Модель выбирается из списка самого провайдера (названия, уровни рассуждения, контекст, цена).
 - **Использование и лимиты.** Лимиты подписки ChatGPT на 5 часов и неделю, лимиты API-ключей, кредит OpenRouter и
   запросы Dictator за сегодня.

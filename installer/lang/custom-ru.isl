@@ -88,3 +88,4 @@ AskRemoveData=Удалить и ваши данные Dictator?%n%nНастро�
 
 ; Update mode (/UPDATE=1, started by Dictator's updater)
 UpdateAppStillRunning=Dictator не закрылся за две минуты, поэтому обновление не установлено. Закройте Dictator через значок в трее и обновите снова.
+UpdateAppReopened=Во время обновления Dictator был открыт снова, поэтому обновление не установлено. Закройте Dictator и обновите снова.

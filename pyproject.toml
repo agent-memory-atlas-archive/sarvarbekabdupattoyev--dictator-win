@@ -73,7 +73,7 @@ dictator = "dictator.cli.dictator_tool:main"
 agent-harness = "dictator.cli.agent_harness:main"
 
 [project.gui-scripts]
-dictator-app = "dictator.app.main:main"
+dictator-app = "dictator.app.launch:main"     # a light gate: waits while Setup updates the files
 
 [build-system]
 requires = ["hatchling"]

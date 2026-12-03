@@ -88,3 +88,4 @@ AskRemoveData=Dictator ma'lumotlaringiz ham o'chirilsinmi?%n%nSozlamalar, chatla
 
 ; Update mode (/UPDATE=1, started by Dictator's updater)
 UpdateAppStillRunning=Dictator ikki daqiqa ichida yopilmadi, shuning uchun yangilanish o'rnatilmadi. Dictator'ni tray belgisi orqali yoping va qayta yangilang.
+UpdateAppReopened=Yangilanish paytida Dictator qayta ochildi, shuning uchun yangilanish o'rnatilmadi. Dictator'ni yoping va qayta yangilang.

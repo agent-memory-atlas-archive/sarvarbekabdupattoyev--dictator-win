@@ -174,17 +174,32 @@ def installed_app_dir(prefix: str | None = None) -> Path | None:
     return app if (app / "unins000.exe").is_file() and (app / "runtime").is_dir() else None
 
 
-def install_scope() -> str:
-    """"user" when Setup installed for this user only (/CURRENTUSER), else "machine" (needs elevation)."""
+def _install_location(root: Any) -> Path | None:
+    import winreg
+
+    try:
+        with winreg.OpenKey(root, UNINSTALL_KEY, 0, winreg.KEY_READ | winreg.KEY_WOW64_64KEY) as key:
+            value, _kind = winreg.QueryValueEx(key, "InstallLocation")
+    except OSError:
+        return None
+    return Path(str(value)).resolve() if value else None
+
+
+def install_scope(app_dir: Path | None = None) -> str:
+    """"user" when this copy was installed for this user only (/CURRENTUSER), else "machine" (needs elevation).
+    Decided by which uninstall entry points at the running copy's folder, so with both kinds installed the
+    running one is the one updated."""
     if sys.platform != "win32":
         return "machine"
     import winreg
 
-    try:
-        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, UNINSTALL_KEY):
-            return "user"
-    except OSError:
+    user, machine = _install_location(winreg.HKEY_CURRENT_USER), _install_location(winreg.HKEY_LOCAL_MACHINE)
+    here = app_dir.resolve() if app_dir is not None else None
+    if here is not None and user == here:
+        return "user"
+    if here is not None and machine == here:
         return "machine"
+    return "user" if user is not None and machine is None else "machine"
 
 
 def setup_arguments(scope: str, language: str, log: Path, pid: int, signal: str) -> list[str]:
@@ -198,17 +213,57 @@ def setup_arguments(scope: str, language: str, log: Path, pid: int, signal: str)
 
 
 def mutex_exists(name: str) -> bool:
+    """True when the named mutex exists — also when it can't be opened: a mutex an elevated Setup creates carries
+    the administrator's default permissions, so this (unelevated) process gets ERROR_ACCESS_DENIED for it."""
     if sys.platform != "win32":
         return False
     import ctypes
 
-    kernel = ctypes.windll.kernel32
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
     kernel.OpenMutexW.restype = ctypes.c_void_p
+    kernel.OpenMutexW.argtypes = (ctypes.c_uint32, ctypes.c_int, ctypes.c_wchar_p)
     handle = kernel.OpenMutexW(0x00100000, False, name)          # SYNCHRONIZE
     if handle:
         kernel.CloseHandle(ctypes.c_void_p(handle))
         return True
-    return False
+    return ctypes.get_last_error() == 5                          # ERROR_ACCESS_DENIED: it exists
+
+
+class HeldFile:
+    """The verified installer, opened so that nothing can change, replace or delete it until Setup has started
+    (Windows: share mode read-only, no delete). Its SHA-256 is computed through this same handle, so what was
+    checked is what Setup runs, even though the updates folder is writable by the user."""
+
+    def __init__(self, path: Path) -> None:
+        self.path = path
+        self._fh: Any = None
+        if sys.platform == "win32":
+            import ctypes
+            import msvcrt
+
+            kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+            kernel.CreateFileW.restype = ctypes.c_void_p
+            kernel.CreateFileW.argtypes = (ctypes.c_wchar_p, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_void_p,
+                                           ctypes.c_uint32, ctypes.c_uint32, ctypes.c_void_p)
+            # GENERIC_READ, FILE_SHARE_READ only, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL
+            handle = kernel.CreateFileW(str(path), 0x80000000, 0x00000001, None, 3, 0x80, None)
+            if handle in (None, ctypes.c_void_p(-1).value):
+                raise UpdateError(f"the installer can't be opened (error {ctypes.get_last_error()})")
+            self._fh = os.fdopen(msvcrt.open_osfhandle(handle, os.O_RDONLY | os.O_BINARY), "rb")
+        else:
+            self._fh = path.open("rb")
+
+    def sha256(self) -> str:
+        digest = hashlib.sha256()
+        self._fh.seek(0)
+        for chunk in iter(lambda: self._fh.read(1024 * 1024), b""):
+            digest.update(chunk)
+        return digest.hexdigest()
+
+    def close(self) -> None:
+        if self._fh is not None:
+            self._fh.close()
+            self._fh = None
 
 
 def launch(setup: Path, arguments: list[str]) -> subprocess.Popen:
@@ -259,6 +314,8 @@ class Updater:
         self.release_mutex: Callable[[], None] = lambda: None
         self.hold_mutex: Callable[[], None] = lambda: None
         self.quit_app: Callable[[], None] = lambda: None
+        self.start_timeout = SETUP_START_TIMEOUT
+        self._installing = False
         self.outcome = self._outcome()            # what happened to the last update, once, on this start
 
     # --- state ---
@@ -399,7 +456,9 @@ class Updater:
                                timeout=aiohttp.ClientTimeout(total=60)) as resp:
             if resp.status != 200:
                 raise UpdateError(f"download failed: HTTP {resp.status}")
-            data = await resp.content.read(limit + 1)
+            if resp.content_length is not None and resp.content_length > limit:
+                raise UpdateError("the release file is larger than expected")
+            data = await resp.read()                  # the whole body (content.read(n) may stop at a buffer)
             if len(data) > limit:
                 raise UpdateError("the release file is larger than expected")
             return data
@@ -490,31 +549,49 @@ class Updater:
             pass
 
     # --- install ---
-    async def install(self, release: Release, timeout: float = SETUP_START_TIMEOUT) -> None:
+    async def install(self, release: Release) -> None:
         """Start Setup on the verified download and quit Dictator once Setup really runs (past the UAC prompt),
         so a declined prompt leaves Dictator running. Raises UpdateError ("cancelled" when Setup never started)."""
         if self.app_dir is None:
             raise UpdateError("this copy wasn't installed by Setup; download the new version from the release page")
+        if self._installing:
+            raise UpdateError("the update is already being installed")
         info = self.state.downloaded or {}
         path = Path(str(info.get("path") or ""))
         if info.get("version") != release.version or not path.is_file():
             raise UpdateError("download the update first")
-        if await asyncio.to_thread(sha256_file, path) != info.get("sha256"):   # changed since it was verified
-            self.state.downloaded = None
-            self._save()
-            raise UpdateError("the downloaded installer changed on disk; download it again")
-        logs = self.h.paths.home / "logs"
-        logs.mkdir(parents=True, exist_ok=True)
-        log = logs / f"update-{release.version}.log"
+        self._installing = True
+        held: HeldFile | None = None
+        try:
+            held = HeldFile(path)              # from here until Setup runs, nobody can swap the file
+            if await asyncio.to_thread(held.sha256) != info.get("sha256"):
+                self.state.downloaded = None
+                self._save()
+                raise UpdateError("the downloaded installer changed on disk; download it again")
+            await self._run_setup(release, path)
+        finally:
+            if held is not None:
+                held.close()
+            self._installing = False
+
+    async def _run_setup(self, release: Release, path: Path, timeout: float | None = None) -> None:
+        scope = install_scope(self.app_dir)
+        if scope == "machine" and self.app_dir is not None:
+            # Setup runs elevated: its log goes to the admin-only program folder, never to a folder the user
+            # can write to (a planted junction there would let an elevated write land anywhere).
+            log = self.app_dir / "setup-logs" / f"update-{release.version}.log"
+        else:
+            logs = self.h.paths.home / "logs"
+            logs.mkdir(parents=True, exist_ok=True)
+            log = logs / f"update-{release.version}.log"
         signal = f"DictatorUpdateStarted-{os.getpid()}-{int(time.time())}"
-        arguments = setup_arguments(install_scope(), getattr(self.h.config, "language", "") or "uz", log,
-                                    os.getpid(), signal)
+        arguments = setup_arguments(scope, getattr(self.h.config, "language", "") or "uz", log, os.getpid(), signal)
         self.phase = "installing"
         self._changed()
         self.release_mutex()            # Setup refuses to start while Dictator holds its AppMutex
         try:
             proc = launch(path, arguments)
-            started = await self._wait_started(proc, signal, timeout)
+            started = await self._wait_started(proc, signal, timeout or self.start_timeout)
         except BaseException:
             self.hold_mutex()
             self.phase = "ready"

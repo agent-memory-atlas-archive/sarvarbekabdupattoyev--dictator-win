@@ -10,4 +10,6 @@ only, and scripts/release_sign.py lets an unsigned release through.
 """
 from __future__ import annotations
 
-PUBLIC_KEYS: tuple[str, ...] = ()
+PUBLIC_KEYS: tuple[str, ...] = (
+    "5LgTO9lW2nPE9tC5uz5TvoORM+RSP2YhUCXJGsvZrjs=",       # 2026-12-03, release signing key 1
+)

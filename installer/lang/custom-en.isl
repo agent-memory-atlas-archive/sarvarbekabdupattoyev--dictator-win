@@ -88,3 +88,4 @@ AskRemoveData=Also delete your Dictator data?%n%nSettings, chats, memory, the Te
 
 ; Update mode (/UPDATE=1, started by Dictator's updater)
 UpdateAppStillRunning=Dictator didn't close within two minutes, so the update was not installed. Quit Dictator from its tray icon and update again.
+UpdateAppReopened=Dictator was opened again while it was being updated, so the update was not installed. Quit Dictator and update again.

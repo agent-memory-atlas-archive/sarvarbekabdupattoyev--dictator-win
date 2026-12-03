@@ -162,9 +162,14 @@ def test_installer_and_updater_agree_on_the_contract():
     """The names the updater passes and the ones dictator.iss reads must not drift apart."""
     iss = (Path(__file__).resolve().parents[1] / "installer" / "dictator.iss").read_text("utf-8")
     assert "ParamOn('UPDATE'" in iss and "{param:WAITPID|" in iss and "{param:SIGNAL|" in iss
+    from dictator.app import launch
     from dictator.app.main import SETUP_MUTEX
 
     assert f'#define AppMutexName "{SETUP_MUTEX}"' in iss
+    assert f"SetupMutex={launch.SETUP_MUTEX},Global" + "\\" + launch.SETUP_MUTEX in iss
+    assert f"ExecAsOriginalUser(Exe, '{launch.AFTER_UPDATE}'" in iss
+    pyproject = (Path(__file__).resolve().parents[1] / "pyproject.toml").read_text("utf-8")
+    assert 'dictator-app = "dictator.app.launch:main"' in pyproject
     assert re.search(r"AppId=\{\{\{#AppGuid\}\}", iss)
     guid = re.search(r'#define AppGuid "([0-9A-F-]+)"', iss)[1]
     assert guid in upd.UNINSTALL_KEY
@@ -280,19 +285,22 @@ async def test_install_starts_setup_and_quits_only_once_it_runs(harness, github,
     launched: list[list[str]] = []
     proc = Proc()
     monkeypatch.setattr(upd, "launch", lambda path, args: launched.append(args) or proc)
-    monkeypatch.setattr(upd, "install_scope", lambda: "machine")
+    monkeypatch.setattr(upd, "install_scope", lambda *_a: "machine")
+    updater.start_timeout = 2
     # Setup exits before signalling (the UAC prompt was declined): Dictator keeps running
     proc.returncode = 5
     monkeypatch.setattr(upd, "mutex_exists", lambda name: False)
     with pytest.raises(UpdateError, match="cancelled"):
-        await updater.install(release, timeout=2)
+        await updater.install(release)
     assert calls == ["release", "hold"] and updater.state.pending is None
     assert "/ALLUSERS" in launched[-1] and any(a.startswith("/WAITPID=") for a in launched[-1])
+    log = next(a for a in launched[-1] if a.startswith("/LOG="))
+    assert "setup-logs" in log                 # an elevated Setup never logs into a folder the user can write
     # Setup signals that it runs: Dictator records the pending update and quits
     calls.clear()
     proc.returncode = None
     monkeypatch.setattr(upd, "mutex_exists", lambda name: name.startswith("DictatorUpdateStarted-"))
-    await updater.install(release, timeout=2)
+    await updater.install(release)
     assert calls == ["release", "quit"] and updater.state.pending["version"] == "9.1.0"
     # the installer changed on disk after it was verified: refused
     Path(updater.state.downloaded["path"]).write_bytes(b"swapped")
@@ -339,3 +347,62 @@ def test_release_signing_script_round_trip(tmp_path, monkeypatch, capsys):
 def test_release_model_round_trip():
     release = Release("1.0.0", "v1.0.0", "p", "Dictator-Setup-1.0.0.exe", "u", 1, "s")
     assert Release.from_json(release.to_json()) == release and Release.from_json({"x": 1}) is None
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows share modes")
+def test_held_installer_cannot_be_swapped_but_still_runs(tmp_path):
+    import shutil
+    import subprocess
+
+    exe = tmp_path / "Dictator-Setup-9.1.0.exe"
+    shutil.copy(Path(r"C:\Windows\System32\where.exe"), exe)
+    held = upd.HeldFile(exe)
+    try:
+        assert held.sha256() == upd.sha256_file(exe)
+        with pytest.raises(OSError):
+            exe.write_bytes(b"swapped")
+        with pytest.raises(OSError):
+            exe.unlink()
+        with pytest.raises(OSError):
+            exe.rename(tmp_path / "moved.exe")
+        run = subprocess.run([str(exe), "/?"], capture_output=True, timeout=30)   # Setup can still start it
+        assert run.returncode == 0
+    finally:
+        held.close()
+    exe.unlink()                                                    # free again once Setup runs
+
+
+def test_launch_gate(monkeypatch):
+    import dictator.app.main as app_main
+    from dictator.app import launch
+
+    told: list[str] = []
+    monkeypatch.setattr(launch, "_tell", told.append)
+    monkeypatch.setattr(app_main, "main", lambda: 7)
+    monkeypatch.setattr(launch, "setup_running", lambda: False)
+    monkeypatch.setattr(sys, "argv", ["dictator-app"])
+    assert launch.main() == 7 and not told
+    monkeypatch.setattr(launch, "setup_running", lambda: True)       # Setup runs: a hand-started copy steps aside
+    assert launch.main() == 0 and told and "Dictator" in told[0]
+    states = iter([True, True, False])                               # started by Setup: waits for it to finish
+    monkeypatch.setattr(launch, "setup_running", lambda: next(states))
+    monkeypatch.setattr(launch.time, "sleep", lambda _s: None)
+    monkeypatch.setattr(sys, "argv", ["dictator-app", "--after-update"])
+    assert launch.main() == 7 and sys.argv == ["dictator-app"] and len(told) == 1
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows mutexes")
+def test_launch_sees_setups_mutex():
+    import ctypes
+
+    from dictator.app import launch
+
+    if launch.setup_running():
+        pytest.skip("a Dictator Setup is running on this PC")
+    create = ctypes.windll.kernel32.CreateMutexW
+    create.restype = ctypes.c_void_p
+    handle = create(None, False, launch.SETUP_MUTEX)
+    try:
+        assert launch.setup_running()
+    finally:
+        ctypes.windll.kernel32.CloseHandle(ctypes.c_void_p(handle))
