@@ -95,12 +95,16 @@ class HermesLink:
         return False
 
     async def stream(self, *, session_key: str, session_id: str | None, text: str,
-                     model: str = "hermes-agent") -> AsyncIterator[AgentEvent]:
+                     model: str = "hermes-agent", provider: str | None = None) -> AsyncIterator[AgentEvent]:
+        """One turn. `model` + `provider` pick this turn's model (Hermes honours a model only with an explicit
+        provider); the default "hermes-agent" means the model in Hermes' config."""
         base, headers = self._base()
         headers = {**headers, "X-Hermes-Session-Key": session_key, "Accept": "text/event-stream"}
         if session_id:
             headers["X-Hermes-Session-Id"] = session_id
-        body = {"model": model, "stream": True, "messages": [{"role": "user", "content": text}]}
+        body: dict = {"model": model, "stream": True, "messages": [{"role": "user", "content": text}]}
+        if provider:
+            body["provider"] = provider
         run_id_sent = False
         async with self._client.stream("POST", base + "/v1/chat/completions", json=body, headers=headers) as resp:
             if resp.status_code in (404, 409) and session_id:

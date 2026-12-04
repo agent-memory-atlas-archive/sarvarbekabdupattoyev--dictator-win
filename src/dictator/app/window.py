@@ -62,6 +62,7 @@ from ..contracts import BOT_CHAT, LOCAL_CHAT
 from ..core.harness import Harness
 from . import icons, theme
 from .bridge import Bridge
+from .chat_controls import ChatBypassButton, ChatModelButton
 from .chatview import AttachStrip, InputBar, MessageView, recolor, tool_button
 from .i18n import language, tr
 from .keys import has_model_key
@@ -381,9 +382,13 @@ class ChatPage(QWidget):
         self.delete_action.setVisible(on_delete is not None)
         self.more.setMenu(menu)
         self.more.setPopupMode(self.more.ToolButtonPopupMode.InstantPopup)
-        self.bypass_badge = QLabel("⚡ " + tr("bypass.badge"))
-        self.bypass_badge.setToolTip(tr("bypass.badge.tip"))
-        self.top.actions.addWidget(self.bypass_badge)
+        # this chat's own settings: its model and its bypass permissions (core.chat_settings)
+        self.model_button = ChatModelButton(h, bridge, chat)
+        self.bypass_button = ChatBypassButton(h, chat)
+        self.top.actions.addWidget(self.model_button)
+        self.top.actions.addSpacing(4)
+        self.top.actions.addWidget(self.bypass_button)
+        self.top.actions.addSpacing(2)
         self.top.actions.addWidget(self.more)
         lay.addWidget(self.top)
         self.source = chat_source(chat)
@@ -413,7 +418,15 @@ class ChatPage(QWidget):
         self.top.title.setText(self.title())
         bridge.status_changed.connect(lambda _st: self.show_header())
         theme.signals.changed.connect(lambda _c: (self._menu_icons(), self.show_header()))
+        # a /model or /bypass command (here, in the bot, from another app) changes the header too
+        self._unwatch = h.chat_settings.on_change(
+            lambda changed: changed in (self.chat, "*") and bridge.ui(lambda: alive(self) and self.show_header()))
+        self.destroyed.connect(lambda *_: self._unwatch())
         self._menu_icons()
+        self.show_header()
+
+    def showEvent(self, e) -> None:  # noqa: N802 - the default model may have changed on the Model page
+        super().showEvent(e)
         self.show_header()
 
     def _menu_icons(self) -> None:
@@ -432,10 +445,8 @@ class ChatPage(QWidget):
         self.view.set_messages(self.messages)
 
     def show_header(self) -> None:
-        c = theme.current()
-        self.bypass_badge.setVisible(self.h.bypass_permissions())
-        self.bypass_badge.setStyleSheet(f"background: {c.danger}; color: white; border-radius: 10px; "
-                                        "padding: 2px 9px; font-weight: 600; font-size: 9pt;")
+        self.model_button.refresh()
+        self.bypass_button.refresh()
         st = self.h.status
         if self.busy:
             self.top.set_subtitle(self.progress or tr("chat.typing"), True)
@@ -1414,6 +1425,10 @@ class MainWindow(QMainWindow):
             self.bridge.run_async(self._forget(chat))
         elif self.history:
             self.history.delete(chat)
+        try:
+            self.h.chat_settings.forget(chat)             # its model and bypass go with it
+        except Exception as e:  # noqa: BLE001 - e.g. the protected key can't be read; the chat still goes
+            self.h.log("chat", f"couldn't drop the settings of {chat}: {e}")
         showing = self.stack.currentWidget()
         current_row = self.nav.currentRow()
         current = self.keys[current_row] if 0 <= current_row < len(self.keys) else ""

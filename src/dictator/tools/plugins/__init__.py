@@ -468,13 +468,16 @@ class PluginsService(Service):
         try:
             if plugin_id == "playwright" and chrome is not None:
                 if not chrome.installed():
-                    raise ToolFailure("Google Chrome isn't installed on the PC; ask the user to install it")
+                    raise ToolFailure("neither Google Chrome nor Microsoft Edge is installed on the PC; ask the user "
+                                      "to install Chrome")
                 await chrome.enable_by_agent(caller_chat(self.h, ctx))
                 return {"id": "chrome", "kind": "mcp", "name": "Chrome", "connected": True,
-                        "next": "The user's Chrome is connected. Call mcp__macmcp__list_mac_tools, then use the "
-                                "chrome server's browser_* tools with mcp__macmcp__call_mac_tool (browser_navigate, "
-                                "browser_snapshot, browser_click, browser_type, browser_fill_form, "
-                                "browser_take_screenshot). A Chrome window opens on the PC."}
+                        "next": "The user's Chrome is connected. Call mcp__macmcp__list_mac_tools (its note on the "
+                                "chrome server says which Chrome it is), then use the chrome server's browser_* tools "
+                                "with mcp__macmcp__call_mac_tool (browser_navigate, browser_snapshot, browser_click, "
+                                "browser_type, browser_fill_form, browser_take_screenshot). In the user's own Chrome "
+                                "your tabs open in its \"Dictator\" tab group and you can't touch their other tabs; "
+                                "otherwise a separate Chrome window opens on the PC."}
             if winctl is None or preset is None or not getattr(preset, "command", None):
                 raise ToolFailure(f"{name} can't be connected on this PC")
             from ...winctl.mcp_import import parse as parse_command

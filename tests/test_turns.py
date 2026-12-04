@@ -197,3 +197,40 @@ async def test_plugin_command_prompt_goes_to_agent(setup):
     lines = await collect(turns.message("c", "/brief"))
     assert lines[-1] == {"reply": "Salom!"}
     assert fake.requests[0]["body"]["messages"][0]["content"].endswith("Summarise my unread chats")
+
+
+async def test_a_chat_runs_on_its_own_model(setup):
+    h, turns, fake = setup
+    h.config_store.set(provider="openrouter", model="anthropic/claude-sonnet-5.5")
+    h.chat_settings.set_model("local-2", "openai/gpt-5.5", "openrouter")
+    await collect(turns.message("local-2", "salom"))
+    await collect(turns.message("local-1", "salom"))
+    own, default = (r["body"] for r in fake.requests)
+    assert own["model"] == "openai/gpt-5.5" and own["provider"] == "custom"
+    assert default["model"] == "hermes-agent" and "provider" not in default
+    # picked for another provider: the default model, never an id the provider doesn't know
+    h.config_store.set(provider="anthropic")
+    await collect(turns.message("local-2", "salom"))
+    assert fake.requests[-1]["body"]["model"] == "hermes-agent"
+
+
+async def test_model_command_picks_shows_and_resets(setup):
+    h, turns, fake = setup
+    h.config_store.set(provider="openrouter", model="anthropic/claude-sonnet-5.5")
+
+    class Proxy:
+        async def model_catalog(self, provider, base_url="", key=None, refresh=False):
+            return {"source": "live", "models": [{"id": "openai/gpt-5.5"}, {"id": "openai/gpt-5.5-mini"},
+                                                 {"id": "google/gemini-3-pro"}]}
+
+    h.components["proxy"] = Proxy()
+    assert "standart" in (await turns.command("/model", "local-1"))["reply"]
+    reply = (await turns.command("/model gemini", "local-1"))["reply"]
+    assert "google/gemini-3-pro" in reply
+    assert h.chat_settings.model_for("local-1", "openrouter") == "google/gemini-3-pro"
+    assert "Bir nechta" in (await turns.command("/model gpt", "local-1"))["reply"]
+    assert "topilmadi" in (await turns.command("/model llama", "local-1"))["reply"]
+    assert h.chat_settings.model_for("local-1", "openrouter") == "google/gemini-3-pro"
+    await turns.command("/model default", "local-1")
+    assert h.chat_settings.model_for("local-1", "openrouter") == ""
+    assert h.chat_settings.model_for("local-2", "openrouter") == ""

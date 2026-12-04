@@ -1,5 +1,7 @@
-"""Windows control page: per-script Allow / Ask / Never, launch at login, keep awake, a test notification, and
-forgetting the apps the agent may operate this session.
+"""Windows control page: per-script Allow / Ask / Never, launch at login, keep awake, a test notification,
+forgetting the apps the agent may operate this session, and which Chrome the agent uses (harness.components
+["chrome"], winctl/chrome.py: the user's own Chrome through the Playwright Extension, else Dictator's profile or an
+incognito-like window).
 
 Uses harness.components["winctl"] (WinCtl): load_permissions / permissions.change, login, toast,
 forget_app_approvals, keep_awake (with the config field `keepAwake`).
@@ -8,7 +10,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QUrl
+from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -16,6 +19,7 @@ from PySide6.QtWidgets import (
     QGroupBox,
     QHBoxLayout,
     QLabel,
+    QLineEdit,
     QPushButton,
     QVBoxLayout,
     QWidget,
@@ -79,6 +83,42 @@ class WindowsPage(QWidget):
             self.chrome_on.setChecked(self.chrome.enabled())
             self.chrome_on.toggled.connect(self.toggle_chrome)
             cl.addWidget(self.chrome_on)
+            mrow = QHBoxLayout()
+            mrow.addWidget(QLabel(tr("win.chrome.mode")))
+            self.chrome_mode = QComboBox()
+            for mode in getattr(self.chrome, "modes", ()):
+                self.chrome_mode.addItem(tr(f"win.chrome.mode.{mode}"), mode)
+            self.chrome_mode.currentIndexChanged.connect(self.change_chrome_mode)
+            mrow.addWidget(self.chrome_mode, 1)
+            cl.addLayout(mrow)
+            self.chrome_where = QLabel()
+            self.chrome_where.setWordWrap(True)
+            self.chrome_where.setTextFormat(Qt.TextFormat.PlainText)
+            cl.addWidget(self.chrome_where)
+            erow = QHBoxLayout()
+            self.chrome_store = QPushButton(tr("win.chrome.store"))
+            self.chrome_store.setToolTip(getattr(self.chrome, "extension_url", ""))
+            self.chrome_store.clicked.connect(self.open_extension_store)
+            self.chrome_retry = QPushButton(tr("win.chrome.retry"))
+            self.chrome_retry.clicked.connect(self.retry_own_chrome)
+            erow.addWidget(self.chrome_store)
+            erow.addWidget(self.chrome_retry)
+            erow.addStretch()
+            cl.addLayout(erow)
+            cl.addWidget(hint(tr("win.chrome.token.hint")))
+            trow = QHBoxLayout()
+            self.chrome_token = QLineEdit()
+            self.chrome_token.setEchoMode(QLineEdit.EchoMode.Password)
+            self.chrome_token.setPlaceholderText(tr("win.chrome.token.placeholder"))
+            self.chrome_token.returnPressed.connect(self.save_chrome_token)
+            self.chrome_token_save = QPushButton(tr("btn.save"))
+            self.chrome_token_save.clicked.connect(self.save_chrome_token)
+            self.chrome_token_clear = QPushButton(tr("win.chrome.token.clear"))
+            self.chrome_token_clear.clicked.connect(self.clear_chrome_token)
+            trow.addWidget(self.chrome_token, 1)
+            trow.addWidget(self.chrome_token_save)
+            trow.addWidget(self.chrome_token_clear)
+            cl.addLayout(trow)
             crow = QHBoxLayout()
             self.chrome_test = QPushButton(tr("win.chrome.test"))
             self.chrome_test.clicked.connect(self.test_chrome)
@@ -146,6 +186,79 @@ class WindowsPage(QWidget):
         if missing:
             show_note(self.chrome_note, tr("win.chrome.missing", what=", ".join(missing)), False)
         self.chrome_test.setEnabled(self.chrome.enabled() and not missing)
+        self._chrome_where()
+
+    def _chrome_where(self) -> None:
+        """Which Chrome the agent uses now, and why (the mode, the extension, a failure in this run)."""
+        if not hasattr(self.chrome, "plan"):
+            for w in (self.chrome_mode, self.chrome_where, self.chrome_store, self.chrome_retry, self.chrome_token,
+                      self.chrome_token_save, self.chrome_token_clear):
+                w.hide()
+            return
+        mode = self.chrome.mode()
+        self.chrome_mode.blockSignals(True)
+        self.chrome_mode.setCurrentIndex(max(0, self.chrome_mode.findData(mode)))
+        self.chrome_mode.blockSignals(False)
+        plan, own = self.chrome.plan(), self.chrome.own()
+        browser = "Microsoft Edge" if plan.browser == "msedge" else "Chrome"
+        if plan.kind == "own":
+            text = tr("win.chrome.where.own", browser=browser, profile=plan.profile, group=self.chrome.group_name)
+        else:
+            text = tr("win.chrome.where.incognito" if plan.kind == "incognito" else "win.chrome.where.profile",
+                      browser=browser)
+            if mode.startswith("auto"):
+                if self.chrome.own_failed():
+                    text += " " + tr("win.chrome.why.failed", error=self.chrome.own_failed()[:160])
+                elif own is None:
+                    text += " " + tr("win.chrome.why.no_extension")
+        self.chrome_where.setText(text)
+        auto = mode.startswith("auto")
+        self.chrome_store.setVisible(auto and own is None)
+        self.chrome_retry.setVisible(auto and bool(self.chrome.own_failed()))
+        has = self.chrome.has_token()
+        self.chrome_token.setPlaceholderText(tr("win.chrome.token.saved" if has else "win.chrome.token.placeholder"))
+        self.chrome_token_clear.setEnabled(has)
+
+    def change_chrome_mode(self, _index: int = 0) -> None:
+        mode = self.chrome_mode.currentData()
+        if not mode or mode == self.chrome.mode():
+            return
+        try:
+            self.chrome.set_mode(mode)
+        except Exception as e:  # noqa: BLE001
+            show_note(self.chrome_note, error_text(e), False)
+        self.h.log("winctl", f"Chrome mode {mode}")
+        self._chrome_where()
+
+    def open_extension_store(self) -> None:
+        QDesktopServices.openUrl(QUrl(self.chrome.extension_url))
+        show_note(self.chrome_note, tr("win.chrome.store.next"))
+
+    def retry_own_chrome(self) -> None:
+        self.chrome.retry_own()
+        self._chrome_where()
+
+    def save_chrome_token(self) -> None:
+        value = self.chrome_token.text().strip()
+        if not value:
+            return
+        try:
+            self.chrome.set_token(value)
+        except Exception as e:  # noqa: BLE001
+            show_note(self.chrome_note, error_text(e), False)
+            return
+        self.chrome_token.clear()
+        show_note(self.chrome_note, tr("win.chrome.token.ok"), True)
+        self._chrome_where()
+
+    def clear_chrome_token(self) -> None:
+        try:
+            self.chrome.clear_token()
+        except Exception as e:  # noqa: BLE001
+            show_note(self.chrome_note, error_text(e), False)
+            return
+        show_note(self.chrome_note, tr("win.chrome.token.cleared"))
+        self._chrome_where()
 
     def toggle_chrome(self, on: bool) -> None:
         try:
@@ -167,6 +280,9 @@ class WindowsPage(QWidget):
                 show_note(self.chrome_note, tr("win.chrome.failed", error=error_text(result)), False)
             else:
                 show_note(self.chrome_note, tr("win.chrome.ready", n=result), True)
+            self._chrome_where()
+        if hasattr(self.chrome, "sync"):
+            self.chrome.sync()           # the extension may have been installed since the page opened
         run(self.bridge, self, self.chrome.check(), done)
 
     # --- permissions ---

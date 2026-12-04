@@ -305,6 +305,83 @@ def test_slash_command_without_an_agent_explains_instead_of_crashing(harness, br
     qapp.processEvents()
 
 
+
+def test_chat_header_sets_this_chats_model_and_bypass(harness, bridge, qapp, monkeypatch):
+    from dictator.app import window as w
+
+    harness.components["seal"].migrate()                 # the app does this at start (bypass "on" is sealed)
+    harness.config_store.set(provider="openrouter", model="anthropic/claude-sonnet-5.5")
+    page = w.ChatPage(harness, bridge, "local-7")
+    other = w.ChatPage(harness, bridge, "local-8")
+    assert page.model_button.text() == "claude-sonnet-5.5"
+    button = page.model_button
+    button._models, button._loaded_for = [{"id": "openai/gpt-5.5"}, {"id": "google/gemini-3-pro"}], "openrouter"
+    button._fill()
+    texts = [a.text() for a in button.menu().actions()]
+    assert any("anthropic/claude-sonnet-5.5" in t for t in texts) and "google/gemini-3-pro" in texts
+    next(a for a in button.menu().actions() if a.text() == "openai/gpt-5.5").trigger()
+    assert harness.chat_settings.model_for("local-7", "openrouter") == "openai/gpt-5.5"
+    assert page.model_button.text() == "gpt-5.5" and other.model_button.text() == "claude-sonnet-5.5"
+
+    asked: list[str] = []
+    monkeypatch.setattr(w, "confirm_box", lambda *a, **k: asked.append(a[1]) or False)
+    page.bypass_button.choose("on")                     # declined: nothing changes
+    assert asked and harness.chat_settings.bypass_choice("local-7") == "default"
+    monkeypatch.setattr(w, "confirm_box", lambda *a, **k: True)
+    page.bypass_button.choose("on")
+    assert harness.bypass_permissions("local-7") and page.bypass_button.text().startswith("⚡ ")
+    assert not harness.bypass_permissions("local-8") and other.bypass_button.text() == "⚡"
+    page.bypass_button.choose("default")
+    assert not harness.bypass_permissions("local-7")
+    for p in (page, other):
+        p.deleteLater()
+    qapp.processEvents()
+
+
+def test_chat_header_texts_exist_in_every_language():
+    from dictator.app.i18n import STRINGS
+
+    keys = [k for k in STRINGS if k.startswith(("chat.model.", "chat.bypass."))]
+    assert len(keys) > 15
+    for key in keys:
+        assert all(STRINGS[key].get(lang) for lang in ("uz", "en", "ru")), key
+
+def test_windows_page_picks_which_chrome_and_keeps_the_token(harness, bridge, qapp, monkeypatch):
+    from dictator.app.i18n import tr
+    from dictator.winctl import chrome
+
+    monkeypatch.setattr(chrome, "extension_profiles", lambda user_data: [])        # no extension in this test
+    monkeypatch.setattr(chrome, "chrome_installed", lambda: True)
+    page = harness.components["ui.winctl"](harness, bridge)
+    page.show()
+    qapp.processEvents()
+    component = harness.components["chrome"]
+    assert page.chrome_mode.count() == len(chrome.MODES) and page.chrome_mode.currentData() == "auto"
+    assert tr("win.chrome.why.no_extension") in page.chrome_where.text()
+    assert not page.chrome_store.isHidden() and page.chrome_retry.isHidden()
+    page.chrome_mode.setCurrentIndex(page.chrome_mode.findData("incognito"))
+    assert component.mode() == "incognito" and component.plan().kind == "incognito"
+    assert page.chrome_store.isHidden()
+    page.chrome_token.setText("abc-123")
+    page.save_chrome_token()
+    assert component.has_token() and page.chrome_token.text() == ""
+    assert page.chrome_token.placeholderText() == tr("win.chrome.token.saved")
+    page.clear_chrome_token()
+    assert not component.has_token() and not page.chrome_token_clear.isEnabled()
+    page.close()
+    page.deleteLater()
+    qapp.processEvents()
+
+
+def test_chrome_texts_exist_in_every_language():
+    from dictator.app.i18n import STRINGS
+
+    keys = [k for k in STRINGS if k.startswith("win.chrome.")]
+    assert len(keys) > 25
+    for key in keys:
+        assert all(STRINGS[key].get(lang) for lang in ("uz", "en", "ru")), key
+
+
 def test_attachments_respect_the_message_limits(harness, bridge, qapp, monkeypatch, tmp_path):
     from dictator.app import window as w
 

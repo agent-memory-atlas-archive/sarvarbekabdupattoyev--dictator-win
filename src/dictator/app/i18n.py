@@ -683,18 +683,24 @@ STRINGS.update({
 # Chrome for the agent, approvals from the phone
 STRINGS.update({
     "win.chrome.title": {"uz": "Chrome brauzer", "en": "Chrome browser", "ru": "Браузер Chrome"},
-    "win.chrome.hint": {"uz": "Agent kompyuteringizdagi Chrome'ni ochib, internetda o'zi ishlaydi: saytlarni ochadi, "
-                              "bosadi, yozadi, formalarni to'ldiradi, skrinshot oladi. U alohida Chrome profilida "
-                              "ishlaydi — asosiy profilingiz, parol va cookie'laringizga tegmaydi. Saytga kirish kerak "
-                              "bo'lsa, ochilgan oynada bir marta o'zingiz kirasiz.",
-                        "en": "The agent opens Chrome on this PC and works on the web by itself: opens sites, clicks, "
-                              "types, fills forms, takes screenshots. It uses a separate Chrome profile — never your "
-                              "main profile, passwords or cookies. If a site needs a sign-in, sign in once in that "
-                              "window.",
-                        "ru": "Агент открывает Chrome на этом компьютере и сам работает в интернете: открывает сайты, "
-                              "нажимает, печатает, заполняет формы, делает скриншоты. Используется отдельный профиль "
-                              "Chrome — без вашего основного профиля, паролей и cookie. Если сайт требует входа, "
-                              "войдите один раз в этом окне."},
+    "win.chrome.hint": {"uz": "Agent kompyuteringizdagi Chrome'da internetda o'zi ishlaydi: saytlarni ochadi, bosadi, "
+                              "yozadi, formalarni to'ldiradi, skrinshot oladi. Chrome'ingizda Playwright Extension "
+                              "bo'lsa, agent o'sha Chrome'da (siz kirgan saytlar bilan) alohida «Dictator» tab guruhida "
+                              "ishlaydi va boshqa tablaringizga tegmaydi. Kengaytma bo'lmasa — Dictator'ning alohida "
+                              "profili yoki inkognito oyna. Chrome bo'lmasa, Microsoft Edge ishlatiladi. Telegram "
+                              "kuzatuvlari begonalar yuborgan havolalarni doim alohida oynada ochadi.",
+                        "en": "The agent works on the web in Chrome on this PC: opens sites, clicks, types, fills forms, "
+                              "takes screenshots. With the Playwright Extension in your Chrome it works in that Chrome "
+                              "(where you are signed in), in its own \"Dictator\" tab group, and never touches your "
+                              "other tabs. Without the extension it uses Dictator's own profile or an incognito window. "
+                              "Without Chrome, Microsoft Edge is used. Telegram watches always open links other people "
+                              "posted in a separate window.",
+                        "ru": "Агент сам работает в интернете в Chrome на этом компьютере: открывает сайты, нажимает, "
+                              "печатает, заполняет формы, делает скриншоты. Если в вашем Chrome есть Playwright "
+                              "Extension, агент работает в нём (там, где вы вошли в аккаунты) в отдельной группе "
+                              "вкладок «Dictator» и не трогает другие вкладки. Без расширения — отдельный профиль "
+                              "Dictator или окно инкогнито. Без Chrome используется Microsoft Edge. Наблюдения в "
+                              "Telegram всегда открывают чужие ссылки в отдельном окне."},
     "win.chrome.enable": {"uz": "Agent Chrome'dan foydalansin", "en": "Let the agent use Chrome",
                           "ru": "Разрешить агенту Chrome"},
     "win.chrome.test": {"uz": "Tekshirish", "en": "Test", "ru": "Проверить"},
@@ -711,6 +717,77 @@ STRINGS.update({
     "win.chrome.missing": {"uz": "Topilmadi: {what}. O'rnating, keyin qayta yoqing.",
                            "en": "Not found: {what}. Install it, then turn this on again.",
                            "ru": "Не найдено: {what}. Установите и включите снова."},
+    "win.chrome.mode": {"uz": "Qaysi brauzer:", "en": "Which browser:", "ru": "Какой браузер:"},
+    "win.chrome.mode.auto": {"uz": "O'z Chrome'im (bo'lmasa — Dictator profili)",
+                             "en": "My own Chrome (else Dictator's profile)",
+                             "ru": "Мой Chrome (иначе — профиль Dictator)"},
+    "win.chrome.mode.auto-incognito": {"uz": "O'z Chrome'im (bo'lmasa — inkognito oyna)",
+                                       "en": "My own Chrome (else an incognito window)",
+                                       "ru": "Мой Chrome (иначе — окно инкогнито)"},
+    "win.chrome.mode.profile": {"uz": "Doim Dictator profili", "en": "Always Dictator's profile",
+                                "ru": "Всегда профиль Dictator"},
+    "win.chrome.mode.incognito": {"uz": "Doim inkognito oyna", "en": "Always an incognito window",
+                                  "ru": "Всегда окно инкогнито"},
+    "win.chrome.where.own": {"uz": "Hozir: sizning {browser}'ingiz («{profile}» profili). Agent faqat «{group}» "
+                                   "guruhidagi tablarda ishlaydi — boshqa tablaringizni ko'rmaydi va ularga tegmaydi. "
+                                   "Yuklab olingan fayllar Downloads papkangizga tushadi.",
+                             "en": "Now: your own {browser} (profile \"{profile}\"). The agent works only in the tabs "
+                                   "of its \"{group}\" group — it can't see or touch your other tabs. Downloads land in "
+                                   "your Downloads folder.",
+                             "ru": "Сейчас: ваш {browser} (профиль «{profile}»). Агент работает только во вкладках "
+                                   "группы «{group}» — другие вкладки он не видит и не трогает. Загрузки попадают в "
+                                   "вашу папку «Загрузки»."},
+    "win.chrome.where.profile": {"uz": "Hozir: Dictator'ning alohida {browser} profili — asosiy profilingizga "
+                                       "tegmaydi; saytga kirish kerak bo'lsa, o'sha oynada bir marta o'zingiz kirasiz.",
+                                 "en": "Now: Dictator's own {browser} profile — not your main one; if a site needs a "
+                                       "sign-in, sign in once in that window.",
+                                 "ru": "Сейчас: отдельный профиль {browser} для Dictator — не ваш основной; если сайт "
+                                       "требует входа, войдите один раз в этом окне."},
+    "win.chrome.where.incognito": {"uz": "Hozir: alohida inkognito {browser} oynasi — yopilgach hech narsa "
+                                         "saqlanmaydi.",
+                                   "en": "Now: a separate incognito {browser} window — nothing is kept after it "
+                                         "closes.",
+                                   "ru": "Сейчас: отдельное окно {browser} в режиме инкогнито — после закрытия "
+                                         "ничего не сохраняется."},
+    "win.chrome.why.no_extension": {"uz": "Agent o'z Chrome'ingizda ishlashi uchun unga Playwright Extension "
+                                          "kengaytmasini o'rnating.",
+                                    "en": "To let the agent work in your own Chrome, install the Playwright Extension "
+                                          "there.",
+                                    "ru": "Чтобы агент работал в вашем Chrome, установите в него Playwright "
+                                          "Extension."},
+    "win.chrome.why.failed": {"uz": "O'z Chrome'ingizga ulanib bo'lmadi ({error}), shuning uchun hozircha shu "
+                                    "oynada ishlaydi.",
+                              "en": "Your own Chrome couldn't be reached ({error}), so it works there for now.",
+                              "ru": "Не удалось подключиться к вашему Chrome ({error}), поэтому пока работает "
+                                    "там."},
+    "win.chrome.store": {"uz": "Kengaytmani o'rnatish…", "en": "Install the extension…",
+                         "ru": "Установить расширение…"},
+    "win.chrome.store.next": {"uz": "Chrome Web Store ochildi: «Add to Chrome»ni bosing, keyin «Tekshirish».",
+                              "en": "Chrome Web Store is open: click \"Add to Chrome\", then Test.",
+                              "ru": "Открыт Chrome Web Store: нажмите «Установить», затем «Проверить»."},
+    "win.chrome.retry": {"uz": "O'z Chrome'imni qayta sinash", "en": "Try my own Chrome again",
+                         "ru": "Снова попробовать мой Chrome"},
+    "win.chrome.token.hint": {"uz": "Token (ixtiyoriy): Chrome'da Playwright Extension belgisini bosing va «Manage "
+                                    "clients» sahifasidagi PLAYWRIGHT_MCP_EXTENSION_TOKEN qiymatini shu yerga "
+                                    "qo'ying. Shunda har ulanishda «Allow» bosish shart bo'lmaydi. Token Windows "
+                                    "himoyasida saqlanadi, agent uni ko'rmaydi.",
+                              "en": "Token (optional): click the Playwright Extension icon in Chrome and paste the "
+                                    "PLAYWRIGHT_MCP_EXTENSION_TOKEN value from its \"Manage clients\" page here. Then "
+                                    "you don't have to click Allow for each connection. The token is kept protected "
+                                    "by Windows; the agent never sees it.",
+                              "ru": "Токен (необязательно): нажмите значок Playwright Extension в Chrome и вставьте "
+                                    "сюда значение PLAYWRIGHT_MCP_EXTENSION_TOKEN со страницы «Manage clients». "
+                                    "Тогда не нужно нажимать Allow при каждом подключении. Токен хранится под "
+                                    "защитой Windows, агент его не видит."},
+    "win.chrome.token.placeholder": {"uz": "Kengaytma tokeni", "en": "Extension token", "ru": "Токен расширения"},
+    "win.chrome.token.saved": {"uz": "Token saqlangan (almashtirish uchun yangisini qo'ying)",
+                               "en": "Token saved (paste a new one to replace it)",
+                               "ru": "Токен сохранён (вставьте новый, чтобы заменить)"},
+    "win.chrome.token.clear": {"uz": "Tokenni o'chirish", "en": "Remove token", "ru": "Удалить токен"},
+    "win.chrome.token.ok": {"uz": "Token saqlandi.", "en": "Token saved.", "ru": "Токен сохранён."},
+    "win.chrome.token.cleared": {"uz": "Token o'chirildi: endi har ulanishda Chrome «Allow» so'raydi.",
+                                 "en": "Token removed: Chrome will ask to Allow each connection.",
+                                 "ru": "Токен удалён: Chrome будет спрашивать Allow при каждом подключении."},
     "bot.approve.title": {"uz": "Telefondan tasdiqlash", "en": "Approve from the phone", "ru": "Подтверждение с телефона"},
     "bot.approve.hint": {"uz": "Odatda faqat xabar yuborish kabi so'rovlarni botda tasdiqlash mumkin; qolganlari "
                                "(PowerShell, Windows ilovalari, Chrome, skriptlar, yangi serverlar) faqat kompyuterda. "
@@ -742,17 +819,20 @@ STRINGS.update({
     "bypass.hint": {"uz": "Yoqilganda agent hech qanday tasdiqlash so'ramaydi — na kompyuterda, na botda: PowerShell, "
                           "Windows ilovalari, Chrome, fayllar, Telegram xabarlari, MCP serverlar hammasi darhol "
                           "bajariladi, «qilaveraymi?» deb so'ramaydi. Har bir avtomatik ruxsat Faoliyat jurnaliga "
-                          "yoziladi. Faqat shu yerda yoqiladi; botdan /bypass off bilan o'chirsa bo'ladi. «Never» "
+                          "yoziladi. Bu — hamma chatlar uchun umumiy sozlama; har bir chat sarlavhasidagi ⚡ tugma bilan shu chat uchun alohida yoqish yoki o'chirish mumkin. Faqat kompyuterda yoqiladi; botdan /bypass all off bilan o'chirsa bo'ladi. «Never» "
                           "qoidalari va Lockdown baribir ishlaydi.",
                     "en": "When on, the agent asks for no confirmation — neither on the PC nor in the bot: PowerShell, "
                           "Windows apps, Chrome, files, Telegram messages and MCP servers all run at once, without "
                           "\"shall I go ahead?\". Every automatic approval is written to the Activity log. It is "
-                          "turned on only here; /bypass off in the bot turns it off. \"Never\" rules and Lockdown "
+                          "the setting for every chat; the ⚡ button in a chat's header turns it on or off for that chat alone. "
+                          "It is turned on only on the PC; /bypass all off in the bot turns it off. \"Never\" "
+                          "rules and Lockdown "
                           "still apply.",
                     "ru": "Когда включено, агент не спрашивает подтверждений — ни на компьютере, ни в боте: "
                           "PowerShell, приложения Windows, Chrome, файлы, сообщения Telegram и MCP-серверы выполняются "
-                          "сразу, без «продолжить?». Каждое автоматическое разрешение пишется в журнал. Включается "
-                          "только здесь; в боте /bypass off выключает. Правила «Никогда» и Lockdown продолжают "
+                          "сразу, без «продолжить?». Каждое автоматическое разрешение пишется в журнал. Это общая "
+                          "настройка для всех чатов; кнопка ⚡ в заголовке чата включает или выключает её "
+                          "только для этого чата. Включается только на компьютере; в боте /bypass all off выключает. Правила «Никогда» и Lockdown продолжают "
                           "действовать."},
     "bypass.turn_on": {"uz": "Yoqish", "en": "Turn on", "ru": "Включить"},
     "bypass.confirm": {"uz": "Bypass yoqilsa, agent hech narsani so'ramaydi: fayllarni o'chirish, dastur o'rnatish, "
@@ -1196,6 +1276,58 @@ STRINGS.update({
                             "ru": "не удалось проверить: {error}"},
     "update.skipped": {"uz": "bu versiya o'tkazib yuborilgan", "en": "this version is skipped",
                        "ru": "эта версия пропущена"},
+})
+
+# per-chat settings: model and bypass in the chat header
+STRINGS.update({
+    "chat.model.tip": {"uz": "Bu chat modeli", "en": "This chat's model", "ru": "Модель этого чата"},
+    "chat.model.head": {"uz": "Bu chat qaysi modelda ishlasin", "en": "Model for this chat",
+                        "ru": "Модель для этого чата"},
+    "chat.model.default": {"uz": "Standart — {model}", "en": "Default — {model}", "ru": "По умолчанию — {model}"},
+    "chat.model.default_word": {"uz": "standart", "en": "default", "ru": "по умолчанию"},
+    "chat.model.loading": {"uz": "Modellar yuklanmoqda…", "en": "Loading models…", "ru": "Загрузка моделей…"},
+    "chat.model.failed": {"uz": "Ro'yxatni olib bo'lmadi: {error}", "en": "Couldn't load the list: {error}",
+                          "ru": "Не удалось загрузить список: {error}"},
+    "chat.model.other": {"uz": "Boshqa model…", "en": "Another model…", "ru": "Другая модель…"},
+    "chat.model.other.label": {"uz": "Model nomi (ro'yxatdan tanlang yoki yozing):",
+                               "en": "Model id (pick from the list or type it):",
+                               "ru": "Идентификатор модели (выберите или введите):"},
+    "chat.model.refresh": {"uz": "Ro'yxatni yangilash", "en": "Refresh the list", "ru": "Обновить список"},
+    "chat.model.note": {"uz": "Faqat shu chatga ta'sir qiladi. Provayder va kalit — Model sahifasida.",
+                        "en": "Affects only this chat. Provider and key are on the Model page.",
+                        "ru": "Влияет только на этот чат. Провайдер и ключ — на странице «Модель»."},
+    "chat.bypass.tip.on": {"uz": "Bu chatda agent ruxsat so'ramasdan ishlaydi. Bosing — o'zgartirish",
+                           "en": "In this chat the agent works without asking. Click to change",
+                           "ru": "В этом чате агент работает без вопросов. Нажмите, чтобы изменить"},
+    "chat.bypass.tip.off": {"uz": "Bypass: bu chatda agent tasdiqlash so'raydi. Bosing — o'zgartirish",
+                            "en": "Bypass: in this chat the agent asks for confirmation. Click to change",
+                            "ru": "Bypass: в этом чате агент спрашивает подтверждение. Нажмите, чтобы изменить"},
+    "chat.bypass.head": {"uz": "Bypass — faqat shu chat uchun", "en": "Bypass — this chat only",
+                         "ru": "Bypass — только для этого чата"},
+    "chat.bypass.default": {"uz": "Umumiy sozlama bo'yicha (hozir {state})",
+                            "en": "Follow the global setting (now {state})",
+                            "ru": "Как в общей настройке (сейчас {state})"},
+    "chat.bypass.on": {"uz": "Yoqilgan — hech narsani so'ramaydi", "en": "On — asks about nothing",
+                       "ru": "Включён — ни о чём не спрашивает"},
+    "chat.bypass.off": {"uz": "O'chiq — har doim tasdiqlash so'raydi", "en": "Off — always asks for confirmation",
+                        "ru": "Выключен — всегда спрашивает подтверждение"},
+    "chat.bypass.state.on": {"uz": "yoqilgan", "en": "on", "ru": "включён"},
+    "chat.bypass.state.off": {"uz": "o'chiq", "en": "off", "ru": "выключен"},
+    "chat.bypass.lockdown": {"uz": "Lockdown yoqilgan: bypass hamma chatlarda o'chiq",
+                             "en": "Lockdown is on: bypass is off in every chat",
+                             "ru": "Включён Lockdown: bypass выключен во всех чатах"},
+    "chat.bypass.confirm": {"uz": "Shu chatda bypass yoqilsa, agent bu chatdan kelgan vazifalarda hech narsani "
+                                  "so'ramaydi: fayllarni o'chirish, dastur o'rnatish, xabar yuborish, saytlarda harakat "
+                                  "— hammasini o'zi bajaradi. Begona sayt yoki xabardagi yashirin buyruq ham "
+                                  "to'xtatilmaydi. Boshqa chatlar o'z sozlamasida qoladi. Yoqasizmi?",
+                            "en": "With bypass on in this chat, the agent asks about nothing for tasks from this chat: "
+                                  "deleting files, installing programs, sending messages, acting on websites — it "
+                                  "does all of it itself. A hidden instruction in a stranger's site or message isn't "
+                                  "stopped either. Other chats keep their own setting. Turn it on?",
+                            "ru": "С bypass в этом чате агент ни о чём не спрашивает в задачах из этого чата: "
+                                  "удаление файлов, установка программ, отправка сообщений, действия на сайтах — всё "
+                                  "делает сам. Скрытая команда на чужом сайте или в сообщении тоже не будет "
+                                  "остановлена. Другие чаты сохраняют свою настройку. Включить?"},
 })
 
 _lang = "uz"

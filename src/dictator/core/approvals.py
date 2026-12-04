@@ -45,9 +45,14 @@ class ApprovalCenter:
         self._log = log
         self.desks: list[ApprovalDesk] = []
 
-    def _bypass_on(self) -> bool:
+    def _bypass_on(self, chat: str | None = None) -> bool:
+        """Bypass for the chat that caused the request (its own setting, else the global one)."""
         try:
-            return bool(self._bypass()) and not self._lockdown()
+            try:
+                on = self._bypass(chat)
+            except TypeError:                    # a bypass callable without the chat argument (global only)
+                on = self._bypass()
+            return bool(on) and not self._lockdown()
         except Exception:  # noqa: BLE001 - when in doubt, ask
             return False
 
@@ -64,8 +69,9 @@ class ApprovalCenter:
         remembered = self.remembered.get(key) if request.allow_always else None
         if remembered == "declined" or (remembered == "approved" and not self._lockdown()):
             return ConfirmResult(answer=remembered, always=True, answered_by="remembered")  # type: ignore[arg-type]
-        if self._bypass_on():                    # a remembered "never" still wins
-            self._log(f"approved without asking ({request.kind}): {request.title[:160]}")
+        if self._bypass_on(request.chat):        # a remembered "never" still wins
+            where = f" in chat {request.chat}" if request.chat else ""
+            self._log(f"approved without asking ({request.kind}){where}: {request.title[:160]}")
             return ConfirmResult(answer="approved", answered_by="bypass")
 
         desks = [d for d in self.desks if request.remote_ok or getattr(d, "name", "") != "bot"

@@ -4,6 +4,10 @@ Stored in `mcp.json` as `{servers: [...], builtIns: []}`; at most 20; id `^[a-z0
 a rule allow|confirm|deny, Ask (confirm) by default. "Always" on an approval rewrites the tool's rule (allow or
 deny) instead of keeping a remembered answer, as upstream. Remote (http) servers are kept in the config but run
 only through the remote-MCP part, which is not in this package.
+
+A server may have an Adapter (winctl/chrome.py for Chrome): it picks the configuration a call really runs with
+(which browser; for an acting watch run a separate process "<id>~<name>"), may switch to a fallback when a call
+fails (the call is then retried once, with a note), and describes the server for the agent's tool list.
 """
 from __future__ import annotations
 
@@ -40,6 +44,11 @@ Confirm = Callable[[ConfirmRequest], Awaitable[ConfirmResult]]
 def looks_safe(tool: str) -> bool:
     """Read-only-looking tool names (UI default suggestions only; the rule is still Ask)."""
     return bool(SAFE_RE.search(tool))
+
+
+def base_id(server_id: str) -> str:
+    """"chrome~acting" -> "chrome": the saved server a separate process of it belongs to."""
+    return server_id.split("~", 1)[0]
 
 
 def start_backoff(failures: int) -> float:
@@ -91,6 +100,21 @@ class ServerConfig:
 
     def to_json(self) -> dict[str, Any]:
         return asdict(self)
+
+
+def _launch_key(s: ServerConfig) -> tuple[Any, ...]:
+    return s.command, tuple(s.args), s.url, tuple(sorted(s.env.items())), tuple(s.secrets), s.enabled
+
+
+@dataclass
+class Adapter:
+    """How one saved server's calls run (registered in MCPServers.adapters under the server's id)."""
+    # (saved config, acting) -> the configuration the process runs with; its id may be "<id>~<name>"
+    effective: Callable[[ServerConfig, bool], ServerConfig] = lambda server, acting: server
+    # (saved config, acting, error) -> a note when it switched to a fallback (the call is retried once), "" = no
+    recover: Callable[[ServerConfig, bool, str], str] = lambda server, acting, error: ""
+    # saved config -> one line for the agent's tool list ("" = none)
+    describe: Callable[[ServerConfig], str] = lambda server: ""
 
 
 def validate_server(server: ServerConfig) -> None:
@@ -149,6 +173,8 @@ class MCPServers:
         self._failures: dict[str, tuple[int, float, str]] = {}
         self._generation: dict[str, int] = {}
         self._locks: dict[str, asyncio.Lock] = {}
+        self._launched: dict[str, tuple[Any, ...]] = {}      # process key -> the launch it was (last) started with
+        self.adapters: dict[str, Adapter] = {}
 
     # ------------------------------------------------------------------ config
     @property
@@ -162,8 +188,7 @@ class MCPServers:
     def save(self, server: ServerConfig) -> ServerConfig:
         validate_server(server)
         old = self.find(server.id)
-        launch = lambda s: (s.command, tuple(s.args), s.url, tuple(sorted(s.env.items())), tuple(s.secrets), s.enabled)
-        relaunch = old is None or launch(old) != launch(server)
+        relaunch = old is None or _launch_key(old) != _launch_key(server)
 
         def update(data: dict[str, Any]) -> None:
             servers = [s for s in data.get("servers", []) if isinstance(s, dict)]
@@ -242,15 +267,38 @@ class MCPServers:
         return self.save(server)
 
     def _bump(self, server_id: str) -> None:
-        self._generation[server_id] = self._generation.get(server_id, 0) + 1
-        self._failures.pop(server_id, None)
-        self._tools.pop(server_id, None)
-        client = self._clients.pop(server_id, None)
+        """The saved server changed: its processes (its "<id>~..." ones too) start again on the next call."""
+        keys = {server_id} | {k for k in (*self._clients, *self._failures, *self._launched)
+                              if k.startswith(server_id + "~")}
+        for key in keys:
+            self._generation[key] = self._generation.get(key, 0) + 1
+            self._failures.pop(key, None)
+            self._tools.pop(key, None)
+            self._launched.pop(key, None)
+            self._stop_later(self._clients.pop(key, None))
+
+    def restart(self, server_id: str) -> None:
+        """Start the server's processes again on the next call (an Adapter's choice changed)."""
+        self._bump(server_id)
+
+    @staticmethod
+    def _stop_later(client: Any) -> None:
         if client is not None:
             try:
                 asyncio.get_running_loop().create_task(client.stop())
             except RuntimeError:
                 pass
+
+    def effective(self, server: ServerConfig, acting: bool = False) -> ServerConfig:
+        """The configuration a call to `server` runs with (the saved one unless an Adapter says otherwise)."""
+        adapter = self.adapters.get(server.id)
+        if adapter is None:
+            return server
+        try:
+            return adapter.effective(server, acting)
+        except Exception as e:  # noqa: BLE001 - a broken adapter must not take the server down
+            self.log(f"mcp {server.id}: {e}")
+            return server
 
     # ------------------------------------------------------------------ processes
     def environment(self, server: ServerConfig) -> dict[str, str]:
@@ -258,7 +306,7 @@ class MCPServers:
         path_key = next((k for k in env if k.upper() == "PATH"), "PATH")
         env[path_key] = os.pathsep.join(path_extras() + [env.get(path_key, "")])
         env.update(server.env)
-        if server.id == BROWSER_SERVER:
+        if base_id(server.id) == BROWSER_SERVER:
             # downloads and other output files in one known folder, named by absolute paths in the answers (the
             # agent's workspace is elsewhere; an acting watch sends back only what Chrome saved there)
             for name, value in (("PLAYWRIGHT_MCP_OUTPUT_DIR", str(browser_download_dir())),
@@ -281,9 +329,19 @@ class MCPServers:
             raise MCPError(f"{server.name} is an online server; online servers are connected through Plugins")
         lock = self._locks.setdefault(server.id, asyncio.Lock())
         async with lock:
+            launch = _launch_key(server)
             existing = self._clients.get(server.id)
+            if existing is not None and self._launched.get(server.id) != launch:
+                # the same server now runs differently (an Adapter switched to its fallback): a new process
+                self._clients.pop(server.id, None)
+                self._tools.pop(server.id, None)
+                await existing.stop()
+                existing = None
             if existing is not None and existing.alive:
                 return existing
+            if self._launched.get(server.id) != launch:
+                self._failures.pop(server.id, None)          # an earlier failure was another launch
+            self._launched[server.id] = launch
             failed = self._failures.get(server.id)
             if failed:
                 count, at, message = failed
@@ -311,15 +369,26 @@ class MCPServers:
             self.log(f"mcp {server.id} started with {len(tools)} tools")
             return client
 
-    async def tools(self, server: ServerConfig) -> list[dict[str, Any]]:
-        if server.id not in self._tools or not (self._clients.get(server.id) and self._clients[server.id].alive):
-            await self.client(server)
-        return self._tools.get(server.id, [])
+    async def tools(self, server: ServerConfig, acting: bool = False) -> list[dict[str, Any]]:
+        run = self.effective(server, acting)
+        client = self._clients.get(run.id)
+        if run.id not in self._tools or client is None or not client.alive \
+                or self._launched.get(run.id) != _launch_key(run):
+            await self.client(run)
+        return self._tools.get(run.id, [])
 
     async def catalog(self) -> list[dict[str, Any]]:
         out = []
         for server in self.all:
             entry: dict[str, Any] = {"id": server.id, "name": server.name, "enabled": server.enabled}
+            adapter = self.adapters.get(server.id)
+            if adapter is not None and server.enabled:
+                try:
+                    note = adapter.describe(server)
+                except Exception:  # noqa: BLE001
+                    note = ""
+                if note:
+                    entry["note"] = note
             if server.enabled:
                 try:
                     tools = await self.tools(server)
@@ -367,15 +436,34 @@ class MCPServers:
             if result.answer != "approved":
                 self.log(f"{server.id}.{tool} declined")
                 raise MCPError(f"the user declined {server.name} → {tool}")
-        client = await self.client(server)
-        if tool not in {t["name"] for t in self._tools.get(server.id, [])}:
-            raise MCPError(f"{server.name} has no tool {tool}; call list_mac_tools")
-        self.log(f"{server.id}.{tool} called")
+        try:
+            text = await self._run(self.effective(server, acting), tool, arguments)
+        except MCPError as e:
+            adapter = self.adapters.get(server.id)
+            try:
+                note = adapter.recover(server, acting, str(e)) if adapter is not None else ""
+            except Exception:  # noqa: BLE001
+                note = ""
+            if not note:
+                raise
+            self.log(f"{server.id}.{tool}: switched to the fallback, trying once more")
+            try:
+                text = await self._run(self.effective(server, acting), tool, arguments)
+            except MCPError as again:
+                raise MCPError(f"{note}\n{again}") from None
+            text = f"[{note}]\n{text}"
+        self.remember(summary)
+        self.remember(text)
+        return text
+
+    async def _run(self, run: ServerConfig, tool: str, arguments: dict[str, Any]) -> str:
+        client = await self.client(run)
+        if tool not in {t["name"] for t in self._tools.get(run.id, [])}:
+            raise MCPError(f"{run.name} has no tool {tool}; call list_mac_tools")
+        self.log(f"{run.id}.{tool} called")
         text, is_error = await client.call_tool(tool, arguments)
         if len(text) > RESULT_LIMIT:
             text = text[:RESULT_LIMIT] + "\n[truncated]"
         if is_error:
             raise MCPError(text or f"{tool} failed")
-        self.remember(summary)
-        self.remember(text)
         return text

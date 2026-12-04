@@ -201,16 +201,19 @@ class LLMPolicy:
     effort: str = ""
     provider: str = ""
     lanes: dict[str, LaneRoute] = field(default_factory=dict)
+    chat_models: set[str] = field(default_factory=set)    # models the user picked for single chats
 
     @classmethod
-    def from_config(cls, config: Any, provider: str | None = None) -> LLMPolicy:
+    def from_config(cls, config: Any, provider: str | None = None,
+                    chat_models: set[str] | None = None) -> LLMPolicy:
         return cls(default_model=config.model, allowed_models=list(config.allowedModels),
                    max_tokens=config.maxTokens, effort=config.effort, provider=provider or config.provider,
-                   lanes=lane_routes(config))
+                   lanes=lane_routes(config), chat_models=set(chat_models or ()))
 
     @property
     def allowed(self) -> set[str]:
-        return set(self.allowed_models) | {self.default_model} | {r.model for r in self.lanes.values()}
+        return (set(self.allowed_models) | {self.default_model} | {r.model for r in self.lanes.values()}
+                | self.chat_models)
 
     def decide(self, path: str, method: str, body: bytes,
                efforts: Callable[[str], ModelEfforts | None] = lambda _m: None) -> Decision:

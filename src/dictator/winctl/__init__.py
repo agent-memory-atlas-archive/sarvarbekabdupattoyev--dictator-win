@@ -99,11 +99,27 @@ def install(harness: Harness) -> WinCtl:
 
     from . import chrome
 
+    prefs = chrome.ChromePrefs(harness.paths.state_file("chrome.json"))
+
+    def chrome_token() -> str | None:
+        try:
+            return harness.secrets.get(chrome.TOKEN_SECRET)
+        except Exception as e:  # noqa: BLE001 - without the token Chrome asks to allow the connection
+            log(f"chrome: the extension token can't be read: {e}")
+            return None
+
+    servers.adapters[chrome.CHROME_ID] = chrome.adapter(prefs, chrome_token, log)
+
     class _Chrome:
         """harness.components["chrome"]: the user's Chrome as an MCP server (see winctl/chrome.py)."""
 
-        installed = staticmethod(chrome.chrome_installed)
+        installed = staticmethod(chrome.browser_installed)          # Chrome or Edge
+        chrome_installed = staticmethod(chrome.chrome_installed)
+        edge_installed = staticmethod(chrome.edge_installed)
         node = staticmethod(chrome.node_installed)
+        extension_url = chrome.EXTENSION_URL
+        group_name = chrome.GROUP_NAME
+        modes = chrome.MODES
 
         def config(self):
             return servers.find(chrome.CHROME_ID)
@@ -113,10 +129,10 @@ def install(harness: Harness) -> WinCtl:
             return bool(server and server.enabled)
 
         def enable(self, on: bool = True):
-            return chrome.enable(servers, on)
+            return chrome.enable(servers, on, prefs)
 
         async def enable_by_agent(self, chat=None):
-            return await chrome.enable_by_agent(servers, chat)
+            return await chrome.enable_by_agent(servers, chat, prefs)
 
         async def check(self) -> int:
             server = servers.find(chrome.CHROME_ID)
@@ -124,9 +140,65 @@ def install(harness: Harness) -> WinCtl:
                 raise ValueError("Chrome is off")
             return len(await servers.tools(server))
 
+        # --- which Chrome (Windows page) ---
+        def mode(self) -> str:
+            return prefs.mode
+
+        def set_mode(self, mode: str) -> None:
+            prefs.set_mode(mode)
+            self._changed()
+
+        def plan(self) -> chrome.Plan:
+            return prefs.plan()
+
+        def own(self) -> chrome.Plan | None:
+            """The user's own browser with the Playwright Extension, if there is one."""
+            return prefs.own()
+
+        def own_failed(self) -> str:
+            return prefs.own_failed
+
+        def retry_own(self) -> None:
+            """Try the user's own Chrome again (after it failed in this run of Dictator)."""
+            prefs.own_failed = ""
+            self._changed()
+
+        def describe(self) -> str:
+            return chrome.describe(prefs.plan())
+
+        def has_token(self) -> bool:
+            return bool(chrome_token())
+
+        def set_token(self, value: str) -> None:
+            value = (value or "").strip().strip('"')
+            if "=" in value and value.split("=", 1)[0].strip() == chrome.TOKEN_ENV:   # pasted as NAME=value
+                value = value.split("=", 1)[1].strip().strip('"')
+            if not value or len(value) > 1000 or any(ch.isspace() or ord(ch) < 32 for ch in value):
+                raise ValueError("that isn't the extension's token")
+            harness.secrets.set(chrome.TOKEN_SECRET, value)
+            log("chrome: extension token saved")
+            self._changed()
+
+        def clear_token(self) -> None:
+            harness.secrets.delete(chrome.TOKEN_SECRET)
+            log("chrome: extension token removed")
+            self._changed()
+
+        def sync(self) -> None:
+            """Show the current plan in mcp.json (Plugins → Windows servers) and restart Chrome's processes."""
+            try:
+                chrome.sync(servers, prefs)
+            except (OSError, ValueError) as e:
+                log(f"chrome: {e}")
+
+        def _changed(self) -> None:
+            self.sync()
+            servers.restart(chrome.CHROME_ID)
+
     harness.components["chrome"] = _Chrome()
 
     async def startup() -> None:
+        harness.components["chrome"].sync()       # the Playwright Extension may have been installed meanwhile
         if sys.platform == "win32":
             try:
                 if not toast.aumid_registered():

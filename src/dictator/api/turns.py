@@ -31,6 +31,9 @@ PLAN_WRAPPER = (
 BYPASS_NOTE = ("[Bypass permissions is on: the user has pre-approved your actions. Don't ask whether to go ahead, "
                "don't ask for confirmation and don't stop to check before acting: do the whole task and report what "
                "you did. Ask only when you truly can't continue without information only the user has.]")
+# Hermes' provider for Dictator's proxy (agent/native.py and guest/bootstrap.py set model.provider custom): a turn
+# with its own model names it, because Hermes honours a requested model only together with a provider.
+HERMES_PROVIDER = "custom"
 TEMPORARY_NOTE = ("[This is a temporary chat: nothing from it is remembered after it ends. Don't save memories "
                   "from it.]\n\n")
 
@@ -94,17 +97,27 @@ class Turns:
         notes = self._notes.pop(chat, [])
         if notes:
             parts.append("[Updates since the user's last message:]\n" + "\n".join(notes))
-        if self._bypass():
+        if self._bypass(chat):
             parts.append(BYPASS_NOTE)
         parts.append(text)
         return "\n\n".join(parts)
 
-    def _bypass(self) -> bool:
+    def _bypass(self, chat: str | None = None) -> bool:
         fn = getattr(self.h, "bypass_permissions", None)
         try:
-            return bool(fn()) if fn else False
+            return bool(fn(chat)) if fn else False
         except Exception:  # noqa: BLE001
             return False
+
+    def _chat_model(self, chat: str) -> str:
+        """The model the user picked for this chat (for the configured provider), or "" for the default model."""
+        settings = getattr(self.h, "chat_settings", None)
+        if settings is None:
+            return ""
+        try:
+            return settings.model_for(chat, self.h.config.provider)
+        except Exception:  # noqa: BLE001 - a broken settings file means the default model
+            return ""
 
     async def _transcribe(self, audio: bytes) -> tuple[str, str]:
         for t in self.h.transcribers:
@@ -185,7 +198,10 @@ class Turns:
                 q.waiting -= 1
             yield {"started": True}
             body = (PLAN_WRAPPER if plan else "") + text
-            async for line in self._run(chat, key, body, temporary=temporary, user_text=own or text, agent=agent):
+            chat_model = self._chat_model(chat)
+            async for line in self._run(chat, key, body, temporary=temporary, user_text=own or text, agent=agent,
+                                        model=chat_model or "hermes-agent",
+                                        provider=HERMES_PROVIDER if chat_model else None):
                 yield line
 
     def _proxy_sessions(self):
@@ -193,8 +209,8 @@ class Turns:
         return getattr(self.h.components.get("proxy"), "sessions", None)
 
     async def _run(self, chat: str, key: str, text: str, *, temporary: bool, model: str = "hermes-agent",
-                   record: bool = True, user_text: str | None = None,
-                   agent: str | None = None) -> AsyncIterator[TurnLine]:
+                   record: bool = True, user_text: str | None = None, agent: str | None = None,
+                   provider: str | None = None) -> AsyncIterator[TurnLine]:
         for attempt in (1, 2):
             session_id = self.sessions.get(key)
             new_session = session_id is None
@@ -208,7 +224,9 @@ class Turns:
             if runs is not None:
                 runs.begin(key, chat=chat, agent=agent, hermes_session=session_id, user_text=user_text)
             try:
-                async for ev in self.link.stream(session_key=key, session_id=session_id, text=prompt, model=model):
+                extra = {"provider": provider} if provider else {}
+                async for ev in self.link.stream(session_key=key, session_id=session_id, text=prompt, model=model,
+                                                 **extra):
                     line = self._line(key, ev, out)
                     if ev.type == "session_id" and ev.text:
                         self.sessions.set(key, ev.text)
@@ -306,19 +324,9 @@ class Turns:
             stopped = await self.cancel(chat) if chat else False
             return {"handled": True, "reply": "To'xtatildi." if stopped else "Hozir hech narsa bajarilmayapti."}
         if word == "/bypass":
-            arg = text.split()[1].lower() if len(text.split()) > 1 else ""
-            if arg in ("off", "o'chir", "ochir", "0"):
-                self.h.set_bypass_permissions(False)
-                return {"handled": True, "reply": "Bypass o'chirildi: endi tasdiqlashlar yana so'raladi."}
-            if arg in ("on", "yoq", "1"):
-                if not (chat or "").startswith("local-"):
-                    return {"handled": True, "reply": "Bypass'ni faqat kompyuterdagi Dictator'da yoqish mumkin "
-                                                       "(Agent kompyuteri sahifasi yoki ☰ menyu). O'chirish: /bypass off"}
-                self.h.set_bypass_permissions(True)
-                return {"handled": True, "reply": "Bypass yoqildi: agent endi hech narsani so'ramaydi."}
-            on = self.h.bypass_permissions()
-            return {"handled": True, "reply": ("Bypass yoqilgan: agent ruxsat so'ramaydi. O'chirish: /bypass off"
-                                               if on else "Bypass o'chiq: tasdiqlashlar so'raladi.")}
+            return {"handled": True, "reply": self._bypass_command(text, chat)}
+        if word == "/model":
+            return {"handled": True, "reply": await self._model_command(text, chat)}
         if word == "/status":
             st = self.h.status
             try:
@@ -328,8 +336,10 @@ class Turns:
             except Exception:  # noqa: BLE001
                 locked = None
             pc = {True: " Kompyuter: qulflangan (agent ishlayveradi).", False: " Kompyuter: ochiq."}.get(locked, "")
-            bypass = " Bypass: yoqilgan." if self.h.bypass_permissions() else ""
-            return {"handled": True, "reply": f"Holat: {st.phase}. {st.detail}".strip() + pc + bypass}
+            bypass = " Bypass: yoqilgan." if self.h.bypass_permissions(chat) else ""
+            chat_model = self._chat_model(chat) if chat else ""
+            model = f" Model: {chat_model}." if chat_model else ""
+            return {"handled": True, "reply": f"Holat: {st.phase}. {st.detail}".strip() + pc + model + bypass}
         for handler in list(self.h.command_handlers):
             try:
                 res = await handler(self.h, text, chat)
@@ -339,9 +349,91 @@ class Turns:
             if res and (res.get("handled") or res.get("prompt")):
                 return res
         if word == "/commands":
-            return {"handled": True, "reply": "/new, /reset, /stop, /status, /bypass [on|off], /plan <vazifa>, "
-                                               "/commands"}
+            return {"handled": True, "reply": "/new, /reset, /stop, /status, /model [model|default], "
+                                               "/bypass [on|off|default|all on|all off], /plan <vazifa>, /commands"}
         return {"handled": False}
+
+    def _bypass_command(self, text: str, chat: str | None) -> str:
+        """/bypass [on|off|default] for this chat, /bypass all [on|off] for every chat. On only from the PC."""
+        words = [w.lower() for w in text.split()[1:]]
+        on_pc = (chat or "").startswith("local-")
+        everywhere = bool(words) and words[0] in ("all", "hammasi", "global")
+        arg = (words[1] if len(words) > 1 else "") if everywhere else (words[0] if words else "")
+        turn_on = arg in ("on", "yoq", "1")
+        turn_off = arg in ("off", "o'chir", "ochir", "0")
+        if turn_on and not on_pc:
+            return ("Bypass'ni faqat kompyuterdagi Dictator'da yoqish mumkin (chat sarlavhasidagi ⚡ tugma yoki Agent "
+                    "kompyuteri sahifasi). O'chirish: /bypass off (shu chat) yoki /bypass all off (hamma chatlar)")
+        if everywhere:
+            if turn_on or turn_off:
+                self.h.set_bypass_permissions(turn_on)
+                return ("Umumiy bypass yoqildi: o'z sozlamasi bo'lmagan hamma chatlarda agent so'ramaydi." if turn_on
+                        else "Umumiy bypass o'chirildi: o'z sozlamasi bo'lmagan chatlarda tasdiqlashlar so'raladi.")
+            return "Umumiy bypass: " + ("yoqilgan." if self.h.bypass_permissions() else "o'chiq.")
+        if not chat:
+            return "Bu buyruq chat ichida ishlaydi."
+        if turn_on or turn_off or arg in ("default", "standart", "umumiy"):
+            choice = "on" if turn_on else "off" if turn_off else "default"
+            try:
+                self.h.set_chat_bypass(chat, choice)
+            except Exception as e:  # noqa: BLE001 - e.g. the protected key can't be read
+                return f"Bypass o'zgarmadi: {e}"
+            if choice == "on":
+                return "Bu chatda bypass yoqildi: agent bu yerda hech narsani so'ramaydi."
+            if choice == "off":
+                return "Bu chatda bypass o'chirildi: tasdiqlashlar so'raladi (umumiy sozlamadan qat'i nazar)."
+            return "Bu chat endi umumiy bypass sozlamasiga amal qiladi (" + (
+                "yoqilgan" if self.h.bypass_permissions() else "o'chiq") + ")."
+        own = self.h.chat_settings.bypass_choice(chat)
+        state = "yoqilgan" if self.h.bypass_permissions(chat) else "o'chiq"
+        where = "shu chatning o'z sozlamasi" if own != "default" else "umumiy sozlama"
+        return (f"Bu chatda bypass {state} ({where}). /bypass on|off|default — shu chat uchun, "
+                "/bypass all off — hamma chatlar uchun.")
+
+    async def _model_command(self, text: str, chat: str | None) -> str:
+        """/model shows this chat's model; /model <id or part of it> picks one; /model default goes back."""
+        if not chat:
+            return "Bu buyruq chat ichida ishlaydi."
+        provider = self.h.config.provider
+        default = self.h.config.model
+        parts = text.split(maxsplit=1)
+        arg = parts[1].strip() if len(parts) > 1 else ""
+        if not arg:
+            own = self._chat_model(chat)
+            if own:
+                return f"Bu chat modeli: {own} (standart: {default}). Qaytarish: /model default"
+            return f"Bu chat standart modelda: {default}. Boshqasini tanlash: /model <model nomi>"
+        if arg.lower() in ("default", "standart", "reset"):
+            self.h.chat_settings.set_model(chat, "", provider)
+            return f"Bu chat yana standart modelda: {default}."
+        listed, complete = await self._listed_models(provider)
+        model = arg
+        if listed and arg not in listed:
+            matches = [m for m in listed if arg.lower() in m.lower()]
+            if len(matches) == 1:
+                model = matches[0]
+            elif matches:
+                return "Bir nechta model mos keldi: " + ", ".join(matches[:8]) + ". Aniqroq yozing."
+            elif complete:       # the provider's own list; an offline fallback list may miss models
+                return f"«{arg}» modeli topilmadi. Ro'yxat: Dictator → Model sahifasi."
+        try:
+            self.h.chat_settings.set_model(chat, model, provider)
+        except ValueError as e:
+            return f"Model o'zgarmadi: {e}"
+        return f"Bu chat endi {model} modelida ishlaydi. Qaytarish: /model default"
+
+    async def _listed_models(self, provider: str) -> tuple[list[str], bool]:
+        """(the provider's model ids from the Model page's catalog, whether that is the provider's own list)."""
+        proxy = self.h.components.get("proxy")
+        catalog = getattr(proxy, "model_catalog", None)
+        if catalog is None:
+            return [], False
+        try:
+            result = await asyncio.wait_for(catalog(provider), 15)
+        except Exception:  # noqa: BLE001
+            return [], False
+        ids = [str(m.get("id")) for m in result.get("models") or [] if isinstance(m, dict) and m.get("id")]
+        return ids, result.get("source") in ("live", "cached")
 
     async def run_detached(self, session_key: str, text: str, *, model: str = "hermes-agent",
                            chat: str | None = None) -> str:

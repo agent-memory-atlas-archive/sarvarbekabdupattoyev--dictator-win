@@ -195,3 +195,11 @@ def test_stream_translator_errors():
     assert responses.StreamTranslator.repair("skill_view", '{"name":" a/b c"}') == '{"name": "a/b"}'
     assert responses.StreamTranslator.repeats(b"ab" * 3000)
     assert not responses.StreamTranslator.repeats(__import__("os").urandom(4096))
+
+
+def test_models_picked_for_chats_pass_like_the_default():
+    p = policy.LLMPolicy("main/model", [], 16384, provider="openrouter", chat_models={"openai/gpt-5.5"})
+    d = p.decide("/llm/v1/chat/completions", "POST", json.dumps({"model": "openai/gpt-5.5", "messages": []}).encode())
+    assert json.loads(d.body)["model"] == "openai/gpt-5.5" and d.rewritten_model is None
+    d = p.decide("/llm/v1/chat/completions", "POST", json.dumps({"model": "x/other", "messages": []}).encode())
+    assert json.loads(d.body)["model"] == "main/model" and d.rewritten_model == "x/other"

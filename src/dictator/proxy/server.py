@@ -422,7 +422,13 @@ class ProxyServer:
         return None
 
     def current_policy(self) -> policy.LLMPolicy:
-        return policy.LLMPolicy.from_config(self.harness.config, self.provider().id)
+        provider_id = self.provider().id
+        settings = getattr(self.harness, "chat_settings", None)
+        try:
+            chosen = settings.chosen_models(provider_id) if settings is not None else set()
+        except Exception:  # noqa: BLE001 - unreadable chat settings: only the configured models
+            chosen = set()
+        return policy.LLMPolicy.from_config(self.harness.config, provider_id, chat_models=chosen)
 
     def _check_config(self) -> None:
         seals = self.harness.components.get("seal")

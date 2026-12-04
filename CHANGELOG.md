@@ -1,5 +1,37 @@
 # Changelog
 
+## Unreleased
+
+- **Settings of each chat** (`core.chat_settings`, `chat-settings.json`). The header of every desktop chat has a
+  model pill and a ⚡ button:
+  - Model: "Default — <model>" (the Model page's), a model from the provider's catalog, or any id ("Another
+    model…"). The chat's model is kept with the provider it was picked for and used only while that provider is
+    configured. Hermes gets it per request (`model` + `provider: "custom"`); the proxy lets the models chats picked
+    through like the default (`LLMPolicy.chat_models`). In any chat, also the bot chat: `/model`, `/model <id or
+    part of it>`, `/model default`; `/status` shows the chat's model.
+  - Bypass per chat: follow the global switch, on or off for this chat alone (a chat's own choice wins). It is kept
+    in the sealed snapshot (extra `chat-bypass`), so a hand edit can't turn it on and a snapshot that fails its
+    check loses every "on"; Lockdown still turns it off everywhere. Turning it on asks first in the app, and from a
+    chat (`/bypass on|off|default`) only the desktop chats can turn it on; `/bypass all on|off` is the global
+    switch. Approvals check the bypass of the chat that asks (`ConfirmRequest.chat`).
+  - Deleting a chat forgets its settings.
+- **Chrome: the user's own Chrome, in its own tab group** (`winctl/chrome.py`). With the Playwright Extension
+  installed in the user's Chrome (Chrome Web Store), the agent works in that Chrome, where the user is signed in:
+  Playwright MCP `--extension --profile-dir-name <profile> --session-name Dictator --session-color blue`, so its
+  tabs go into one "Dictator" tab group, open in the background, and the extension lets it reach only those tabs —
+  the user's other tabs are never touched. The profile with the extension is found from the folder names (the last
+  used one first). The extension's token (optional: no "Allow" click per connection) is kept with DPAPI as an
+  internal secret the agent never sees, and is passed only in the process environment, never in `mcp.json`.
+  - Without the extension, or when the user's Chrome can't be reached during a call ("extension did not connect",
+    no browser), the call is retried once in the fallback window, with a note to the agent, and auto mode stays on
+    the fallback until the user changes something or Dictator restarts. Modes (Windows page → Chrome): my own
+    Chrome, else Dictator's profile (default) · my own Chrome, else an incognito-like window (`--isolated`) ·
+    always Dictator's profile · always incognito. Without Google Chrome, Microsoft Edge (`--browser msedge`).
+  - Acting watch runs never use the user's own Chrome: they run in a separate process (`chrome~acting`) with
+    Dictator's profile, whose downloads land in `~/.dictator-chrome-files` as the Telegram gate expects.
+  - `MCPServers.adapters`: a server can pick the configuration each call runs with, switch to a fallback and
+    describe itself in `list_mac_tools` (`note`); a changed launch restarts the process.
+
 ## 0.4.0 — 2026-12-04
 
 - **Watches that act.** A Telegram watch can now carry out the user's instructions on each new message by itself,

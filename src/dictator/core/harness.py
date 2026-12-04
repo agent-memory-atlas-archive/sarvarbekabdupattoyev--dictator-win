@@ -14,6 +14,7 @@ from typing import Any, Awaitable, Callable, Coroutine, TypeVar
 
 from ..contracts import AgentLink, AssistantMessage, Deliverer, TelegramExecutor, ToolService, Transcriber, TurnService
 from .approvals import ApprovalCenter, RememberedAnswers
+from .chat_settings import ChatSettings
 from .config import ConfigStore, HarnessConfig
 from .journal import Journal
 from .paths import Paths
@@ -38,8 +39,12 @@ class Harness:
         self.config_store = ConfigStore(self.paths)
         self.journal = Journal(self.paths.journal)
         self.secrets = SecretStore(self.paths.secrets)
+        self.chat_settings = ChatSettings(self.paths.state_file("chat-settings.json"),
+                                          seal=lambda: getattr(self.components.get("seal"), "state", None),
+                                          log=lambda m: self.log("chat", m))
         self.approvals = ApprovalCenter(RememberedAnswers(self.paths.state_file("remembered-answers.json")),
-                                        lockdown=lambda: self.config.lockdown, bypass=self.bypass_permissions,
+                                        lockdown=lambda: self.config.lockdown,
+                                        bypass=lambda chat=None: self.bypass_permissions(chat),
                                         log=lambda m: self.log("bypass", m))
         self.status = Status()
 
@@ -94,8 +99,11 @@ class Harness:
             except Exception:
                 pass
 
-    def bypass_permissions(self) -> bool:
-        """Bypass permissions is on (sealed: a hand edit of config.json can't turn it on; Lockdown wins)."""
+    def bypass_permissions(self, chat: str | None = None) -> bool:
+        """Bypass permissions is on, for `chat` when given (its own on/off wins over the global switch).
+
+        Sealed: a hand edit of config.json or of the chat settings can't turn it on; Lockdown wins over both.
+        """
         seal = self.components.get("seal") if hasattr(self, "components") else None
         if seal is not None:
             try:
@@ -103,7 +111,19 @@ class Harness:
             except Exception:  # noqa: BLE001 - an unreadable seal means "off"
                 return False
         cfg = self.config
-        return bool(getattr(cfg, "bypassPermissions", False)) and not cfg.lockdown
+        if cfg.lockdown:
+            return False
+        if chat:
+            choice = self.chat_settings.bypass_choice(chat)
+            if choice != "default":
+                return choice == "on"
+        return bool(getattr(cfg, "bypassPermissions", False))
+
+    def set_chat_bypass(self, chat: str, choice: str) -> None:
+        """default | on | off for one chat (app-side; turning it on is refused from the bot by the callers)."""
+        self.chat_settings.set_bypass(chat, choice)
+        if choice == "on":
+            self.log("bypass", f"bypass permissions ON for chat {chat}: its confirmations are approved without asking")
 
     def set_bypass_permissions(self, on: bool) -> None:
         """App-side switch (re-seals config.json, so it sticks; a hand edit can't do the same)."""
@@ -114,6 +134,7 @@ class Harness:
             self.config_store.set(bypassPermissions=bool(on))
         self.log("bypass", "bypass permissions " + ("ON: confirmations are approved without asking" if on
                                                    else "off: confirmations ask again"))
+        self.chat_settings.notify_all()
 
     def log(self, category: str, message: str) -> None:
         self.journal.write(category, message)
