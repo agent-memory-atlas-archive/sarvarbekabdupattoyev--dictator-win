@@ -38,7 +38,7 @@ class Harness:
         self.paths = (paths or Paths.default()).ensure()
         self.config_store = ConfigStore(self.paths)
         self.journal = Journal(self.paths.journal)
-        self.secrets = SecretStore(self.paths.secrets)
+        self.secrets = SecretStore(self.paths.secrets, log=lambda m: self.log("secrets", m))
         self.chat_settings = ChatSettings(self.paths.state_file("chat-settings.json"),
                                           seal=lambda: getattr(self.components.get("seal"), "state", None),
                                           log=lambda m: self.log("chat", m))

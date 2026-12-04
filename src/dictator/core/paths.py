@@ -20,6 +20,12 @@ def default_home() -> Path:
     return Path(base) / "Dictator"
 
 
+def agent_home() -> Path:
+    """What `~` means to the native agent's terminal and file tools. Hermes keeps the user's real home for them
+    (HOME when it is set, else USERPROFILE), so the guides' `~/.harness` is `agent_home() / ".harness"`."""
+    return Path(os.environ.get("HOME") or os.environ.get("USERPROFILE") or Path.home())
+
+
 @dataclass(frozen=True)
 class Paths:
     home: Path

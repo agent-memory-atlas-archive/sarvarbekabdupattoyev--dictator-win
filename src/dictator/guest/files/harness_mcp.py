@@ -14,13 +14,14 @@ PARALLEL_TOOLS = set(name for arg in sys.argv[2:] if arg.startswith("parallel=")
 SERIAL_WAIT = next((float(arg[len("wait="):]) for arg in sys.argv[2:] if arg.startswith("wait=")), 0)
 BASE = os.environ.get("HARNESS_URL", "http://127.0.0.1:8080/harness/")
 INSTRUCTIONS = ""
-SECRETS_FILE = os.path.expanduser("~/.harness/secrets.env")
+HARNESS_DIR = os.environ.get("HARNESS_DIR") or os.path.expanduser("~/.harness")
+SECRETS_FILE = os.path.join(HARNESS_DIR, "secrets.env")
 
 
 def write_secrets(content):
     os.makedirs(os.path.dirname(SECRETS_FILE), exist_ok=True)
     temporary = SECRETS_FILE + ".tmp"
-    with os.fdopen(os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as handle:
+    with os.fdopen(os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_BINARY", 0), 0o600), "w", encoding="utf-8", newline="\n") as handle:
         handle.write(content)
     os.replace(temporary, SECRETS_FILE)
 TOOLS = []
@@ -286,7 +287,7 @@ def install_plugin(arguments, action="install_plugin"):
     plugin = json.loads(text)
     if plugin.get("kind") == "mcp" or "setup" not in plugin:
         return True, text
-    folder = os.path.expanduser("~/.harness/plugins/" + plugin["id"])
+    folder = os.path.join(HARNESS_DIR, "plugins", plugin["id"])
     os.makedirs(folder, exist_ok=True)
     with open(os.path.join(folder, "GUIDE.md"), "w") as handle:
         handle.write(plugin.get("guide") or "")

@@ -64,7 +64,7 @@ def test_secret_store_roundtrip(paths, monkeypatch):
     assert s.env_values() == {"GITHUB_TOKEN": "ghp_x"}
     assert sorted(s.names()) == ["env:GITHUB_TOKEN", "llm"]
     assert s.delete("llm") and s.get("llm") is None
-    raw = b"".join(p.read_bytes() for p in paths.secrets.glob("*.bin"))
+    raw = b"".join(p.read_bytes() for p in paths.secrets.iterdir() if p.is_file())
     assert b"ghp_x" not in raw
 
 

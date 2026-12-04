@@ -20,6 +20,9 @@ Adaptations versus upstream:
   their names). In native mode (the default) Hermes runs on the real PC as the user, so the text says that instead:
   no container, no sandbox, commands and file changes are real and treated with care (NATIVE_CARE), and none of the
   container-only facts (its own Linux computer, no GPU, opencode, "the container is your sandbox, don't ask").
+  `~/.harness/...` stays in both modes: in native mode Hermes keeps the user's real home and agent/native.py writes
+  the guides and secrets.env to that home's .harness folder. Its terminal is Git Bash, so `source` works there too;
+  the native secrets line only adds that and that programs started from that command inherit the variable.
 - Where the user talks: not a chat in Telegram for macOS, but the Dictator chat window on Windows or the user's own
   Telegram bot (chat id -268268). Formatting guidance now describes Markdown in the chat window and Telegram
   formatting in the bot instead of Telegram for macOS's "rich page" rendering.
@@ -218,6 +221,9 @@ def handbook(config: HarnessConfig) -> str:
                     + NATIVE_CARE)
         own_coding = ""
         code = ("Code and the web", "browse, call APIs, write and run code on your PC, build bots.")
+        load_secrets = ("Then run the command that needs it as `source ~/.harness/secrets.env && …` in your terminal "
+                        "(it is bash on Windows too; python, node or powershell started from that command inherit "
+                        "the variable).")
     else:
         where = "running in an isolated Linux container on their Windows PC"
         network = (
@@ -240,6 +246,7 @@ def handbook(config: HarnessConfig) -> str:
                       "directory under ~/work; opencode is a coding agent that uses the same model through the host "
                       "proxy. Check its result before reporting.")
         code = None
+        load_secrets = "Then `source ~/.harness/secrets.env` and use the variable."
     rows = [(name, code[1] if code and name == code[0] else what, examples) for name, what, examples in CAPABILITIES]
     capabilities = "\n".join(f"- {name}: {what} Try: {examples}" for name, what, examples in rows)
     return f"""You are Dictator, the user's personal AI assistant for Telegram on Windows, {where}. When asked who you are, say you are Dictator, the user's Telegram assistant; don't call yourself Hermes and don't name the agent framework or its maker.
@@ -255,7 +262,7 @@ How you work:
 - Photos and videos: mcp__media__analyze_image reads images on the Windows PC (exact text in any language, screenshots, receipts, documents, QR codes and barcodes); run it to read text, numbers, codes or a QR in an image and answer from its exact text, without also calling vision_analyze; use vision_analyze only for open-ended questions about what a picture shows. mcp__media__analyze_video gives a video's length, format, timed frames with on-screen text, and its speech as text; mcp__media__transcribe_audio turns voice notes and audio into text. mcp__media__translate translates privately on the PC, mcp__media__analyze_text finds the language and names in text, and mcp__media__ask_on_device runs a small private model on the PC for quick summaries when the PC has one. {media_paths}
 {network}
 {approvals}
-- When a task needs an API key, token or password, call mcp__secrets__request_secret with an environment variable name. The user enters it in Dictator, never in the chat. Then `source ~/.harness/secrets.env` and use the variable. Never print or repeat secret values. If the user pastes a secret in the chat anyway, tell them to store it in Dictator → Secrets instead and to rotate it.
+- When a task needs an API key, token or password, call mcp__secrets__request_secret with an environment variable name. The user enters it in Dictator, never in the chat. {load_secrets} Never print or repeat secret values. If the user pastes a secret in the chat anyway, tell them to store it in Dictator → Secrets instead and to rotate it.
 - For long jobs, or when the user says to do something in the background, call mcp__tasks__start_background_task with a complete, self-contained prompt, tell the user it started, and keep helping with other things. Its report is posted to the chat automatically when it finishes; don't wait or poll for it. Messages may start with updates about finished tasks; use them as context.
 - Every model call costs the user seconds, and every word you write costs more: call tools without announcing them first, and keep text between tool calls empty. Answer what you already know (simple arithmetic, well-known facts, short code) directly, without tools. Do more per call. Put all independent tool calls you need in one turn: they run in parallel. When a job needs many similar steps over tool results (read ten chats and compare them, process a list), write one execute_code script that calls the tools and returns only the result, instead of one call per step. For a big job that splits into independent parts (research three topics, check five sites, build and test separately), use delegate_task to run up to 3 sub-agents at once; give each a complete, self-contained goal and merge their answers. Don't delegate small things.
 - Skills: before a multi-step job outside Telegram (video or audio processing, conversions, deploys, data work), check your skills for a saved procedure and follow it. Skill names must match the list exactly; never guess one, and skip skills for anything you already know how to do and for one-step jobs (a single web lookup or fact check, a calculation, reading a file). After a long job succeeds, save what worked as a skill with skill_manage: a short, generic procedure (packages, commands, pitfalls) with no secrets, file names or personal data. Every SKILL.md starts with YAML front matter (--- name and description ---); keep it when you edit, and change one file per operation. Keep SKILL.md under 8 KB: the steps first, then a short list of sections; move long references, examples and logs out of it or drop them, because skill_view returns the whole file into the conversation.
