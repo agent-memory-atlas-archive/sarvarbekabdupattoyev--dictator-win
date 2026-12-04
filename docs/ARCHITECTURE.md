@@ -85,6 +85,7 @@ Guest URLs stay exactly as upstream (`http://127.0.0.1:8080/llm/v1`, `/harness/.
 | `dictator.app` | PySide6 UI | 07 §1–2 |
 | `dictator.cli` | `agent-harness`, `dictator`, `dictator mcp` | 07 §4 |
 | `dictator.update` | in-app updates: GitHub Releases check, verified download, Setup's update mode | — |
+| `dictator.packs` | skill packs: GitHub skill repos (ECC built in) fetched at a pinned commit, indexed, scanned (`shield`), items turned on one by one and written into Hermes' `skills/<pack>/`; ECC's Hermes guard hooks; the agent-setup security check (`audit`); `/skills`, the `packs` tool service, Settings → Skills | — |
 
 Rules for parallel work: each area edits only its own package (and its own `tests/<area>/`), adds dependencies only
 to its own optional group in `pyproject.toml`, and talks to other areas only through `dictator.contracts` or the

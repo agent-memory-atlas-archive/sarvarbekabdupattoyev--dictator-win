@@ -1,5 +1,34 @@
 # Changelog
 
+## Unreleased
+
+- **Skill packs** (`dictator.packs`, Settings → Skills, `/skills`, the agent's `packs` tools). A pack is a GitHub
+  repository of agent skills, fetched as one tarball at a pinned commit (`codeload`, system certificates), unpacked
+  as text only (no binaries, links, device names or paths over 240 characters) and indexed: skills, slash commands,
+  agents, rules, contexts, MCP server entries and the repository's own install groups. Nothing reaches the agent until
+  an item is turned on; each one is then written into Hermes' `skills/<pack>/<item>/` (commands keep `$ARGUMENTS`,
+  agents become roles for `delegate_task`, rule sets become one skill per language). Dictator removes only the
+  folders it wrote (`.dictator-pack.json` digests) and skips a name another skill already has. At most 150 items,
+  with the prompt cost shown (~25 tokens each).
+  - **ECC** (affaan-m/ECC, MIT, v2.2.3) is built in: 328 skills, 99 commands, 72 agents, 22 rule sets, 37 MCP
+    entries, 32 groups. Its two Hermes hooks are offered as items: `config-protection` blocks edits that weaken an
+    existing lint/format config, `check-console-log` warns about `console.log` left in edited files. A hook goes into
+    `hooks:` in config.yaml, its script under `hooks/dictator/` (agent-protected) and on Hermes' consent allowlist.
+    Any other repository can be added (`owner/repo`, a URL, `/tree/<ref>`, `@ref`); anthropic-skills and superpowers
+    are suggested.
+  - **Scanner** (`packs/shield.py`, after ECC's AgentShield): hidden prompt instructions, remote code execution
+    (`curl | sh`, `iwr | iex`, encoded PowerShell), credential and browser-data access, exfiltration endpoints,
+    reverse shells, turning safety off, destructive commands, persistence, inline shell, obfuscation, hidden Unicode
+    and real-looking secrets. A pattern inside quotes or code (an example of an attack) counts as a note. Blocked
+    items can't be turned on; risky items and every hook need a confirmation; MCP entries are added with
+    `harness.add_vm_server`, which asks the user itself.
+  - **Security check** (`packs/audit.py`): Dictator's switches (bypass, auto-approve, lockdown), hooks Dictator
+    didn't add, `hooks_auto_accept`, `skills.inline_shell`, outside skill folders, unknown MCP servers and Hermes
+    plugins, and every skill on disk (Hermes' own, Dictator's, packs', and the ones the agent saved — those rate
+    one level higher). Read-only.
+  - The agent may search and read packs freely; turning items on or adding a repository always asks the user and is
+    refused under Lockdown. Native mode only for now (docker mode shows a note).
+
 ## 0.5.0 — 2026-12-04
 
 - **Linked memory, like an Obsidian vault** (`memory/graph.py`). A person, place or project that comes up again is

@@ -371,7 +371,7 @@ class Turns:
                 return res
         if word == "/commands":
             return {"handled": True, "reply": "/new, /reset, /stop, /status, /model [model|default], "
-                                               "/bypass [on|off|default|all on|all off], /plan <vazifa>, /commands"}
+                                               "/bypass [on|off|default|all on|all off], /plan <vazifa>, /skills, /commands"}
         return {"handled": False}
 
     def _bypass_command(self, text: str, chat: str | None) -> str:

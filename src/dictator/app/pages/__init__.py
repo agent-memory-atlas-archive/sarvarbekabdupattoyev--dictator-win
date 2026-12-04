@@ -1,4 +1,4 @@
-"""Settings pages for the areas (Telegram, bot, dictation, Windows, memory).
+"""Settings pages for the areas (Telegram, bot, dictation, Windows, memory, skill packs).
 
 `register(harness)` puts a page factory `factory(harness, bridge) -> QWidget` at harness.components["ui.<key>"],
 which window.AreaPage shows. An area that registered its own page keeps it. Each factory shows
@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from . import bot, dictation, memory, telegram, windows
+from . import bot, dictation, memory, packs, telegram, windows
 
 FACTORIES = {
     "ui.telegram": telegram.build,
@@ -16,6 +16,7 @@ FACTORIES = {
     "ui.dictation": dictation.build,
     "ui.winctl": windows.build,
     "ui.memory": memory.build,
+    "ui.packs": packs.build,
 }
 
 

@@ -42,11 +42,11 @@ GUIDE = ("model", "agent", "telegram", "bot", "dictation")
 OPTIONAL = {"telegram", "bot", "dictation"}
 LOCAL_PROVIDERS = ("ollama", "lmstudio")
 GROUPS = (
-    ("settings.group.agent", ("model", "agent", "memory", "secrets")),
+    ("settings.group.agent", ("model", "agent", "memory", "skills", "secrets")),
     ("settings.group.connections", ("telegram", "bot")),
     ("settings.group.computer", ("dictation", "windows")),
 )
-SECTIONS = ("model", "agent", "memory", "secrets", "telegram", "bot", "dictation", "windows", "about")
+SECTIONS = ("model", "agent", "memory", "skills", "secrets", "telegram", "bot", "dictation", "windows", "about")
 UI_STATE = "app-ui.json"
 
 

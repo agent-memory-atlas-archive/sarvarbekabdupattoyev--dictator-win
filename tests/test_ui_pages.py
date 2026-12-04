@@ -18,6 +18,7 @@ PAGES = {
     "ui.dictation": ("dictation",),
     "ui.winctl": ("winctl",),
     "ui.memory": ("memory",),
+    "ui.packs": ("packs",),
 }
 
 
@@ -106,7 +107,7 @@ def test_main_window_shows_area_pages(harness, bridge, qapp):
     from dictator.app.window import MainWindow
 
     win = MainWindow(harness, bridge)
-    for key in ("telegram", "bot", "dictation", "windows", "memory"):
+    for key in ("telegram", "bot", "dictation", "windows", "memory", "skills"):
         win.show_page(key)
         qapp.processEvents()
         assert win.stack.currentWidget() is win.settings
@@ -669,7 +670,7 @@ def test_settings_holds_every_section_and_goes_back(harness, bridge, qapp):
     assert win.settings.currentWidget() is win.settings.home
     assert win.nav.currentRow() == -1                           # no chat row looks selected meanwhile
     assert set(win.settings.shells) == {"model", "agent", "memory", "secrets", "telegram", "bot", "dictation",
-                                        "windows", "about"}
+                                        "windows", "skills", "about"}
     win.settings.home_page.rows["agent"].clicked.emit()
     assert win.settings.currentWidget() is win.settings.shells["agent"]
     win.settings.shells["agent"].top.back.click()

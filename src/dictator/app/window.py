@@ -87,6 +87,7 @@ PAGE_LOOK = {
     "chat": ("blue", ""), "home": ("green", "home"), "model": ("violet", "spark"), "agent": ("orange", "chip"),
     "telegram": ("blue", "plane"), "bot": ("cyan", "bot"), "dictation": ("red", "mic"),
     "windows": ("violet", "monitor"), "memory": ("pink", "brain"), "secrets": ("orange", "key"),
+    "skills": ("cyan", "bolt"),
     "activity": ("green", "list"), "about": ("blue", "info"), "schedules": ("red", "clock"),
     "settings": ("blue", "settings"),
 }
@@ -1248,8 +1249,8 @@ class MainWindow(QMainWindow):
     which also runs the step-by-step setup guide."""
 
     PINNED = ("schedules", "activity")
-    SETTINGS = ("settings", "home", "model", "agent", "telegram", "bot", "dictation", "windows", "memory", "secrets",
-                "about")
+    SETTINGS = ("settings", "home", "model", "agent", "telegram", "bot", "dictation", "windows", "memory", "skills",
+                "secrets", "about")
 
     def __init__(self, h: Harness, bridge: Bridge):
         super().__init__()
@@ -1312,6 +1313,7 @@ class MainWindow(QMainWindow):
             ("model", tr("page.model"), ModelPage(h, bridge)),
             ("agent", tr("page.agent"), AgentPage(h, bridge)),
             ("memory", tr("page.memory"), AreaPage(h, bridge, "memory", tr("page.memory"))),
+            ("skills", tr("page.skills"), AreaPage(h, bridge, "packs", tr("page.skills"))),
             ("secrets", tr("page.secrets"), SecretsPage(h)),
             ("telegram", tr("page.telegram"), AreaPage(h, bridge, "telegram", tr("page.telegram"))),
             ("bot", tr("page.bot"), AreaPage(h, bridge, "bot", tr("page.bot"))),
@@ -1814,10 +1816,16 @@ class MainWindow(QMainWindow):
         put("dictation", lambda: (tr("sub.dictation"), False))
         put("windows", lambda: (tr("sub.windows"), False))
         put("memory", lambda: (tr("sub.memory"), False))
+        put("skills", lambda: self._skills_sub())
         put("secrets", lambda: (tr("sub.secrets", n=self._slow("env", lambda: len(h.secrets.env_names()))), False))
         put("activity", lambda: (self.last_journal[0] or tr("sub.activity"), False))
         put("about", lambda: (tr("sub.about"), False))
         return out
+
+    def _skills_sub(self) -> tuple[str, bool]:
+        mgr = self.h.components.get("packs")
+        on = mgr.enabled_total() if mgr is not None else 0
+        return (tr("sub.skills", n=on) if on else tr("sub.skills.none")), False
 
     SLOW_TTL = 15.0
 

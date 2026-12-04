@@ -80,6 +80,7 @@ SERVICES: list[McpService] = [
     McpService("media", 300, parallel=True),
     McpService("gmail", 400, parallel_tools=["search", "read"]),
     McpService("phone", (30 + 3) * 60),
+    McpService("packs", 600, parallel_tools=["overview", "search", "read"]),   # skill packs (dictator.packs)
 ]
 
 

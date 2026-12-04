@@ -260,6 +260,20 @@ class TurnService(Protocol):
         ...
 
 
+
+# ---------------------------------------------------------------------------
+# Agent add-ons (skill packs): harness.components["packs"], applied by the native runtime
+# ---------------------------------------------------------------------------
+
+class AgentAddons(Protocol):
+    def apply(self, hermes_home: Path, python: str | None = None) -> dict[str, Any]:
+        """Write the skills and hook scripts that are on into HERMES_HOME; remove the ones turned off."""
+        ...
+
+    def hermes_settings(self, hermes_home: Path, python: str | None) -> tuple[list[tuple[str, str]], list[str]]:
+        """(config.yaml keys to set, keys to unset) for the add-ons, e.g. the `hooks:` block."""
+        ...
+
 # ---------------------------------------------------------------------------
 # Guest files (bootstrap.sh, harness_mcp.py, skills...) served by the proxy at /harness/*
 # Implemented by dictator.agent/dictator.guest; registered as harness.components["guest_files"].

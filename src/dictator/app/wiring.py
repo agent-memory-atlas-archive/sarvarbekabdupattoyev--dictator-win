@@ -19,6 +19,7 @@ AREAS = [
     ("dictator.telegram.bot", "bot"),
     ("dictator.winctl", "winctl"),
     ("dictator.dictation", "dictation"),
+    ("dictator.packs", "packs"),
 ]
 
 

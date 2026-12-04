@@ -204,9 +204,15 @@ class NativeRuntime(AgentRuntime):
         if cfg.internet:
             s.append(("web.backend", "harness"))
         python = str(self.python())
+        addons = self.h.components.get("packs")
+        if addons is not None:
+            extra, gone = addons.hermes_settings(self.home, python if self.python() else None)
+            s += extra
+        else:
+            gone = []
         mcp_script = str(self.home / "harness" / "harness_mcp.py")
         harness_url = f"http://127.0.0.1:{proxy_port}/harness/"
-        unset: list[str] = [] if cfg.internet else ["web.backend"]
+        unset: list[str] = ([] if cfg.internet else ["web.backend"]) + gone
         for svc in gb.SERVICES:
             if svc not in self._services():
                 unset.append(f"mcp_servers.{svc.id}")
@@ -285,12 +291,35 @@ class NativeRuntime(AgentRuntime):
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 atomic_write_bytes(dest, data)
 
+    def apply_addons(self) -> dict:
+        """Skill packs (contracts.AgentAddons): their skills and hook scripts into HERMES_HOME."""
+        addons = self.h.components.get("packs")
+        if addons is None:
+            return {}
+        python = self.python()
+        try:
+            return addons.apply(self.home, str(python) if python else None)
+        except Exception as e:  # noqa: BLE001 - a broken pack must not stop the agent
+            self.h.log("runtime", f"skill packs not applied: {e!r}")
+            return {"error": str(e)}
+
+    async def refresh_addons(self) -> dict:
+        """Apply the packs now; while the agent runs, also update config.yaml (hooks). Hermes reads new skills
+        on its next turn and re-reads hooks within about 30 s, so nothing restarts."""
+        report = await asyncio.to_thread(self.apply_addons)
+        configured = getattr(self, "_configured_with", None)
+        if configured and self.proc is not None and self.proc.returncode is None:
+            await self.configure(*configured)
+        return report
+
     # ------------------------------------------------------------------ process
     async def _boot(self) -> None:
         proxy = self._proxy()
         relay, _root = proxy.rotate_tokens()
         self.api_port = free_port()
         self.write_files()
+        self.apply_addons()
+        self._configured_with = (proxy.port, relay)
         await self.configure(proxy.port, relay)
         await self._spawn(proxy.port, relay)
         self._supervisor = asyncio.create_task(self._supervise(proxy.port, relay))

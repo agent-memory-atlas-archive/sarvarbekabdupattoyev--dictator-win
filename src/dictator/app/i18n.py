@@ -1449,6 +1449,88 @@ STRINGS.update({
     "chat.unpin": {"uz": "Qadashni olish", "en": "Unpin", "ru": "Открепить"},
 })
 
+# skill packs (Settings → Skills, dictator.packs)
+STRINGS.update({
+    "page.skills": {"uz": "Skillar", "en": "Skills", "ru": "Навыки"},
+    "sub.skills": {"uz": "{n} ta yoqilgan", "en": "{n} on", "ru": "Включено: {n}"},
+    "sub.skills.none": {"uz": "ECC va boshqa skill paketlari", "en": "ECC and other skill packs",
+                        "ru": "ECC и другие пакеты навыков"},
+    "skills.hint": {
+        "uz": "Skill paketlari agentga tayyor ish usullarini beradi: rejalashtirish, TDD, kod tekshiruvi, xavfsizlik, "
+              "tadqiqot, yozish. Yoqilgan har bir narsa har so'rovga ~25 token qo'shadi; matni faqat kerak bo'lganda "
+              "o'qiladi. Har bir narsa yoqilishidan oldin xavfli ko'rsatmalarga tekshiriladi.",
+        "en": "Skill packs give the agent ready ways of working: planning, TDD, code review, security, research, "
+              "writing. Each item that is on adds ~25 tokens to every request; its text is read only when needed. "
+              "Everything is scanned for risky instructions before it can be turned on.",
+        "ru": "Пакеты навыков дают агенту готовые способы работы: планирование, TDD, ревью кода, безопасность, "
+              "исследования, тексты. Каждый включённый элемент добавляет ~25 токенов к каждому запросу; текст "
+              "читается только при необходимости. Всё проверяется на опасные инструкции до включения."},
+    "skills.summary": {"uz": "Yoqilgan: {on}/{limit} · har so'rovga ~{tokens} token",
+                       "en": "On: {on}/{limit} · ~{tokens} tokens in every request",
+                       "ru": "Включено: {on}/{limit} · ~{tokens} токенов в каждом запросе"},
+    "skills.too_many": {"uz": "Ko'p narsa yoqilgan: ishlatmaydiganlaringizni o'chiring.",
+                        "en": "Many items are on: turn off what you don't use.",
+                        "ru": "Включено много: выключите то, чем не пользуетесь."},
+    "skills.docker": {"uz": "Paketlar agentga native (standart) rejimda qo'llanadi.",
+                      "en": "Packs reach the agent in the native (default) mode.",
+                      "ru": "Пакеты применяются к агенту в нативном (стандартном) режиме."},
+    "skills.packs": {"uz": "Paketlar", "en": "Packs", "ru": "Пакеты"},
+    "skills.items": {"uz": "Tarkibi", "en": "Contents", "ru": "Содержимое"},
+    "skills.audit": {"uz": "Xavfsizlik tekshiruvi", "en": "Security check", "ru": "Проверка безопасности"},
+    "skills.audit.hint": {
+        "uz": "Agentning skillari (o'zi saqlaganlari ham), hook'lar, plaginlar, MCP serverlar va ruxsat "
+              "sozlamalarini xavfli ko'rsatmalarga tekshiradi. Hech narsani o'zgartirmaydi.",
+        "en": "Checks the agent's skills (its own too), hooks, plugins, MCP servers and permission switches for risky "
+              "instructions. Changes nothing.",
+        "ru": "Проверяет навыки агента (и сохранённые им самим), хуки, плагины, MCP-серверы и переключатели "
+              "разрешений на опасные инструкции. Ничего не меняет."},
+    "skills.audit.run": {"uz": "Tekshirish", "en": "Check", "ru": "Проверить"},
+    "skills.download": {"uz": "Yuklab olish", "en": "Download", "ru": "Скачать"},
+    "skills.downloading": {"uz": "Yuklanmoqda…", "en": "Downloading…", "ru": "Скачивание…"},
+    "skills.update": {"uz": "Yangilash", "en": "Update", "ru": "Обновить"},
+    "skills.remove": {"uz": "Paketni o'chirish", "en": "Remove pack", "ru": "Удалить пакет"},
+    "skills.remove.ask": {"uz": "{pack} paketi va undan yoqilgan narsalar o'chirilsinmi?",
+                          "en": "Remove the pack {pack} and turn its items off?",
+                          "ru": "Удалить пакет {pack} и выключить его элементы?"},
+    "skills.add.placeholder": {"uz": "https://github.com/egasi/repo", "en": "https://github.com/owner/repo",
+                               "ru": "https://github.com/владелец/repo"},
+    "skills.add.suggested": {"uz": "Taklif qilinadi: {names}", "en": "Suggested: {names}",
+                             "ru": "Рекомендуем: {names}"},
+    "skills.pack.state": {"uz": "{on} ta yoqilgan · {total} ta narsa · commit {commit}",
+                          "en": "{on} on · {total} items · commit {commit}",
+                          "ru": "включено {on} · элементов {total} · коммит {commit}"},
+    "skills.pack.not_downloaded": {"uz": "Hali yuklanmagan", "en": "Not downloaded yet", "ru": "Ещё не скачан"},
+    "skills.search": {"uz": "Qidirish…", "en": "Search…", "ru": "Поиск…"},
+    "skills.kind.all": {"uz": "Hammasi", "en": "All kinds", "ru": "Все типы"},
+    "skills.group.all": {"uz": "Barcha guruhlar", "en": "All groups", "ru": "Все группы"},
+    "skills.only_on": {"uz": "Faqat yoqilganlar", "en": "Only what is on", "ru": "Только включённые"},
+    "skills.apply": {"uz": "Saqlash", "en": "Save", "ru": "Сохранить"},
+    "skills.view": {"uz": "Matnini ko'rish", "en": "View text", "ru": "Показать текст"},
+    "skills.shown": {"uz": "{shown} ta ko'rsatildi ({total} tadan)", "en": "Showing {shown} of {total}",
+                     "ru": "Показано {shown} из {total}"},
+    "skills.confirm.risky": {"uz": "Bu narsalar tekshiruvda ogohlantirish oldi yoki kod ishga tushiradi. "
+                                   "Baribir yoqilsinmi?\n\n{text}",
+                             "en": "These items got warnings in the scan or run code. Turn them on anyway?\n\n{text}",
+                             "ru": "Эти элементы получили предупреждения при проверке или запускают код. "
+                                   "Всё равно включить?\n\n{text}"},
+    "skills.confirm.on": {"uz": "Yoqish", "en": "Turn on", "ru": "Включить"},
+    "skills.saved": {"uz": "Saqlandi: {on} ta yoqildi, {off} ta o'chirildi.", "en": "Saved: {on} on, {off} off.",
+                     "ru": "Сохранено: включено {on}, выключено {off}."},
+    "skills.refused": {"uz": "Yoqilmadi: {items}", "en": "Not turned on: {items}", "ru": "Не включено: {items}"},
+    "skills.conflicts": {"uz": "Nomi band, o'tkazib yuborildi: {items}", "en": "Name taken, skipped: {items}",
+                         "ru": "Имя занято, пропущено: {items}"},
+    "skills.verdict.risky": {"uz": "xavfli bo'lishi mumkin", "en": "may be risky", "ru": "может быть опасно"},
+    "skills.verdict.caution": {"uz": "e'tibor bering", "en": "look before use", "ru": "проверьте"},
+    "skills.verdict.blocked": {"uz": "bloklangan", "en": "blocked", "ru": "заблокировано"},
+    "skills.kind.skill": {"uz": "skill", "en": "skill", "ru": "навык"},
+    "skills.kind.command": {"uz": "buyruq", "en": "command", "ru": "команда"},
+    "skills.kind.agent": {"uz": "rol", "en": "role", "ru": "роль"},
+    "skills.kind.rule": {"uz": "qoidalar", "en": "rules", "ru": "правила"},
+    "skills.kind.context": {"uz": "rejim", "en": "mode", "ru": "режим"},
+    "skills.kind.mcp": {"uz": "MCP", "en": "MCP", "ru": "MCP"},
+    "skills.kind.hook": {"uz": "hook", "en": "hook", "ru": "хук"},
+})
+
 _lang = "uz"
 
 
