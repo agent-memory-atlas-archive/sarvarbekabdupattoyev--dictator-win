@@ -18,7 +18,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
-from ..contracts import ConfirmRequest, ConfirmResult
+from ..contracts import BROWSER_SERVER, ConfirmRequest, ConfirmResult, browser_download_dir
 from ..core.jsonstore import JsonStore
 from . import l10n
 from .mcp_client import MCPError, StdioMCPClient
@@ -258,6 +258,13 @@ class MCPServers:
         path_key = next((k for k in env if k.upper() == "PATH"), "PATH")
         env[path_key] = os.pathsep.join(path_extras() + [env.get(path_key, "")])
         env.update(server.env)
+        if server.id == BROWSER_SERVER:
+            # downloads and other output files in one known folder, named by absolute paths in the answers (the
+            # agent's workspace is elsewhere; an acting watch sends back only what Chrome saved there)
+            for name, value in (("PLAYWRIGHT_MCP_OUTPUT_DIR", str(browser_download_dir())),
+                                ("PLAYWRIGHT_MCP_FILE_PATHS", "absolute")):
+                if name not in server.env:
+                    env[name] = value
         for name in server.secrets:
             value = self.secret(name)
             if value is not None:
@@ -332,7 +339,7 @@ class MCPServers:
 
     # ------------------------------------------------------------------ calls
     async def call(self, server_id: str, tool: str, arguments: dict[str, Any] | None, *, chat: str | None = None,
-                   tainted: bool = False) -> str:
+                   tainted: bool = False, acting: bool = False) -> str:
         arguments = {k: v for k, v in (arguments or {}).items() if k not in AGENT_ARGUMENTS}
         server = self.find(server_id)
         if server is None:
@@ -344,7 +351,9 @@ class MCPServers:
             self.log(f"{server.id}.{tool} denied by the user's rule")
             raise MCPError(f"the user doesn't allow {server.name} → {tool}")
         summary = json.dumps(arguments, sort_keys=True, ensure_ascii=False)
-        if rule == "confirm" or (tainted and not looks_safe(tool)):
+        # a watch run that acts: the proxy guard already narrowed it to opening the posted links and clicking there,
+        # which the user approved when they turned acting on
+        if rule == "confirm" or (tainted and not acting and not looks_safe(tool)):
             text = summary if len(summary) <= ARGS_SHOWN else summary[:ARGS_SHOWN] + "…"
             key = f"mcp:{server.id}.{tool}"
             result = await self.confirm(ConfirmRequest(kind="mcp-tool", title=f"{server.name}: {tool}", text=text,

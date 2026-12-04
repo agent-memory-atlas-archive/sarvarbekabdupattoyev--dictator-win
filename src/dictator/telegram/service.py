@@ -8,22 +8,34 @@ approval (showing the exact values and the user's own words), duplicate send_fil
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import hashlib
 import json
+import os
+import re
 import threading
 import time
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
-from ..contracts import ConfirmRequest, TelegramActionError, ToolContext, ToolResult
+from ..contracts import ConfirmRequest, TelegramActionError, ToolContext, ToolResult, browser_download_dir
 from .activity import ActivityLog, preview
 from .catalog import CATALOG
 from .catalog_spec import FULL_ACCESS_ASKS, PARALLEL_READS
 from .i18n import tr, ui_lang
-from .permissions import CallInfo, PermissionStore, decide
+from .permissions import CallInfo, Decision, PermissionStore, decide
 
 REMOTE_ACTIONS = frozenset({"send_message", "edit_message", "send_file"})
+# What a run of a watch the user set to act (contracts.ActingScope) may do without asking each time (the user
+# approved that when they turned acting on): send back, into the watched chat, as a reply to one of the run's
+# messages, a file Chrome downloaded during the run, under its own name and without a caption. Nothing the model
+# writes itself goes out unasked, so the session can't leak what it read. Every other write still asks.
+ACTING_WRITES = frozenset({"send_file"})
+MTIME_SLACK = 2.0                # file times are coarse on some file systems
+# Playwright MCP's own files in its output folder (page snapshots, console logs, ...) are not downloads
+TOOL_ARTIFACT = re.compile(r"^(page|console|network|trace|video|screenshot)-\d{4}-\d{2}-\d{2}T", re.I)
 APPROVAL_LIFETIME = 170.0
 
 INSTRUCTIONS = (
@@ -116,7 +128,48 @@ def sent_file_key(params: dict[str, Any]) -> tuple[str, str] | None:
         return None
     target = str(params.get("chat", "")).strip().lower()
     topic = params.get("topic")
-    return SentFiles.digest(raw), target + (f"#{topic}" if topic not in (None, "") else "")
+    reply_to = params.get("reply_to")
+    return SentFiles.digest(raw), (target + (f"#{topic}" if topic not in (None, "") else "")
+                                   + (f">{reply_to}" if reply_to not in (None, "") else ""))
+
+
+def file_bytes(params: dict[str, Any]) -> bytes | None:
+    """The bytes a send_file call would send (inline data first, like P.file), or None."""
+    data = params.get("data")
+    if isinstance(data, str) and data:
+        try:
+            return base64.b64decode(data, validate=False) or None
+        except (ValueError, TypeError):
+            return None
+    path = params.get("path")
+    if isinstance(path, str) and path:
+        try:
+            return Path(path).read_bytes() or None
+        except OSError:
+            return None
+    return None
+
+
+def run_download(raw: bytes, folder: Path, since: float) -> Path | None:
+    """The file Chrome saved in `folder` (its output folder: downloads land there, not in subfolders) at or after
+    `since` whose content is exactly `raw`; else None. Blocking: call it in a thread."""
+    digest = hashlib.sha256(raw).digest()
+    try:
+        entries = list(os.scandir(folder))
+    except OSError:
+        return None
+    for entry in entries:
+        try:
+            if entry.is_symlink() or not entry.is_file() or TOOL_ARTIFACT.match(entry.name):
+                continue
+            info = entry.stat()
+            if info.st_size != len(raw) or info.st_mtime < since - MTIME_SLACK:
+                continue
+            if hashlib.sha256(Path(entry.path).read_bytes()).digest() == digest:
+                return Path(entry.path)
+        except OSError:
+            continue
+    return None
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -127,6 +180,13 @@ def _is_hard_rule(error: str) -> bool:
     return error.startswith(
         ("Secret chats are never", "Telegram's service notifications", "The user blocked this chat")
     )
+
+
+def same_chat_ref(first: Any, second: Any) -> bool:
+    """Only the very same reference (the same id, or the same text exactly); anything else is resolved and compared
+    by peer id, since a title, @username and link that look alike can be different chats."""
+    a, b = str(first).strip(), str(second).strip()
+    return bool(a) and a == b
 
 
 def bulk_size(action: str, params: dict[str, Any]) -> int:
@@ -212,6 +272,9 @@ class Gate:
             if earlier is not None:
                 return {"already_sent": True, "note": earlier.note}
 
+        if decision.verdict == "ask" and await self._acting_grant(action, params, ctx, info, account):
+            decision = Decision("allow", "a watch the user set to act, writing into the chat it watches", decision.rule)
+            log["detail"] = preview(params)
         if decision.verdict == "ask":
             await self._approve(action, params, ctx, decision.reason, info)
 
@@ -224,6 +287,44 @@ class Gate:
         if dedup is not None:
             self.sent_files.note(caller, *dedup, result)
         return result
+
+    async def _acting_grant(
+        self, action: str, params: dict[str, Any], ctx: ToolContext | None, info: CallInfo, account: str | None
+    ) -> bool:
+        """A run of an acting watch replying to one of its messages with a file Chrome downloaded during the run, in
+        the chat it watches: allowed without asking (the user turned acting on). Sends exactly the bytes checked,
+        under the downloaded file's name."""
+        if ctx is None or not ctx.acting or ctx.source != "watch" or action not in ACTING_WRITES or info.bulk != 1:
+            return False
+        finder = getattr(self.harness.components.get("automation"), "acting_scope", None)
+        scope = finder(ctx.session_key) if callable(finder) and ctx.session_key else None
+        target, reply_to = params.get("chat"), params.get("reply_to")
+        if scope is None or target in (None, "") or not isinstance(reply_to, int) or isinstance(reply_to, bool):
+            return False
+        if reply_to not in scope.messages or params.get("topic") not in (None, ""):
+            return False
+        if str(params.get("caption") or "").strip() or params.get("as") not in (None, "", "auto", "document"):
+            return False
+        raw = file_bytes(params)
+        if not raw:
+            return False
+        found = await asyncio.to_thread(run_download, raw, browser_download_dir(), scope.started)
+        if found is None or not await self._same_chat(scope.chat, target, account):
+            return False
+        params["data"] = base64.b64encode(raw).decode()
+        params.pop("path", None)
+        params["name"] = found.name
+        return True
+
+    async def _same_chat(self, watched: Any, target: Any, account: str | None) -> bool:
+        if same_chat_ref(watched, target):
+            return True
+        try:
+            first = await self.executor.peer_id_of(watched, account=account)
+            second = await self.executor.peer_id_of(target, account=account)
+        except Exception:
+            return False
+        return first is not None and first == second
 
     async def _batch(self, params: dict[str, Any], ctx: ToolContext | None, account: str | None) -> Any:
         calls = params.get("calls")

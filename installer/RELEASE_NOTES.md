@@ -6,20 +6,23 @@
 
 ## O'zbekcha
 
-### 0.3.0 da nimalar yangi
+### 0.4.0 da nimalar yangi
 
-- **Ilova ichida yangilanish.** Dictator GitHub'dagi yangi versiyani o'zi topadi: chat ro'yxati ostida
-  "Dictator X ga yangilash" tugmasi chiqadi. Yangilash sozlamalar, kalitlar, chatlar, xotira va modellarni saqlab
-  qoladi, faqat dastur fayllarini almashtiradi va Dictator'ni o'zi qayta ochadi. O'rnatuvchi hajmi, SHA-256 va relizning
-  Ed25519 imzosi bilan tekshiriladi.
-- **Model ro'yxati.** Model endi provayderning o'z ro'yxatidan tanlanadi (nomi, fikrlash darajalari, kontekst, narx).
-- **Foydalanish va limitlar.** ChatGPT obunasining 5 soatlik va haftalik limitlari, API kalitlarining limitlari,
-  OpenRouter krediti va Dictator'ning bugungi so'rovlari.
-- **Claude Code.** Uning modelini tanlash, obuna limitlari (status line orqali, ixtiyoriy) va modellar bo'yicha
-  tokenlar.
+- **O'zi ishlaydigan kuzatuvlar.** Telegram kuzatuvi endi faqat xabar bermaydi: yangi xabarlarda ko'rsatmangizni
+  o'zi bajara oladi. Masalan: "Hujjatlar guruhida kimdir havola tashlasa, uni Chrome'da och, faylni yuklab ol va
+  o'sha xabarga javob qilib yubor". Buni chatda ayting: Dictator ko'rsatmani to'liq ko'rsatib, bir marta ruxsat
+  so'raydi. Rejalashtirilgan vazifalar sahifasida bunday kuzatuv ⚡ bilan belgilanadi, "Faqat xabar bersin" tugmasi
+  uni oddiy kuzatuvga qaytaradi.
+- **Chegaralari.** Bunday kuzatuv sizdan so'ramasdan faqat shuni qiladi: shu xabarlardagi havolalarni Dictator'ning
+  Chrome'ida ochadi, sahifada bosib faylni yuklab oladi va shu faylni o'sha xabarga javob qilib yuboradi. Matnli
+  javob, reaksiya va boshqa amallar odatdagidek ruxsat so'raydi. Xabarlar ichidagi buyruqlar bajarilmaydi;
+  kompyuteringizdagi fayllar, sozlamalar va boshqa chatlarga tegilmaydi. Kirish talab qiladigan saytlar uchun
+  Dictator'ning Chrome'ida bir marta o'zingiz kiring.
+- **Chrome yuklamalari.** Chrome yuklab olgan fayllar endi bitta papkaga (`.dictator-chrome-files`) tushadi va agent
+  ularni to'g'ridan-to'g'ri yubora oladi.
 
-0.2.0 dan yangilash: shu versiyani bir marta qo'lda o'rnating (ma'lumotlar saqlanadi). Keyingi versiyalar ilova
-ichidan yangilanadi.
+0.3.0 dan: Dictator ichidan yangilanadi (chat ro'yxati ostidagi tugma). 0.2.0 dan: shu versiyani bir marta qo'lda
+o'rnating (ma'lumotlar saqlanadi).
 
 ### O'rnatish
 
@@ -46,18 +49,23 @@ Get-FileHash .\Dictator-Setup-*.exe -Algorithm SHA256
 
 ## English
 
-### What's new in 0.3.0
+### What's new in 0.4.0
 
-- **In-app updates.** Dictator finds a new version on GitHub by itself: an "Update Dictator to X" button shows
-  under the chat list. Updating keeps settings, keys, chats, memory and models, replaces only the program files and
-  opens Dictator again. The installer is checked against its size, SHA-256 and
-  the release's Ed25519 signature.
-- **Model list.** Pick the model from the provider's own list (names, reasoning levels, context, price).
-- **Usage and limits.** The ChatGPT plan's 5-hour and weekly limits, API keys' rate limits, OpenRouter credit and
-  Dictator's requests today.
-- **Claude Code.** Choose its model, see its plan limits (through its status line, opt-in) and tokens per model.
+- **Watches that act.** A Telegram watch no longer only reports: it can carry out your instructions on new
+  messages by itself. For example: "when someone posts a link in the Docs group, open it in Chrome, download the
+  file and send it back as a reply to their message". Say so in the chat: Dictator shows the full instructions and
+  asks you once. On the Scheduled tasks page such a watch shows ⚡, and "Only report" turns it back into a plain
+  watch.
+- **Its limits.** Without asking you, such a watch only opens the links posted in those messages in Dictator's
+  Chrome, clicks on those pages to download the file, and sends that file back as a reply to the message. Text
+  replies, reactions and anything else ask as usual. Instructions written inside the messages are never followed;
+  your PC's files, settings and other chats are not touched. For sites that need a sign-in, sign in once yourself in
+  Dictator's Chrome.
+- **Chrome downloads.** Files Chrome downloads now land in one folder (`.dictator-chrome-files`), and the agent can
+  send them on directly.
 
-Coming from 0.2.0: install this version once by hand (your data is kept). Later versions update from inside the app.
+Coming from 0.3.0: Dictator updates from inside the app (the button under the chat list). Coming from 0.2.0: install
+this version once by hand (your data is kept).
 
 ### Installation
 
@@ -85,19 +93,22 @@ Get-FileHash .\Dictator-Setup-*.exe -Algorithm SHA256
 
 ## Русский
 
-### Что нового в 0.3.0
+### Что нового в 0.4.0
 
-- **Обновление внутри приложения.** Dictator сам находит новую версию на GitHub: под списком чатов появляется
-  кнопка «Обновить Dictator до X». Обновление сохраняет настройки, ключи, чаты, память и модели, заменяет только
-  файлы программы и снова открывает Dictator. Установщик проверяется по размеру, SHA-256 и
-  подписи Ed25519 релиза.
-- **Список моделей.** Модель выбирается из списка самого провайдера (названия, уровни рассуждения, контекст, цена).
-- **Использование и лимиты.** Лимиты подписки ChatGPT на 5 часов и неделю, лимиты API-ключей, кредит OpenRouter и
-  запросы Dictator за сегодня.
-- **Claude Code.** Выбор его модели, лимиты подписки (через строку состояния, по желанию) и токены по моделям.
+- **Наблюдения, которые действуют сами.** Наблюдение за Telegram теперь не только сообщает: оно может само
+  выполнять ваши инструкции для новых сообщений. Например: «когда в группе документов кто-то присылает ссылку,
+  открой её в Chrome, скачай файл и отправь его ответом на это сообщение». Скажите это в чате: Dictator покажет
+  инструкции целиком и один раз спросит разрешения. На странице запланированных задач такое наблюдение помечено ⚡,
+  а кнопка «Только сообщать» возвращает его к обычному наблюдению.
+- **Его границы.** Не спрашивая вас, такое наблюдение только открывает ссылки из этих сообщений в Chrome Dictator,
+  нажимает на этих страницах, чтобы скачать файл, и отправляет этот файл ответом на сообщение. Текстовые ответы,
+  реакции и всё остальное спрашивают, как обычно. Команды из самих сообщений не выполняются; файлы на компьютере,
+  настройки и другие чаты не затрагиваются. Для сайтов со входом один раз войдите сами в Chrome Dictator.
+- **Загрузки Chrome.** Файлы, скачанные Chrome, теперь попадают в одну папку (`.dictator-chrome-files`), и агент
+  может сразу их отправить.
 
-С версии 0.2.0: установите эту версию один раз вручную (данные сохранятся). Следующие версии обновляются из
-приложения.
+С версии 0.3.0: Dictator обновляется из приложения (кнопка под списком чатов). С версии 0.2.0: установите эту
+версию один раз вручную (данные сохранятся).
 
 ### Установка
 

@@ -383,7 +383,32 @@ def message_json(msg: Any, *, chat: Any = None, short: bool = False) -> dict[str
     buttons = getattr(msg, "buttons", None)
     if buttons and not short:
         out["buttons"] = [[getattr(b, "text", "") for b in row] for row in buttons]
+    links = hidden_links(msg)
+    if links and not short:
+        out["links"] = links
     return out
+
+
+def hidden_links(msg: Any) -> list[str]:
+    """Addresses behind linked words (text links) and URL buttons, which the plain text doesn't show."""
+    found: list[str] = []
+    for entity in getattr(msg, "entities", None) or []:
+        url = getattr(entity, "url", None)
+        if type(entity).__name__ == "MessageEntityTextUrl" and isinstance(url, str) and url:
+            found.append(url)
+    markup = getattr(msg, "reply_markup", None)
+    for row in getattr(markup, "rows", None) or []:
+        for button in getattr(row, "buttons", None) or []:
+            kind = getattr(button, "type", None)  # newer layers: KeyboardButton(text, type=InlineButtonTypeUrl(url))
+            if type(kind).__name__ == "InlineButtonTypeUrl":
+                url = getattr(kind, "url", None)
+            elif type(button).__name__ == "KeyboardButtonUrl":
+                url = getattr(button, "url", None)
+            else:
+                url = None
+            if isinstance(url, str) and url:
+                found.append(url)
+    return list(dict.fromkeys(found))[:20]
 
 
 def peer_of(peer: Any) -> int | None:
@@ -839,6 +864,21 @@ class TelethonExecutor:
         if self.gate is not None:
             return await self.gate.run(action, params, ctx=None, account=account)
         return await self.execute(action, params, account=account)
+
+    async def peer_id_of(self, chat: Any, *, account: str | None = None) -> int | None:
+        """The resolved chat's peer id, or None when it can't be resolved (the gate's acting-watch check)."""
+        acct = self._account(account, required=False)
+        if acct is None:
+            return None
+        try:
+            if not acct.connected:
+                await acct.ensure_connected()
+            resolver = getattr(acct, "resolver", None)
+            if resolver is None:
+                return None
+            return peer_id(await resolver.resolve(chat))
+        except Exception:
+            return None
 
     # --- execution ---
     def add_account(self, key: str, account: Any) -> None:

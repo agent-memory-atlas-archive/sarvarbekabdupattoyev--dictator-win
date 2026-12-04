@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import ipaddress
 import json
 import ntpath
 import os
@@ -28,7 +29,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 from .l10n import tr
 
@@ -62,6 +63,25 @@ OTHERS_ALLOWED: dict[str, set[str] | None] = {
     "tasks": {"list_background_tasks", "list_automations", "list_hooks", "list_timers", "list_agents", "list_groups",
               "mission_get", "mission_list"},
     "harness": {"status", "list_models", "telegram_permissions"}, "media": None}
+# A watch the user set to act (contracts.ActingWatches), while one of its runs is in progress, may on top of what
+# other message-started sessions use drive Chrome on the PC, narrowly: open only the links posted in that run's
+# messages (not pages on this PC), click and wait on those pages, read them, switch or close tabs. No typing, file
+# names, uploads, scripts, web tools or other servers, so it can't carry what it read anywhere; what Chrome downloads
+# is what the Telegram gate lets it send back. Never: PC scripts or files, Dictator's settings, secrets, plugins,
+# mail, phone, new automations or memory writes.
+ACTING_ALLOWED: dict[str, set[str] | None] = {"macmcp": {"list_mac_tools", "call_mac_tool"}}
+ACTING_BROWSER = "chrome"           # contracts.BROWSER_SERVER
+ACTING_BROWSER_TOOLS: dict[str, frozenset[str]] = {      # Playwright MCP tool -> the arguments it may get
+    "browser_navigate": frozenset({"url"}),
+    "browser_navigate_back": frozenset(),
+    "browser_click": frozenset({"element", "target", "ref", "doubleClick", "button", "modifiers"}),
+    "browser_wait_for": frozenset({"time", "text", "textGone"}),
+    "browser_snapshot": frozenset({"target", "depth", "boxes"}),
+    "browser_tabs": frozenset({"action", "index"}),
+    "browser_handle_dialog": frozenset({"accept"}),
+}
+ACTING_TABS = {"list", "select", "close"}
+AGENT_ARGUMENTS = {"_teleharness", "_agent"}       # stripped before the call reaches the server (winctl)
 PERSISTING_TOOLS = {
     "memory": {"remember", "update_memory", "forget"},
     "tasks": {"create_hook", "update_hook", "watch_chat", "schedule_task", "set_timer", "update_automation",
@@ -360,6 +380,64 @@ def others_may_use(service: str, tool: str) -> bool:
         return False
     allowed = OTHERS_ALLOWED[service]
     return allowed is None or tool in allowed
+
+
+def acting_may_use(service: str, tool: str, args: dict[str, Any] | None = None, scope: Any = None) -> bool:
+    """What a run of an acting watch (`scope`, contracts.ActingScope) may use on top of `others_may_use`."""
+    if scope is None or service not in ACTING_ALLOWED:
+        return False
+    allowed = ACTING_ALLOWED[service]
+    if allowed is not None and tool not in allowed:
+        return False
+    if (service, tool) != ("macmcp", "call_mac_tool"):
+        return True
+    args = args or {}
+    inner = args.get("arguments") if args.get("arguments") is not None else {}
+    name = args.get("tool")
+    if not isinstance(inner, dict) or args.get("server") != ACTING_BROWSER or name not in ACTING_BROWSER_TOOLS:
+        return False
+    if not set(inner) - AGENT_ARGUMENTS <= ACTING_BROWSER_TOOLS[name]:
+        return False
+    if name == "browser_tabs" and inner.get("action") not in ACTING_TABS:
+        return False
+    if name == "browser_navigate":
+        return posted_link(inner.get("url"), getattr(scope, "links", ()))
+    return True
+
+
+def link_key(text: Any, *, posted: bool = False) -> tuple[str, int | None, str, str] | None:
+    """A link as (host, port, path, query) for comparing; None unless it is an http(s) page off this PC. A posted
+    link without a scheme stands for both http and https."""
+    if not isinstance(text, str) or not text.strip():
+        return None
+    text = text.strip()
+    if posted and not re.match(r"^[a-z][a-z0-9+.-]*://", text, re.I):
+        text = "http://" + text
+    try:
+        parts = urlsplit(text)
+        host, port = (parts.hostname or "").lower().rstrip("."), parts.port
+    except ValueError:
+        return None
+    if parts.scheme.lower() not in ("http", "https") or not host or on_this_pc(host):
+        return None
+    return host, port, unquote(parts.path).rstrip("/"), unquote(parts.query)
+
+
+def on_this_pc(host: str) -> bool:
+    """localhost, a loopback, unspecified or link-local address: Dictator's own and other local services."""
+    if host == "localhost" or host.endswith(".localhost"):
+        return True
+    try:
+        address = ipaddress.ip_address(host.strip("[]"))
+    except ValueError:
+        return False
+    return address.is_loopback or address.is_unspecified or address.is_link_local
+
+
+def posted_link(url: Any, links: Any) -> bool:
+    """`url` is one of the links posted in the run's messages (scheme, a trailing slash and %-escapes aside)."""
+    key = link_key(url)
+    return key is not None and any(link_key(link, posted=True) == key for link in links or ())
 
 
 def public_may_use(service: str, tool: str) -> bool:
@@ -769,6 +847,7 @@ class InjectionGuard:
         self.on_persist: Callable[[str, PersistCall], None] | None = None
         self.on_window: Callable[[Window, bool], None] | None = None
         self.integrity_broken: Callable[[], bool] = lambda: False
+        self.acting: Callable[[str], Any] = lambda _session: None    # contracts.ActingWatches.acting_scope (proxy)
         self.publicly_known: Callable[[str], bool] | None = None
         self.maintenance_hosts: Callable[[], list[str]] = list
 
@@ -929,9 +1008,11 @@ class InjectionGuard:
         return self.exposures.get(session)
 
     def strictest(self, running: list[str]) -> str | None:
-        hook = next((s for s in running if triggered_by_others(s)), None)
-        if hook:
-            return hook
+        hooks = [s for s in running if triggered_by_others(s)]
+        if hooks:
+            # a watch run that acts, if one is among them: its own calls keep working, and what it may do beyond
+            # the others covers only its own run's links and messages
+            return next((s for s in hooks if self.is_acting(s)), hooks[0])
         return next((s for s in running if self.is_tainted(s)), None) or (running[0] if running else None)
 
     def session_for(self, session: str | None, chat: str | None, running: list[str],
@@ -960,6 +1041,18 @@ class InjectionGuard:
             return True
         return any(now - at < LIFETIME for at in self._active_others.values()) or \
             any(s.active for s in self._scopes.values())
+
+    def acting_scope(self, session: str | None) -> Any:
+        """The run in progress of a watch the user set to act (contracts.ActingScope), or None."""
+        if not session or origin(session) != "watch" or session not in self._active_turns:
+            return None
+        try:
+            return self.acting(session)
+        except Exception:
+            return None
+
+    def is_acting(self, session: str | None) -> bool:
+        return self.acting_scope(session) is not None
 
     def watched(self, session: str) -> bool:
         if session == UNATTRIBUTED:
@@ -1631,7 +1724,8 @@ class InjectionGuard:
             self.log(f"{session or '?'} may be answered in a chat others read, so {service}/{tool} was refused")
             return ("This answer may be posted in a chat other people read, so only reading Telegram, the web and "
                     f"attached media is allowed here; {service}/{tool} is turned off.")
-        if triggered_by_others(session) and not others_may_use(service, tool):
+        if triggered_by_others(session) and not others_may_use(service, tool) \
+                and not acting_may_use(service, tool, args, self.acting_scope(session)):
             self.log(f"{session or '?'} was started by an incoming message, so {service}/{tool} was refused")
             return (f"This conversation was started by an incoming message, so {service}/{tool} is turned off here to "
                     "keep the user's data safe. Do without it and report what you found; the user can do it from their "

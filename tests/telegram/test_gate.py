@@ -222,3 +222,145 @@ def test_install_registers_everything(tmp_path, monkeypatch):
     assert len(harness.command_handlers) == 1
     assert executor.connected is False
     assert harness.components["telegram_account"].status()["state"] == "no_api"
+
+
+class ActingHub:
+    """contracts.ActingWatches: session automation-7 runs a watch on @ali that acts, handling messages 31 to 35."""
+
+    def __init__(self, started=0.0):
+        from dictator.contracts import ActingScope
+
+        self.scope = ActingScope(chat="@ali", messages=frozenset({31, 32, 33, 34, 35}), links=("https://f.uz/1",),
+                                 started=started)
+
+    def acting_watch(self, session_key):
+        return "@ali" if session_key == "automation-7" else None
+
+    def acting_scope(self, session_key):
+        return self.scope if session_key == "automation-7" else None
+
+
+def watch_ctx(session_key="automation-7", acting=True):
+    return ToolContext(chat="local-1", session_key=session_key, source="watch", tainted=True, acting=acting)
+
+
+@pytest.fixture
+def downloads(tmp_path, monkeypatch):
+    """Chrome's output folder (contracts.browser_download_dir), here a temporary one."""
+    folder = tmp_path / "chrome-files"
+    folder.mkdir()
+    monkeypatch.setattr("dictator.telegram.service.browser_download_dir", lambda: folder)
+    return folder
+
+
+def b64(raw: bytes) -> str:
+    return base64.b64encode(raw).decode()
+
+
+def acting(harness, folder):
+    """An acting watch whose run started a minute before the files in `folder` were saved."""
+    import time
+
+    harness.components["automation"] = ActingHub(started=time.time() - 60)
+
+
+async def test_acting_watch_replies_with_its_run_download_without_asking(setup, downloads):
+    harness, gate, client, desk, store, activity = setup
+    acting(harness, downloads)
+    (downloads / "Hisobot 2026.pdf").write_bytes(b"%PDF report")
+    params = {"chat": "@ali", "name": "secrets.txt", "data": b64(b"%PDF report"), "path": "C:/elsewhere.bin",
+              "reply_to": 31}
+    sent = await gate.run("send_file", params, ctx=watch_ctx())
+    assert sent["bytes"] == 11 and desk.seen == []
+    assert sent["name"] == "Hisobot 2026.pdf"                    # sent under the downloaded file's own name
+    assert (client.sent[-1][0], client.sent[-1][2]) == ("send_file", "Hisobot 2026.pdf")
+    assert client.sent[-1][3]["reply_to"] == 31
+    entry = activity.read()["entries"][0]
+    assert entry["source"] == "watch" and "Hisobot 2026.pdf" in entry["detail"]
+    # the same chat named by id (resolved), replying to the run's other message: also without asking
+    await gate.run("send_file", {"chat": 2001, "name": "x", "data": b64(b"%PDF report"), "reply_to": 32},
+                   ctx=watch_ctx())
+    assert desk.seen == []
+
+
+async def test_acting_watch_asks_for_anything_but_a_reply_with_its_download(setup, downloads):
+    import os
+
+    harness, gate, client, desk, store, activity = setup
+    acting(harness, downloads)
+    (downloads / "a.pdf").write_bytes(b"fresh file")
+    old = downloads / "old.pdf"
+    old.write_bytes(b"old file")
+    os.utime(old, (1_000_000, 1_000_000))                     # saved before the run began
+    (downloads / "page-2026-12-04T10-00-00-000Z.yml").write_bytes(b"page snapshot")
+    (downloads / "sub").mkdir()
+    (downloads / "sub" / "deep.pdf").write_bytes(b"deep file")
+    fresh = b64(b"fresh file")
+    asks = [
+        ("send_message", {"chat": "@ali", "text": "Mana fayl"}),                                    # own text
+        ("react", {"chat": "@ali", "message_id": 31, "emoji": "👍"}),                               # reactions ask
+        ("send_file", {"chat": "@ali", "name": "n", "data": b64(b"other bytes"), "reply_to": 31}),  # not downloaded
+        ("send_file", {"chat": "@ali", "name": "n", "data": b64(b"old file"), "reply_to": 31}),     # before the run
+        ("send_file", {"chat": "@ali", "name": "n", "data": b64(b"page snapshot"), "reply_to": 31}),  # tool artifact
+        ("send_file", {"chat": "@ali", "name": "n", "data": b64(b"deep file"), "reply_to": 31}),    # not Chrome's
+        ("send_file", {"chat": "@ali", "name": "n", "data": fresh}),                                # not a reply
+        ("send_file", {"chat": "@ali", "name": "n", "data": fresh, "reply_to": 99}),                # not this run's
+        ("send_file", {"chat": "@ali", "name": "n", "data": fresh, "reply_to": 35, "topic": 5}),
+        ("send_file", {"chat": "@ali", "name": "n", "data": fresh, "reply_to": 33, "caption": "parol: 1"}),
+        ("send_file", {"chat": "@ali", "name": "n", "data": fresh, "reply_to": 34, "as": "voice"}),
+        ("send_file", {"chat": "Oilam", "name": "n", "data": fresh, "reply_to": 32}),               # another chat
+    ]
+    for action, params in asks:
+        await gate.run(action, params, ctx=watch_ctx())
+    assert len(desk.seen) == len(asks)
+    await gate.run("send_file", {"chat": "@ali", "name": "n", "data": fresh, "reply_to": 31},
+                   ctx=watch_ctx(acting=False))                                  # the guard saw no run going on
+    await gate.run("send_file", {"chat": "@ali", "name": "n", "data": fresh, "reply_to": 32},
+                   ctx=watch_ctx("automation-8"))                                # not an acting watch
+    harness.components["automation"].scope = None                               # the run is over
+    await gate.run("send_file", {"chat": "@ali", "name": "m", "data": fresh, "reply_to": 77}, ctx=watch_ctx())
+    assert len(desk.seen) == len(asks) + 3
+
+
+async def test_acting_watch_obeys_never_blocked_and_duplicates(setup, downloads):
+    harness, gate, client, desk, store, activity = setup
+    acting(harness, downloads)
+    (downloads / "a.pdf").write_bytes(b"fresh file")
+    fresh = b64(b"fresh file")
+    await gate.run("send_file", {"chat": "@ali", "name": "n", "data": fresh, "reply_to": 31}, ctx=watch_ctx())
+    again = await gate.run("send_file", {"chat": "@ali", "name": "n", "data": fresh, "reply_to": 31},
+                           ctx=watch_ctx())                       # the same file to the same message: once
+    assert again["already_sent"] is True and len(client.sent) == 1
+    store.change(lambda p: p.applied(["set", "send_file", "deny"]))
+    with pytest.raises(TelegramActionError, match="Never"):
+        await gate.run("send_file", {"chat": "@ali", "name": "n", "data": fresh, "reply_to": 32}, ctx=watch_ctx())
+    store.change(lambda p: p.applied(["set", "send_file", "confirm"]))
+    store.change(lambda p: p.applied(["block", "@ali"]))
+    with pytest.raises(TelegramActionError, match="blocked"):
+        await gate.run("send_file", {"chat": "@ali", "name": "n", "data": fresh, "reply_to": 32}, ctx=watch_ctx())
+    assert desk.seen == []
+
+
+def test_run_download_matches_content_and_time_and_skips_tool_files(tmp_path):
+    import os
+
+    from dictator.telegram.service import run_download
+
+    (tmp_path / "doc.xlsx").write_bytes(b"cells")
+    (tmp_path / "console-2026-12-04T10-00-00.log").write_bytes(b"logs")
+    saved = (tmp_path / "doc.xlsx").stat().st_mtime
+    assert run_download(b"cells", tmp_path, saved - 30).name == "doc.xlsx"
+    assert run_download(b"cells", tmp_path, saved + 60) is None              # saved before the run began
+    assert run_download(b"cellz", tmp_path, saved - 30) is None              # same size, other content
+    assert run_download(b"logs", tmp_path, saved - 30) is None               # Playwright's own file
+    assert run_download(b"cells", tmp_path / "missing", saved - 30) is None
+    os.utime(tmp_path / "doc.xlsx", (saved - 1, saved - 1))
+    assert run_download(b"cells", tmp_path, saved) is not None               # coarse file times
+
+
+def test_same_chat_ref():
+    from dictator.telegram.service import same_chat_ref
+
+    assert same_chat_ref("-100200", " -100200 ") and same_chat_ref("@docs", "@docs")
+    assert not same_chat_ref("@Docs", "https://t.me/docs/")    # looks alike: resolved and compared by peer id
+    assert not same_chat_ref("-100200", "-100201") and not same_chat_ref("", "")

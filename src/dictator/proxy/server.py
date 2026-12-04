@@ -90,6 +90,12 @@ def previous_tool_calls(chat: dict[str, Any]) -> str | None:
     return ", ".join(names) if names else None
 
 
+def _acting_scope(harness: Any, session: str) -> Any:
+    """contracts.ActingWatches through the automation area: the acting watch's run in progress in this session."""
+    finder = getattr(harness.components.get("automation"), "acting_scope", None)
+    return finder(session) if callable(finder) else None
+
+
 class ProxyServer:
     def __init__(self, harness: Any, *, host: str = "127.0.0.1", port: int = 0,
                  session_factory: Callable[[], aiohttp.ClientSession] | None = None):
@@ -114,6 +120,7 @@ class ProxyServer:
         if native:
             from .guard import WindowsPlaces
             self.guard.places = WindowsPlaces.current(harness.paths.home)
+        self.guard.acting = lambda session: _acting_scope(harness, session)
         self.sessions = ProxySessions(self.guard)
         self.recipes = TurnRecipes(harness.paths.state_file("recipes.json"), lambda m: harness.log("recipes", m))
         self.learning = ToolLearning(harness.paths.state_file("tool-learning.json"), self.recipes,

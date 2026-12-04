@@ -187,9 +187,11 @@ class SchedulesPage(QWidget):
         self.run_btn.clicked.connect(self.run_now)
         self.edit_btn = QPushButton(tr("sched.edit"))
         self.edit_btn.clicked.connect(self.edit)
+        self.calm_btn = QPushButton(tr("sched.stop_acting"))   # an acting watch back to reporting only
+        self.calm_btn.clicked.connect(self.stop_acting)
         add = theme.mark(QPushButton(tr("sched.new")), primary=True)
         add.clicked.connect(self.add)
-        for b in (self.remove_btn, self.pause_btn, self.run_btn, self.edit_btn):
+        for b in (self.remove_btn, self.pause_btn, self.run_btn, self.edit_btn, self.calm_btn):
             row.addWidget(b)
         row.addStretch()
         row.addWidget(add)
@@ -241,7 +243,7 @@ class SchedulesPage(QWidget):
         self.tree.clear()
         items = self.store.all
         for a in items:
-            name = a.title if a.kind == "schedule" else f"👁 {a.title}"
+            name = a.title if a.kind == "schedule" else f"{'⚡' if a.act else '👁'} {a.title}"
             state = tr("sched.paused") if a.paused else tr("sched.active")
             row = QTreeWidgetItem([name, "—" if a.paused else local(a.nextRun),
                                    every_text(a.everyMinutes) if a.kind == "schedule"
@@ -249,6 +251,8 @@ class SchedulesPage(QWidget):
             row.setData(0, Qt.ItemDataRole.UserRole, a.id)
             row.setIcon(0, icons.icon("pause" if a.paused else "clock", c.muted if a.paused else c.accent, 20))
             tip = a.instructions[:600]
+            if a.kind == "watch" and a.act:
+                tip = tr("sched.acts_tip") + "\n\n" + tip
             if a.lastResult:
                 tip += f"\n\n{tr('sched.last')} ({local(a.lastRun)}):\n{a.lastResult[:600]}"
             for col in range(5):
@@ -269,6 +273,7 @@ class SchedulesPage(QWidget):
         a = self.selected()
         for b in (self.remove_btn, self.pause_btn, self.run_btn, self.edit_btn):
             b.setEnabled(a is not None)
+        self.calm_btn.setVisible(a is not None and a.kind == "watch" and a.act)
         if a is not None:
             self.pause_btn.setText(tr("sched.resume") if a.paused else tr("sched.pause"))
             self.edit_btn.setEnabled(a.kind == "schedule")
@@ -310,6 +315,11 @@ class SchedulesPage(QWidget):
         v = dlg.values()
         self._try(lambda: self.store.update(a.id, title=v["title"], instructions=v["prompt"],
                                             every_minutes=v["every"], at=v["at"]), tr("sched.saved"))
+
+    def stop_acting(self) -> None:
+        a = self.selected()
+        if a is not None and a.kind == "watch" and a.act:
+            self._try(lambda: self.store.update(a.id, act=False), tr("sched.stopped_acting"))
 
     def toggle_pause(self) -> None:
         a = self.selected()

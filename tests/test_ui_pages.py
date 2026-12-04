@@ -177,6 +177,26 @@ def test_schedules_page_lists_jobs(harness, bridge, qapp):
     qapp.processEvents()
 
 
+def test_schedules_page_marks_an_acting_watch_and_can_calm_it(harness, bridge, qapp):
+    from dictator.app.schedules import SchedulesPage
+
+    hub = harness.components["automation"]
+    item = hub.automations.watch("-100200", title="Hujjatlar", instructions="Havolani yuklab, javob qilib yubor.",
+                                 report_to="local-1", act=True)
+    page = SchedulesPage(harness, bridge, hub)
+    row = page.tree.topLevelItem(0)
+    assert row.text(0) == "⚡ Hujjatlar" and row.toolTip(0).startswith("⚡")
+    page.tree.setCurrentItem(row)
+    qapp.processEvents()
+    assert not page.calm_btn.isHidden()
+    page.calm_btn.click()
+    qapp.processEvents()
+    assert hub.automations.store.find(item.id).act is False
+    assert page.tree.topLevelItem(0).text(0) == "👁 Hujjatlar" and page.calm_btn.isHidden()
+    page.deleteLater()
+    qapp.processEvents()
+
+
 # --- UI review regressions ------------------------------------------------------------------------------------------
 
 

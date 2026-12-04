@@ -48,6 +48,15 @@ class AutomationHub:
             if goal.agent == str(agent_id):
                 self.goals.clear(chat)
 
+    def acting_watch(self, session_key: str) -> str | None:
+        """contracts.ActingWatches: the watched chat when this session runs a watch the user set to act."""
+        item = self.automations.acting_watch(session_key)
+        return item.chat if item is not None else None
+
+    def acting_scope(self, session_key: str) -> Any:
+        """contracts.ActingWatches: the acting watch's run in progress in this session, or None."""
+        return self.automations.acting_scope(session_key)
+
     def chat_for_session(self, session_key: str) -> str | None:
         """Which chat a detached session reports to (automations, tasks, missions), for caller attribution."""
         found = self.automations.chat_for_session(session_key)

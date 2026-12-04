@@ -202,3 +202,21 @@ def test_parse_link():
     assert (c.channel_id, c.post) == (123456, 78)
     assert parse_link("tg://resolve?domain=durov").username == "durov"
     assert parse_link("hello") is None
+
+
+def test_message_json_shows_hidden_links():
+    from telethon.tl import types
+    from tg_fakes import ALI, message
+
+    from dictator.telegram.executor import message_json
+
+    msg = message(5, "Hujjat shu yerda", ALI)
+    msg.entities = [types.MessageEntityTextUrl(offset=0, length=6, url="https://docs.example.uz/f/9"),
+                    types.MessageEntityBold(offset=7, length=3)]
+    msg.reply_markup = types.ReplyInlineMarkup(rows=[types.KeyboardButtonRow(buttons=[
+        types.KeyboardButton(text="Ochish", type=types.InlineButtonTypeUrl(url="https://docs.example.uz/f/10")),
+        types.KeyboardButton(text="Yana", type=types.InlineButtonTypeUrl(url="https://docs.example.uz/f/9"))])])
+    out = message_json(msg)
+    assert out["links"] == ["https://docs.example.uz/f/9", "https://docs.example.uz/f/10"]
+    assert "links" not in message_json(message(6, "oddiy", ALI))
+    assert "links" not in message_json(msg, short=True)

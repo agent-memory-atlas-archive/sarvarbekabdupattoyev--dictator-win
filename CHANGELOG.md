@@ -1,5 +1,39 @@
 # Changelog
 
+## 0.4.0 — 2026-12-04
+
+- **Watches that act.** A Telegram watch can now carry out the user's instructions on each new message by itself,
+  not only report: "when someone posts a link in the Docs group, open it in Chrome, download the file and send it back
+  as a reply to their message". The agent sets it up with `watch_chat` / `update_automation` and `act=true`; Dictator
+  shows the user the full instructions and asks once (also answerable from the phone), and again when an acting
+  watch's chat or instructions change (re-checked after the answer, so a change made meanwhile is refused).
+  Instructions must be the user's own steps (not the default text), at most 2000 characters. Each run gets the
+  message ids, sender ids and links (in the text, text links, URL buttons — `message_json` now returns the hidden
+  ones as `links`) and reports what it did. Works with the native agent (the Docker agent can't read Chrome's
+  downloads on the PC).
+  - What a run may do is scoped to that run (`contracts.ActingScope`: the watched chat, the new messages' ids, the
+    links posted in them, when it started); between runs nothing extra is allowed.
+  - Chrome (proxy guard): on top of a message-started session's read tools, a run may call the Chrome MCP server
+    with an allow-list — `browser_navigate` only to a link posted in its messages (scheme, trailing slash and
+    %-escapes aside; never localhost or loopback/link-local addresses; intranet addresses are fine), click, wait,
+    snapshot, go back, list/select/close tabs, accept a dialog — and no other arguments (no file names, paths,
+    typed text or scripts). No web tools, PC tools, other MCP servers, secrets, plugins, mail, phone, memory writes
+    or new automations. Those Chrome steps don't ask each time (the user approved them with acting).
+  - Telegram (gate): without asking, only `send_file` into the watched chat, as a reply to one of the run's
+    messages, without a caption, whose bytes equal a file Chrome saved in its output folder during the run; it is
+    sent with exactly those bytes, under the downloaded file's name. Text messages, reactions and any other file
+    still ask, so nothing the model writes leaves unasked; Never rules, Lockdown and blocked chats still win.
+  - Chrome now saves downloads and other output files in `~/.dictator-chrome-files`
+    (`contracts.browser_download_dir`) and names them by absolute paths (`PLAYWRIGHT_MCP_OUTPUT_DIR`,
+    `PLAYWRIGHT_MCP_FILE_PATHS=absolute`, unless the server's own env sets them), so the agent can attach what
+    Chrome downloaded — before, the relative `.playwright-mcp\…` path pointed into the agent's workspace.
+  - When several message-started sessions run at once, calls without a session header go to the acting run.
+    Acting runs go one at a time. The duplicate-file guard now tells replies to different messages apart.
+  - A run that fails halfway is not repeated (it may already have sent something); the user gets the error. A run
+    that couldn't reach the agent is tried once more, with a note to skip messages it already answered.
+  - Scheduled tasks page: acting watches show ⚡ and an "Only report" button turns acting off.
+- `contracts.ActingWatches` (`harness.components["automation"].acting_watch(session_key)`).
+
 ## 0.3.0 — 2026-12-03
 
 - **In-app updates from GitHub Releases** (`dictator.update`). Dictator checks

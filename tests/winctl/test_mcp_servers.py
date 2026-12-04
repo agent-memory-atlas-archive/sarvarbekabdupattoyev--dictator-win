@@ -172,6 +172,11 @@ async def test_tainted_sessions_ask_for_unsafe_tools(tmp_path, echo_script):
         assert confirm.requests == []
         await s.call("echo", "echo", {}, tainted=True)
         assert len(confirm.requests) == 1 and confirm.requests[0].allow_always is False
+        await s.call("echo", "echo", {}, tainted=True, acting=True)    # an acting watch run (the guard narrowed it)
+        assert len(confirm.requests) == 1
+        await s.set_rule("echo", "echo", "confirm")
+        await s.call("echo", "echo", {}, tainted=True, acting=True)    # the user's own "ask" still asks
+        assert len(confirm.requests) == 2
     finally:
         await s.stop_all()
 
@@ -227,5 +232,13 @@ def test_environment_and_args(tmp_path, monkeypatch):
     server = ServerConfig(id="gh", name="GH", command="npx", env={"MODE": "x"}, secrets=["GITHUB_TOKEN", "MISSING"])
     env = s.environment(server)
     assert env["MODE"] == "x" and env["GITHUB_TOKEN"] == "t0k" and "MISSING" not in env
+    assert "PLAYWRIGHT_MCP_OUTPUT_DIR" not in env
+    from dictator.contracts import browser_download_dir
+    chrome = s.environment(ServerConfig(id="chrome", name="Chrome", command="npx"))
+    assert chrome["PLAYWRIGHT_MCP_OUTPUT_DIR"] == str(browser_download_dir())
+    assert chrome["PLAYWRIGHT_MCP_FILE_PATHS"] == "absolute"
+    own = s.environment(ServerConfig(id="chrome", name="Chrome", command="npx",
+                                     env={"PLAYWRIGHT_MCP_OUTPUT_DIR": "D:\\pw"}))
+    assert own["PLAYWRIGHT_MCP_OUTPUT_DIR"] == "D:\\pw"                # the user's own setting wins
     expanded = s.expand_args(["~", "~/a", "~\\b", "x~"])
     assert expanded[0].endswith(("me", "user")) or expanded[0] and expanded[1].endswith("a") and expanded[3] == "x~"

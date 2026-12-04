@@ -10,6 +10,7 @@ when the Qt UI runs). UI code must hop onto that loop with `Harness.submit()`.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any, AsyncIterator, Awaitable, Callable, Literal, Protocol, runtime_checkable
 
 # ---------------------------------------------------------------------------
@@ -19,7 +20,7 @@ from typing import Any, AsyncIterator, Awaitable, Callable, Literal, Protocol, r
 ConfirmAnswer = Literal["approved", "declined", "expired"]
 
 # Kinds that may be answered remotely from the paired Telegram bot (04-telegram-bot.md §confirmations).
-REMOTE_KINDS = frozenset({"send_message", "edit_message", "send_file", "gmail-send", "macfile"})
+REMOTE_KINDS = frozenset({"send_message", "edit_message", "send_file", "gmail-send", "macfile", "watch-act"})
 # With the bot's "answer every approval from the phone" setting on, everything else may be answered there too,
 # except these (they loosen the user's own security settings and stay on the computer).
 COMPUTER_ONLY_KINDS = frozenset({"loosen"})
@@ -96,6 +97,7 @@ class ToolContext:
     tainted: bool = False             # injection guard: session read others' text + private data
     said: str = ""                    # the user's own words this turn
     source: str = "chat"              # chat | hook | watch | schedule | task
+    acting: bool = False              # a run of a watch the user set to act is in progress here (proxy guard)
 
 
 @dataclass
@@ -130,6 +132,43 @@ class ToolService(Protocol):
         ...
 
     async def call(self, action: str, args: dict[str, Any], ctx: ToolContext) -> ToolResult: ...
+
+
+# The Chrome MCP server on the PC (winctl), and where it saves downloads and other output files. winctl starts it
+# with this folder and absolute paths in its answers; the Telegram gate lets a watch that acts send back only files
+# Chrome saved here during its run.
+BROWSER_SERVER = "chrome"
+
+
+def browser_download_dir() -> Path:
+    return Path.home() / ".dictator-chrome-files"
+
+
+@dataclass(frozen=True)
+class ActingScope:
+    """A run of a watch that acts, in progress: all it may touch beyond a message-started session's read tools."""
+    chat: str                          # the watched chat, as the user named it
+    messages: frozenset[int]           # ids of the new messages this run handles: the only ones it may reply to
+    links: tuple[str, ...]             # links posted in them: the only pages it may open in Chrome
+    started: float = 0.0               # time.time() when the run began: Chrome's downloads since then are its own
+
+
+class ActingWatches(Protocol):
+    """`harness.components["automation"]`: watches the user set to act on new messages by themselves.
+
+    A watch normally only reads and reports. When the user turns acting on (they approve it once), each run carries
+    out their instructions on that run's new messages: the proxy guard lets it open the links posted in them in Chrome
+    and click on those pages, and the Telegram gate lets it reply to them with files Chrome downloaded during the run,
+    without asking. Everything else in that session stays as strict as in any session that read others' text.
+    """
+
+    def acting_watch(self, session_key: str) -> str | None:
+        """The watched chat when `session_key` runs an acting watch that isn't paused; otherwise None."""
+        ...
+
+    def acting_scope(self, session_key: str) -> ActingScope | None:
+        """What the acting watch's run in progress in `session_key` handles; None between runs."""
+        ...
 
 
 # ---------------------------------------------------------------------------

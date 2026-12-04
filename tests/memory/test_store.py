@@ -72,7 +72,7 @@ def test_remember_dedupes_and_updates(memory, clock):
 
 
 def test_eviction_keeps_profile(memory, clock):
-    memory.remember("Name is Sarvar", "profile")
+    memory.remember("Name is Jasur", "profile")
     for i in range(MAX_ITEMS):
         clock.tick(seconds=1)
         memory.remember(f"fact number {i} about things {i * 7}", "fact")
@@ -85,21 +85,21 @@ def test_persistence_and_ids_never_reused(tmp_path, clock):
     m = UserMemory(tmp_path / "memory.json", now=clock)
     first = m.remember("Lives in Tashkent", "profile")
     m.forget(first.id)
-    second = m.remember("Works at an auction company", "project")
+    second = m.remember("Works at a logistics company", "project")
     assert second.id == first.id + 1
     data = json.loads((tmp_path / "memory.json").read_text(encoding="utf-8"))
     assert data["nextId"] == second.id + 1 and data["items"][0]["kind"] == "project"
     again = UserMemory(tmp_path / "memory.json", now=clock)
-    assert [i.text for i in again.items] == ["Works at an auction company"]
+    assert [i.text for i in again.items] == ["Works at a logistics company"]
 
 
 def test_card_orders_by_kind_and_fits_limit(memory, clock):
     memory.remember("Likes tea", "preference")
-    memory.remember("Name is Sarvar", "profile")
+    memory.remember("Name is Jasur", "profile")
     for i in range(80):
         memory.remember(f"Long project description number {i} with plenty of words to fill", "project")
     card = memory.card()
-    assert card.splitlines()[0] == "- [profile] Name is Sarvar"
+    assert card.splitlines()[0] == "- [profile] Name is Jasur"
     assert card.splitlines()[1] == "- [preference] Likes tea"
     assert len(card.encode()) <= CARD_LIMIT
 

@@ -123,7 +123,7 @@ class ToolRouter:
         exposure = self.guard.exposure(session)
         return ToolContext(chat=chat, session_key=session, agent=headers.get(AGENT_HEADER) or (running.agent if running else None),
                            tainted=self.guard.is_tainted(session), said=exposure.said if exposure else "",
-                           source=self.guard.source(session).split(" ")[0])
+                           source=self.guard.source(session).split(" ")[0], acting=self.guard.is_acting(session))
 
     async def call(self, service_name: str, tool: str, body: bytes, headers: Any) -> dict[str, Any] | None:
         service = self.harness.tool_services.get(service_name)

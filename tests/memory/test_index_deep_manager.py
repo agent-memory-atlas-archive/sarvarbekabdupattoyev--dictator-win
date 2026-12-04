@@ -28,7 +28,7 @@ async def test_index_semantic_context_and_persistence(tmp_path, harness):
     store = UserMemory(tmp_path / "m.json")
     store.index = index
     store.remember("Their dog Rex is a golden retriever", "fact")
-    store.remember("Works as a product manager at an auction company", "profile")
+    store.remember("Works as a product manager at a logistics company", "profile")
     await index.wait_for_warm_up()
     lines = await store.context_lines("how old is my golden retriever Rex now?", "c")
     assert lines and "Rex" in lines[0]
@@ -152,8 +152,8 @@ async def test_manager_provider_contract(harness):
     manager = memory_pkg.install(harness)
     assert harness.components["memory"] is manager
     assert manager.card() == ""
-    manager.remember("Name is Sarvar", "profile")
-    assert manager.card() == "- [profile] Name is Sarvar"
+    manager.remember("Name is Jasur", "profile")
+    assert manager.card() == "- [profile] Name is Jasur"
     assert manager.card_note().startswith("[What you remember about the user")
     manager.remember("Planning a Samarkand trip in May", "project")
     ctx = await manager.context("local-1", "any news about the Samarkand trip?", deadline=1.5)

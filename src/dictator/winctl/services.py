@@ -177,7 +177,8 @@ class MacMCPService:
                 return ToolResult(ok=False, error="expected {server, tool, arguments}")
             arguments = args.get("arguments") if isinstance(args.get("arguments"), dict) else {}
             try:
-                text = await self.servers.call(server, tool, arguments, chat=ctx.chat, tainted=ctx.tainted)
+                text = await self.servers.call(server, tool, arguments, chat=ctx.chat, tainted=ctx.tainted,
+                                               acting=ctx.acting)
             except (MCPError, ValueError) as e:
                 return ToolResult(ok=False, error=str(e))
             return ToolResult(ok=True, result=text, fence=_fence())

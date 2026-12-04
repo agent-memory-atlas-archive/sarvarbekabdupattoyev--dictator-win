@@ -72,7 +72,7 @@ def message(mid: int, text: str, sender: Any = None, out: bool = False, minutes:
     )
 
 
-ME = user(1000, "Sarvar", username="me_user", is_self=True)
+ME = user(1000, "Jasur", username="me_user", is_self=True)
 ALI = user(2001, "Ali", "Valiyev", username="ali", contact=True)
 VALI = user(2002, "Vali", contact=True)
 VALI2 = user(2003, "Vali", "Karimov")
@@ -227,7 +227,7 @@ class FakeAccount:
         self.client = client
         self.resolver = ChatResolver(client, permissions)
         self.connected = True
-        self.display = "Sarvar"
+        self.display = "Jasur"
         self.username = "me_user"
 
     async def ensure_connected(self) -> None:

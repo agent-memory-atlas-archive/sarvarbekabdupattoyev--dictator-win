@@ -103,7 +103,7 @@ async def test_memory_card_and_context_injected(setup):
 
     class Mem:
         def card(self):
-            return "Ismi Sarvar."
+            return "Ismi Jasur."
 
         async def context(self, chat, text, *, deadline=1.5):
             return "- yoqtiradi: choy"
@@ -117,7 +117,7 @@ async def test_memory_card_and_context_injected(setup):
     h.components["memory"] = mem
     await collect(turns.message("c", "nima ichay?"))
     prompt = fake.requests[0]["body"]["messages"][0]["content"]
-    assert "Ismi Sarvar." in prompt and "choy" in prompt and prompt.endswith("nima ichay?")
+    assert "Ismi Jasur." in prompt and "choy" in prompt and prompt.endswith("nima ichay?")
     assert mem.recorded == [("c", "Salom!")]
 
 

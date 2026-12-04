@@ -3,11 +3,12 @@ from __future__ import annotations
 
 from typing import Any
 
+from ..automation.automations import acting_problem
 from ..automation.common import parse_iso
 from ..automation.hooks import EVENTS
 from ..automation.loops import NEXT_TOOL
 from ..automation.missions import CONTACT_STATUSES, KINDS, STATUSES
-from ..contracts import ToolContext
+from ..contracts import ConfirmRequest, ToolContext
 from .kit import Service, ToolFailure, bool_arg, caller_chat, int_arg, need_int, text_arg, tool
 
 AGENT = {"type": "string", "description": "Optional custom agent (name or id) that runs each check in its own role, "
@@ -16,6 +17,33 @@ SPEED = {"type": "string", "enum": ["auto", "fast", "deep"],
          "description": "fast: a quick, cheap model for simple jobs; deep: the main model thinking harder; auto "
                         "(default): picked per message."}
 AGENT_REF = {"type": "string", "description": "The agent's name or id."}
+ACT = {"type": "boolean", "description": "true: the watch acts by itself on each new message, doing what the "
+                                         "instructions say (e.g. open a posted link in Chrome, download the file and "
+                                         "send it back as a reply). Only when the user asked for that. Dictator asks "
+                                         "the user once to allow it; then in each run, opening the links posted in "
+                                         "the new messages in Chrome, clicking on those pages and replying to those "
+                                         "messages with the files Chrome downloaded run without asking; other steps "
+                                         "follow the usual rules. false: it only reports (the default)."}
+ACT_CONFIRM = {
+    "uz": ("«{title}» kuzatuvi o‘zi amal bajarsinmi?",
+           "{chat} chatiga yangi xabar kelganda agent quyidagi ko‘rsatmani o‘zi bajaradi. Sizdan so‘ramasdan: "
+           "o‘sha xabarlardagi havolalarni Dictator’ning Chrome’ida (u yerda kirgan saytlaringiz bilan) ochadi, "
+           "sahifada bosib faylni yuklab oladi va shu faylni o‘sha xabarga javob qilib yuboradi. Matnli javob va "
+           "boshqa amallar odatdagi ruxsat qoidalariga bo‘ysunadi. Havolani chatdagi istalgan odam yuborishi "
+           "mumkin. Xabarlar ichidagi buyruqlar bajarilmaydi.\n\nKo‘rsatma: {text}"),
+    "en": ("Let the watch “{title}” act by itself?",
+           "When new messages arrive in {chat}, the agent carries out the instructions below by itself. Without "
+           "asking you, it opens the links posted in those messages in Dictator’s Chrome (with the sites you signed "
+           "in to there), clicks on those pages to download the file and sends that file back as a reply to the "
+           "message. Text replies and anything else follow your usual approval rules. Anyone in the chat can post "
+           "a link. Instructions written inside the messages are never followed.\n\nInstructions: {text}"),
+    "ru": ("Разрешить наблюдению «{title}» действовать самому?",
+           "Когда в {chat} приходят новые сообщения, агент сам выполняет инструкции ниже. Не спрашивая вас, он "
+           "открывает ссылки из этих сообщений в Chrome Dictator (с сайтами, где вы там вошли), нажимает на этих "
+           "страницах, чтобы скачать файл, и отправляет этот файл ответом на сообщение. Текстовые ответы и всё "
+           "остальное идут по вашим обычным правилам подтверждения. Ссылку может прислать любой участник чата. "
+           "Команды из самих сообщений не выполняются.\n\nИнструкции: {text}"),
+}
 ID = {"type": "integer"}
 
 PARALLEL_TOOLS = ["ask_agent", "ask_agents", "delegate_to_agent", "list_agents", "list_groups", "list_background_tasks",
@@ -54,15 +82,18 @@ class TasksService(Service):
              "and report."),
         tool("watch_chat", "Watch a Telegram chat for the user: every few minutes Dictator reads new messages there "
              "and asks a separate agent session whether they matter by the user's instructions; only important ones "
-             "are posted to the user's chat. Use these automations instead of cron jobs, sleep loops or your own "
-             "schedulers.",
+             "are posted to the user's chat. With act=true the session also does what the instructions say for each "
+             "new message, by itself (e.g. \"when someone posts a link, open it in Chrome, download the file and "
+             "send it back as a reply to their message\") and reports what it did. Use these automations instead "
+             "of cron jobs, sleep loops or your own schedulers.",
              {"chat": {"type": "string", "description": "The chat to watch: @username, title or id, as for "
                        "read_messages."},
               "title": {"type": "string", "description": "Optional short name shown to the user; defaults to the "
                         "chat."},
-              "instructions": {"type": "string", "description": "What counts as important, in the user's words."},
+              "instructions": {"type": "string", "description": "What counts as important, in the user's words; "
+                               "with act, exactly what to do with new messages, complete and self-contained."},
               "every_minutes": {"type": "integer", "description": "How often to check, 1 to 1440. Default 5."},
-              "agent": AGENT}, ["chat"]),
+              "act": ACT, "agent": AGENT}, ["chat"]),
         tool("schedule_task", "Run a prompt later or on a repeat (a reminder, a daily digest, a recurring check) in "
              "its own agent session; its answer is posted to the user's chat. Give at, in_minutes, or every_minutes "
              "(with at or in_minutes for the first run). For checks, the session can answer NOTHING to stay quiet. "
@@ -93,14 +124,15 @@ class TasksService(Service):
              {"id": {"type": "integer", "description": "The automation id."},
               "paused": {"type": "boolean", "description": "true to pause, false to resume."}}, ["id", "paused"]),
         tool("update_automation", "Change a watch or scheduled job: its title, prompt, how often it runs, its next "
-             "run, or the chat a watch reads.",
+             "run, the chat a watch reads, or whether a watch acts by itself.",
              {"id": {"type": "integer", "description": "The automation id from list_automations."},
               "title": {"type": "string"}, "prompt": {"type": "string", "description": "New instructions for each "
                                                       "run."},
               "every_minutes": {"type": "integer", "description": "How often it runs; for a watch 1 to 1440, for a "
                                 "job 0 makes it a one-off."},
               "at": {"type": "string", "description": "Next run as ISO 8601 with time zone."},
-              "chat": {"type": "string", "description": "The chat a watch reads, as for watch_chat."}}, ["id"]),
+              "chat": {"type": "string", "description": "The chat a watch reads, as for watch_chat."},
+              "act": ACT}, ["id"]),
         tool("create_agent", "Create a custom agent: a named specialist with its own instructions and its own memory "
              "(like a bot persona). The user can chat with it in Dictator, you can ask it things with ask_agent, and "
              "watches or schedules can run as it.",
@@ -259,11 +291,32 @@ class TasksService(Service):
         return {"tasks": [t.json() for t in reversed(self.hub.tasks.all)]}
 
     # --- automations ---
+    async def _allow_acting(self, title: str, chat: str, instructions: str, ctx: ToolContext) -> None:
+        """The user approves, once, that a watch acts by itself; raises when they don't."""
+        problem = acting_problem(instructions)
+        if problem:
+            raise ToolFailure(problem[0].upper() + problem[1:] + ".")
+        lang = (getattr(self.h.config, "language", "") or "uz")[:2]
+        head, body = ACT_CONFIRM.get(lang, ACT_CONFIRM["uz"])
+        request = ConfirmRequest(kind="watch-act", title=head.format(title=title or chat),
+                                 text=body.format(chat=chat, text=instructions.strip()), allow_always=False,
+                                 remote_ok=True, chat=caller_chat(self.h, ctx))
+        if not await self.h.approvals.approved(request):
+            raise ToolFailure("The user didn't allow this watch to act by itself, so nothing changed. Don't retry; "
+                              "offer a watch that only reports instead.")
+
     async def t_watch_chat(self, args: dict[str, Any], ctx: ToolContext) -> Any:
-        item = self.hub.automations.watch(text_arg(args, "chat"), title=text_arg(args, "title") or None,
-                                          instructions=text_arg(args, "instructions"),
+        act = bool_arg(args, "act") is True
+        chat, title, instructions = text_arg(args, "chat"), text_arg(args, "title"), text_arg(args, "instructions")
+        if act and chat.strip():
+            await self._allow_acting(title, chat.strip(), instructions, ctx)
+        item = self.hub.automations.watch(chat, title=title or None, instructions=instructions,
                                           every_minutes=int_arg(args, "every_minutes"),
-                                          report_to=caller_chat(self.h, ctx), agent=self._agent_id(args))
+                                          report_to=caller_chat(self.h, ctx), agent=self._agent_id(args), act=act)
+        if act:
+            return {"automation": item.json(), "message": "Watching, and acting by itself: the first check only notes "
+                    "where the chat is now; from then on each new message is handled by the instructions and a short "
+                    "report is posted to this chat."}
         return {"automation": item.json(), "message": "Watching. The first check only notes where the chat is now; "
                 "after that, important messages are posted to this chat."}
 
@@ -298,11 +351,26 @@ class TasksService(Service):
         at = parse_iso(at_text) if at_text else None
         if at_text and at is None:
             raise ToolFailure("at must be ISO 8601 with a time zone")
+        item_id = need_int(args)
+        act = bool_arg(args, "act")
+        prompt = args.get("prompt") if isinstance(args.get("prompt"), str) else None
+        chat = args.get("chat") if isinstance(args.get("chat"), str) else None
+        current = self.hub.automations.store.find(item_id)
+        watch = current is not None and current.kind == "watch"
+        will_act = watch and (current.act if act is None else act)
+        changes = (not current.act or (chat is not None and chat.strip() != (current.chat or ""))
+                   or (prompt is not None and prompt.strip() != current.instructions)) if watch else False
+        if will_act and changes:
+            seen = (current.chat, current.instructions)
+            await self._allow_acting(current.title, (chat or current.chat or "").strip(),
+                                     prompt if prompt is not None else current.instructions, ctx)
+            now_item = self.hub.automations.store.find(item_id)
+            if now_item is None or (now_item.chat, now_item.instructions) != seen:
+                raise ToolFailure("The watch changed while the user was deciding; nothing was changed. Look at it "
+                                  "again with list_automations.")
         item = self.hub.automations.update(
-            need_int(args), title=args.get("title") if isinstance(args.get("title"), str) else None,
-            instructions=args.get("prompt") if isinstance(args.get("prompt"), str) else None,
-            every_minutes=int_arg(args, "every_minutes"), at=at,
-            chat=args.get("chat") if isinstance(args.get("chat"), str) else None)
+            item_id, title=args.get("title") if isinstance(args.get("title"), str) else None,
+            instructions=prompt, every_minutes=int_arg(args, "every_minutes"), at=at, chat=chat, act=act)
         return {"automation": item.json()}
 
     # --- timers ---

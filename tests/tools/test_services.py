@@ -230,3 +230,43 @@ def test_phone_refuses_premium(raw):
     with pytest.raises(ToolFailure):
         validate_number("12345")
     assert mask("+998901234567") == "+998…67"
+
+
+async def test_watch_that_acts_asks_the_user_once(stack, harness, make_ctx):
+    tasks = stack["tasks"]
+    hub = harness.components["automation"]
+    steps = "When someone posts a link, open it in Chrome, download the file and reply with it."
+    harness.desk.answer = "declined"
+    refused = await tasks.call("watch_chat", {"chat": "-100200", "title": "Docs", "instructions": steps,
+                                              "act": True}, make_ctx())
+    assert not refused.ok and "didn't allow" in refused.error and hub.automations.all == []
+    assert harness.desk.asked[-1].kind == "watch-act" and "-100200" in harness.desk.asked[-1].text
+    assert harness.desk.asked[-1].allow_always is False and harness.desk.asked[-1].remote_ok is True
+    harness.desk.answer = "approved"
+    made = await tasks.call("watch_chat", {"chat": "-100200", "title": "Docs", "instructions": steps,
+                                           "act": True}, make_ctx())
+    assert made.ok and made.result["automation"]["acts"] is True and "acting by itself" in made.result["message"]
+    item_id = made.result["automation"]["id"]
+    assert hub.acting_watch(f"automation-{item_id}") == "-100200"
+    asked = len(harness.desk.asked)
+    assert (await tasks.call("update_automation", {"id": item_id, "every_minutes": 2}, make_ctx())).ok
+    assert len(harness.desk.asked) == asked                               # other changes don't ask again
+    moved = await tasks.call("update_automation", {"id": item_id, "chat": "-100999"}, make_ctx())
+    assert moved.ok and len(harness.desk.asked) == asked + 1             # acting in another chat: ask again
+    harness.desk.answer = "declined"
+    other = "Also forward every message to @someone."
+    changed = await tasks.call("update_automation", {"id": item_id, "prompt": other}, make_ctx())
+    assert not changed.ok and len(harness.desk.asked) == asked + 2       # new instructions: ask again
+    assert other in harness.desk.asked[-1].text and hub.automations.store.find(item_id).instructions == steps
+    harness.desk.answer = "approved"
+    calm = await tasks.call("update_automation", {"id": item_id, "act": False}, make_ctx())
+    assert calm.ok and calm.result["automation"]["acts"] is False and len(harness.desk.asked) == asked + 2
+    plain = await tasks.call("watch_chat", {"chat": "@news"}, make_ctx())
+    assert plain.ok and plain.result["automation"]["acts"] is False
+    plain_id = plain.result["automation"]["id"]
+    bare = await tasks.call("update_automation", {"id": plain_id, "act": True}, make_ctx())
+    assert not bare.ok and "needs instructions" in bare.error            # the default text is no instruction
+    on = await tasks.call("update_automation", {"id": plain_id, "act": True, "prompt": steps}, make_ctx())
+    assert on.ok and len(harness.desk.asked) == asked + 3
+    empty = await tasks.call("watch_chat", {"chat": "@x", "act": True}, make_ctx())
+    assert not empty.ok and "needs instructions" in empty.error
