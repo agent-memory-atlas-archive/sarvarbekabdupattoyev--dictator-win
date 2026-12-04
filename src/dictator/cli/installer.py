@@ -402,8 +402,9 @@ def download(url: str, dest: Path, sha256: str, report: Callable[[float], None])
 # -------------------------------------------------------------------------------------------------------- uninstall
 def uninstall(args: argparse.Namespace) -> int:
     """Undo what belongs to this user: the login item always; with --remove-data also the data folder, the
-    embedded Postgres of deep memory and the Docker containers/images of the isolated mode."""
-    from ..core.paths import Paths
+    embedded Postgres of deep memory, the native agent's files in ~/.harness and the Docker containers/images of the
+    isolated mode."""
+    from ..core.paths import Paths, agent_home
 
     if sys.platform == "win32":
         from ..winctl import login
@@ -426,7 +427,27 @@ def uninstall(args: argparse.Namespace) -> int:
         if folder.exists():
             remove_tree(folder)
             print(f"removed {folder}" if not folder.exists() else f"partly removed {folder}", flush=True)
+    remove_agent_files(agent_home() / ".harness")
     return 0
+
+
+AGENT_FILES = ("secrets.env", "secrets.env.tmp", "ASSISTANT.md", "PLUGINS.md")
+
+
+def remove_agent_files(folder: Path) -> None:
+    """What the native agent's runtime and harness_mcp.py write to ~/.harness (secrets.env holds secret values);
+    anything else there is left alone, and the folder goes only when that leaves it empty."""
+    if not folder.is_dir():
+        return
+    for name in AGENT_FILES:
+        (folder / name).unlink(missing_ok=True)
+    if (folder / "plugins").is_dir():
+        remove_tree(folder / "plugins")
+    try:
+        folder.rmdir()
+    except OSError:
+        pass
+    print(f"removed the agent's files in {folder}", flush=True)
 
 
 def remove_tree(folder: Path) -> None:

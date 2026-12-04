@@ -8,6 +8,11 @@
 - `hermes gateway run` is a child process in a Windows Job Object (it dies with Dictator), listening on
   127.0.0.1:<random port> with a per-boot API key. MCP servers (harness_mcp.py) and the Hermes plugins reach the
   proxy with HARNESS_URL + HARNESS_TOKEN; the model api_key is the same per-boot token.
+- The agent's terminal (Git Bash) and file tools keep the user's real home, so the `~/.harness` its SOUL, handbook,
+  tool texts and plugin scripts name is `core.paths.agent_home() / ".harness"`: the guides, secrets.env (written at
+  boot like bootstrap.sh's fetch, then by harness_mcp.py from tool replies, via HARNESS_DIR) and plugin guides live
+  there. It is outside Dictator's folder on purpose: the guard treats that folder as private and protected, so
+  reading the handbook or sourcing secrets.env there would not behave as it does in the container.
 """
 from __future__ import annotations
 
@@ -25,6 +30,7 @@ from pathlib import Path
 
 from ..core.harness import Harness
 from ..core.jsonstore import atomic_write_bytes, atomic_write_json, load_json
+from ..core.paths import agent_home
 from ..guest import bootstrap as gb
 from ..guest.provider import native_patch
 from .runtime import AgentRuntime, free_port
@@ -56,6 +62,11 @@ def windows_ca_bundle(dest: Path) -> Path:
     if not dest.exists() or dest.read_bytes() != data:
         atomic_write_bytes(dest, data)
     return dest
+
+
+def _write_changed(dest: Path, data: bytes) -> None:
+    if not dest.exists() or dest.read_bytes() != data:
+        atomic_write_bytes(dest, data)      # bytes as given: LF stays LF
 
 
 class _Job:
@@ -102,6 +113,11 @@ class NativeRuntime(AgentRuntime):
         self._job = _Job()
         self._reader: asyncio.Task | None = None
         self._supervisor: asyncio.Task | None = None
+
+    @property
+    def harness_dir(self) -> Path:
+        """`~/.harness` as the agent sees it (guides, secrets.env, plugin guides)."""
+        return agent_home() / ".harness"
 
     # ------------------------------------------------------------------ install
     @property
@@ -219,7 +235,8 @@ class NativeRuntime(AgentRuntime):
                   # client only accepts string env values.
                   (f"mcp_servers.{svc.id}.env", json.dumps({
                       "HARNESS_URL": harness_url, "HARNESS_TOKEN": token, "USERPROFILE": str(self.workspace),
-                      "HOME": str(self.workspace), "PYTHONIOENCODING": "utf-8"}))]
+                      "HOME": str(self.workspace), "HARNESS_DIR": str(self.harness_dir),
+                      "PYTHONIOENCODING": "utf-8"}))]
         return s, unset
 
     def _config_hash(self) -> str:
@@ -251,14 +268,21 @@ class NativeRuntime(AgentRuntime):
         self.h.log("runtime", f"hermes configured for {self.h.config.model} via the host proxy "
                               f"({len(todo)} changed settings)")
 
+    def secrets_env(self) -> str | None:
+        """secrets.env as bootstrap.sh fetches it at boot (empty under Lockdown); None without the secrets service."""
+        if self.h.config.lockdown:
+            return ""
+        requests = self.h.components.get("secret_requests")
+        return None if requests is None else requests.env_file()
+
     def write_files(self) -> None:
         """Native counterpart of the bootstrap.sh fetches."""
         files = self.guest_files.files
         self.workspace.mkdir(parents=True, exist_ok=True)
         targets = {
             "SOUL.md": self.home / "SOUL.md",
-            "ASSISTANT.md": self.home / "harness" / "ASSISTANT.md",
-            "PLUGINS.md": self.home / "harness" / "PLUGINS.md",
+            "ASSISTANT.md": self.harness_dir / "ASSISTANT.md",
+            "PLUGINS.md": self.harness_dir / "PLUGINS.md",
             "harness_mcp.py": self.home / "harness" / "harness_mcp.py",
             "harness-context/plugin.yaml": self.home / "plugins" / "harness-context" / "plugin.yaml",
             "harness-context/__init__.py": self.home / "plugins" / "harness-context" / "__init__.py",
@@ -281,9 +305,14 @@ class NativeRuntime(AgentRuntime):
                 continue
             if name.endswith(".py") and name != "harness-context/__init__.py":
                 data = native_patch(data.decode("utf-8")).encode("utf-8")
-            if not dest.exists() or dest.read_bytes() != data:
-                dest.parent.mkdir(parents=True, exist_ok=True)
-                atomic_write_bytes(dest, data)
+            _write_changed(dest, data)
+        env = self.secrets_env()
+        if env is not None:
+            _write_changed(self.harness_dir / "secrets.env", env.encode("utf-8"))
+        # Where these lived before they moved to ~/.harness; a stale secrets.env would keep removed secrets.
+        for stale in (self.home / "harness" / "ASSISTANT.md", self.home / "harness" / "PLUGINS.md",
+                      self.workspace / ".harness" / "secrets.env"):
+            stale.unlink(missing_ok=True)
 
     # ------------------------------------------------------------------ process
     async def _boot(self) -> None:
