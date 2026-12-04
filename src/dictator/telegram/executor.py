@@ -23,6 +23,7 @@ import re
 import time
 from collections import deque
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, Awaitable, Callable
 
 from ..contracts import TelegramActionError
@@ -212,12 +213,29 @@ class P:
             return raw, name or "file"
         path = self.raw.get("path")
         if isinstance(path, str) and path:
-            from pathlib import Path
-
             file = Path(path)
             if not file.is_file():
                 raise TelegramActionError(f"{self.action}: no file at {path}")
             return file.read_bytes(), name or file.name
+        raise TelegramActionError(f"{self.action}: give the file as 'data' (base64) or 'path'")
+
+    def file_source(self) -> tuple[bytes | Path, str, int]:
+        """(content, name, size) for a file to upload: inline data as bytes; a path on this PC (the gate checked it)
+        as the Path itself, so Telethon streams it in parts instead of holding it in memory."""
+        data = self.raw.get("data")
+        if isinstance(data, str) and data:
+            raw, name = self.file()
+            return raw, name, len(raw)
+        path = self.raw.get("path")
+        if isinstance(path, str) and path:
+            file = Path(path)
+            try:
+                size = file.stat().st_size if file.is_file() else -1
+            except OSError:
+                size = -1
+            if size < 0:
+                raise TelegramActionError(f"{self.action}: no file at {path}")
+            return file, self.str("name") or file.name, size
         raise TelegramActionError(f"{self.action}: give the file as 'data' (base64) or 'path'")
 
 
@@ -909,8 +927,11 @@ class TelethonExecutor:
             return LAYER.format(action=action)
         return None
 
-    async def execute(self, action: str, params: dict[str, Any], *, account: str | None = None) -> Any:
-        """Run one action with no policy beyond the hard rules (the gate already decided)."""
+    async def execute(
+        self, action: str, params: dict[str, Any], *, account: str | None = None, timeout: float | None = None
+    ) -> Any:
+        """Run one action with no policy beyond the hard rules (the gate already decided). `timeout` replaces the
+        catalog's (a big file uploading in the background)."""
         reason = self.why_unavailable(action)
         if reason:
             raise TelegramActionError(reason)
@@ -919,7 +940,7 @@ class TelethonExecutor:
             await acct.ensure_connected()
         x = X(self, acct, action)
         p = P(action, params or {})
-        timeout = CATALOG.timeout(action)
+        timeout = timeout or CATALOG.timeout(action)
         try:
             return await asyncio.wait_for(HANDLERS[action].fn(x, p), timeout)
         except asyncio.TimeoutError:

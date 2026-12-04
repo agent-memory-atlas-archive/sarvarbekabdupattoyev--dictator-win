@@ -9,7 +9,8 @@
   AppData (credential stores and browser profiles live there; only the temp folder inside it is allowed), .ssh,
   .gnupg, .aws, .azure, .config, .kube, .docker, .netrc, .git-credentials, .password-store, NTUSER.DAT*/ntuser.*;
   and Dictator's own data folder wherever it is.
-- At most 40 MB, a regular file.
+- A regular file; at most 40 MB to copy into the agent (`fetch`). `check_send` (contracts.PCFiles) has no
+  size limit: a Telegram send_file given a PC path streams the file from the PC.
 - Mention grants: paths seen in tool results are remembered for 6 h (a folder covers its subtree); too-broad ones
   (drive roots, C:\\Users, the profile, C:\\Users\\<x>, the temp root) are ignored. Anything else asks
   (`ConfirmRequest(kind="macfile", remote_ok=True)`).
@@ -31,10 +32,12 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from ..contracts import ConfirmRequest, ConfirmResult
+from ..contracts import ConfirmRequest, ConfirmResult, PCFile
 from . import l10n
 
 SIZE_LIMIT = 40 * 1024 * 1024
+TOO_BIG = ("files over 40 MB can't be copied to the agent; to send one on Telegram, give the telegram "
+           "send_file tool its Windows path (path=C:\\...) and Dictator streams it from the PC")
 MEMORY_SECONDS = 6 * 3600
 BLOCKED_IN_PROFILE = ("AppData", ".ssh", ".gnupg", ".aws", ".azure", ".config", ".kube", ".docker", ".netrc",
                       ".git-credentials", ".password-store")
@@ -195,7 +198,8 @@ class FileGate:
             return True
         return bool(kind == DRIVE_FIXED and path_key(root) != path_key(self.system_drive) and self.data_drives())
 
-    def check(self, raw: str) -> Path:
+    def allowed_file(self, raw: str) -> Path:
+        """The resolved file at `raw` if it is in a folder the agent may take files from (any size)."""
         if not isinstance(raw, str) or not raw.strip():
             raise FileGateError("path is required")
         path = self.normalize(raw)
@@ -220,9 +224,25 @@ class FileGate:
         p = Path(resolved)
         if not p.is_file():
             raise FileGateError(f"no file at {path} on this PC")
-        if p.stat().st_size > SIZE_LIMIT:
-            raise FileGateError("files are at most 40 MB")
         return p
+
+    def check(self, raw: str) -> Path:
+        """A file the agent may copy (get_mac_file): allowed, and at most 40 MB."""
+        p = self.allowed_file(raw)
+        if p.stat().st_size > SIZE_LIMIT:
+            raise FileGateError(TOO_BIG)
+        return p
+
+    def check_send(self, raw: str) -> PCFile:
+        """contracts.PCFiles: a file a tool may read on the PC and send on (no size limit)."""
+        try:
+            p = self.allowed_file(raw)
+            size = p.stat().st_size
+        except FileGateError as e:
+            raise ValueError(str(e)) from None
+        except OSError as e:
+            raise ValueError(f"can't read {raw}: {e.strerror or e}") from None
+        return PCFile(path=p, size=size, mentioned=self.was_mentioned(str(p)) or self.was_mentioned(raw))
 
     async def fetch(self, raw: str, confirm: Confirm, *, chat: str | None = None,
                     log: Callable[[str], None] = lambda m: None) -> dict[str, Any]:
@@ -236,7 +256,7 @@ class FileGate:
                 raise FileGateError(f"the user declined sharing {p}")
         data = p.read_bytes()
         if len(data) > SIZE_LIMIT:
-            raise FileGateError("files are at most 40 MB")
+            raise FileGateError(TOO_BIG)
         log(f"copied {p.name} ({len(data)} bytes) from the PC to the agent")
         return {"name": p.name, "mac_path": str(p), "windows_path": str(p), "mime_type": mime_type(p),
                 "bytes": len(data), "data": base64.b64encode(data).decode("ascii")}

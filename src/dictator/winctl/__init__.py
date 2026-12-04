@@ -96,6 +96,7 @@ def install(harness: Harness) -> WinCtl:
     winctl = WinCtl(permissions=store, files=gate, servers=servers, keep_awake=keep_awake, desktop=desktop, mac=mac,
                     macmcp=macmcp)
     harness.components["winctl"] = winctl
+    harness.components["pc_files"] = gate          # contracts.PCFiles: PC files a Telegram send_file may stream
 
     from . import chrome
 

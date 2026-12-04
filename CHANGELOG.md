@@ -31,6 +31,23 @@
     Dictator's profile, whose downloads land in `~/.dictator-chrome-files` as the Telegram gate expects.
   - `MCPServers.adapters`: a server can pick the configuration each call runs with, switch to a fallback and
     describe itself in `list_mac_tools` (`note`); a changed launch restarts the process.
+- **Big files from the PC on Telegram, up to Telegram's own limit.** `send_file` takes a file on the user's PC by
+  its Windows path (`C:\Users\…\film.mp4`), of any size up to 2000 MB (4000 MB with Telegram Premium), with no copy
+  into the agent first: Telethon streams it from the PC in parts. Before, every file went through the agent as
+  base64 and stopped at 40 MB.
+  - The agent's bridge (`harness_mcp.py`) passes such a path on: from the Docker agent, a `C:\…` path it doesn't have;
+    from the native agent, any file of its own over 40 MB. Smaller files of the agent's own still go inline.
+  - A file over 40 MB uploads in the background: the call answers `uploading=true` at once, the same file to the same
+    place isn't sent twice meanwhile, and the chat that asked gets "✅ sent" or "⚠️ couldn't send … : why" (and the
+    agent a note for its next turn). The time limit grows with the size; Dictator's log shows each quarter.
+  - What a path may be (Telegram gate): the agent's own folders (the native agent's workspace, Chrome's download
+    folder) as before; anything else only through the PC file gate (`contracts.PCFiles`, winctl's `FileGate` without
+    its size limit: no Windows, Program Files, AppData, .ssh, Dictator's data…). A PC file no tool showed the agent
+    asks the user even with Full Access, showing the path and size, and "Always" then covers only that file. This also
+    closes an old gap: a call that gave only a path could make Dictator read any file on the PC.
+  - `get_mac_file` (copy into the agent) keeps its 40 MB limit; its description and error now point to `send_file`
+    with the Windows path. Downloading from Telegram into the agent (`download_media`) and the user's attachments are
+    unchanged (40 MB).
 
 ## 0.4.0 — 2026-12-04
 

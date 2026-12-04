@@ -4,6 +4,13 @@ Gate.run = the work Telegram for macOS's LocalAgentActionDispatcher + Dictator's
 Lockdown, Allow/Ask/Never, Full Access exceptions, plan turns, evaluation chats, mass-action asks, the user's
 approval (showing the exact values and the user's own words), duplicate send_file within 600 s, then the executor
 (which applies the hard rules on the resolved chat), and a line in the activity log.
+
+A file given by path alone (no inline data) is read on this PC, so the gate checks it first: the agent's own folders
+(the native agent's workspace, Chrome's download folder) are fine; anything else must pass the PC file gate
+(contracts.PCFiles: no Windows, AppData, .ssh, Dictator's data...) and, unless a tool showed the agent that path, the
+user approves that very file. There is no 40 MB limit on that path: Telethon streams the file, up to Telegram's own
+2000 MB (4000 MB with Premium). A file over 40 MB is sent in the background: the call returns at once and the chat is
+told when it's sent or why it failed.
 """
 
 from __future__ import annotations
@@ -20,7 +27,14 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from ..contracts import ConfirmRequest, TelegramActionError, ToolContext, ToolResult, browser_download_dir
+from ..contracts import (
+    AssistantMessage,
+    ConfirmRequest,
+    TelegramActionError,
+    ToolContext,
+    ToolResult,
+    browser_download_dir,
+)
 from .activity import ActivityLog, preview
 from .catalog import CATALOG
 from .catalog_spec import FULL_ACCESS_ASKS, PARALLEL_READS
@@ -37,6 +51,8 @@ MTIME_SLACK = 2.0                # file times are coarse on some file systems
 # Playwright MCP's own files in its output folder (page snapshots, console logs, ...) are not downloads
 TOOL_ARTIFACT = re.compile(r"^(page|console|network|trace|video|screenshot)-\d{4}-\d{2}-\d{2}T", re.I)
 APPROVAL_LIFETIME = 170.0
+BACKGROUND_FROM = 40 * 1024 * 1024      # bigger files upload in the background
+SLOWEST_UPLOAD = 64 * 1024               # bytes/s the background upload's time limit allows for
 
 INSTRUCTIONS = (
     "Tools that act on the user's own Telegram account (through Dictator on their Windows PC) under a "
@@ -76,6 +92,10 @@ class SentFiles:
     IN_CHAT_NOTE = (
         "This file was already sent to {place} a moment ago. Nothing was sent again; don't send it another way."
     )
+    SENDING_NOTE = (
+        "This file is being sent to that chat right now (a big file uploads in the background); Dictator tells "
+        "the chat when it's done. Nothing was sent again; don't send it another way."
+    )
 
     def __init__(self, clock: Any = time.monotonic):
         self.clock = clock
@@ -94,60 +114,114 @@ class SentFiles:
                     return entry
         return None
 
-    def note(self, caller: str, digest: str, target: str, result: Any) -> None:
+    def note(self, caller: str, digest: str, target: str, result: Any, text: str | None = None) -> None:
         now = self.clock()
-        title = (result.get("chat") or {}).get("title") if isinstance(result, dict) else None
-        text = self.IN_CHAT_NOTE.format(place=f"“{title}”" if title else "that chat")
+        if text is None:
+            title = (result.get("chat") or {}).get("title") if isinstance(result, dict) else None
+            text = self.IN_CHAT_NOTE.format(place=f"“{title}”" if title else "that chat")
         with self._lock:
             self._entries = {
                 k: kept for k, v in self._entries.items() if (kept := [e for e in v if now - e.at < self.WINDOW])
             }
-            self._entries.setdefault(f"{caller}|{digest}", []).append(_Sent(target, text, now))
+            entries = self._entries.setdefault(f"{caller}|{digest}", [])
+            entries[:] = [e for e in entries if e.target != target]
+            entries.append(_Sent(target, text, now))
+
+    def forget(self, caller: str, digest: str, target: str) -> None:
+        """A send that failed: the file may be sent again."""
+        with self._lock:
+            key = f"{caller}|{digest}"
+            kept = [e for e in self._entries.get(key, []) if e.target != target]
+            if kept:
+                self._entries[key] = kept
+            else:
+                self._entries.pop(key, None)
 
 
-def sent_file_key(params: dict[str, Any]) -> tuple[str, str] | None:
-    """(digest, target) for a send_file call, or None when there is no inline data."""
-    data = params.get("data")
-    if not isinstance(data, str) or not data:
-        path = params.get("path")
-        if isinstance(path, str) and path:
-            try:
-                from pathlib import Path
+@dataclass(frozen=True)
+class LocalFile:
+    """A file a call names by path alone, read on this PC (checked by Gate._local_file)."""
 
-                raw = Path(path).read_bytes()
-            except OSError:
-                return None
-        else:
-            return None
-    else:
+    path: Path            # resolved
+    size: int
+    pc: bool              # True: one of the user's files (the PC file gate let it through); False: the agent's own
+    mentioned: bool = False
+
+
+def sent_file_key(params: dict[str, Any], local: LocalFile | None = None) -> tuple[str, str] | None:
+    """(digest, target) for a send_file call: of its inline data, or of the file's path, size and time (a big file
+    isn't read just to compare it); None when there is neither."""
+    if local is not None:
         try:
-            raw = base64.b64decode(data, validate=False)
-        except (ValueError, TypeError):
+            stamp = local.path.stat().st_mtime_ns
+        except OSError:
+            stamp = 0
+        digest = SentFiles.digest(f"{os.path.normcase(str(local.path))}|{local.size}|{stamp}".encode())
+    else:
+        raw = file_bytes(params)
+        if not raw:
             return None
-    if not raw:
-        return None
+        digest = SentFiles.digest(raw)
     target = str(params.get("chat", "")).strip().lower()
     topic = params.get("topic")
     reply_to = params.get("reply_to")
-    return SentFiles.digest(raw), (target + (f"#{topic}" if topic not in (None, "") else "")
-                                   + (f">{reply_to}" if reply_to not in (None, "") else ""))
+    return digest, (target + (f"#{topic}" if topic not in (None, "") else "")
+                    + (f">{reply_to}" if reply_to not in (None, "") else ""))
 
 
 def file_bytes(params: dict[str, Any]) -> bytes | None:
-    """The bytes a send_file call would send (inline data first, like P.file), or None."""
+    """The inline data a call would send, or None."""
     data = params.get("data")
     if isinstance(data, str) and data:
         try:
             return base64.b64decode(data, validate=False) or None
         except (ValueError, TypeError):
             return None
-    path = params.get("path")
-    if isinstance(path, str) and path:
-        try:
-            return Path(path).read_bytes() or None
-        except OSError:
-            return None
     return None
+
+
+def own_file(raw: str, folders: list[Path]) -> LocalFile | None:
+    """The file at `raw` if it lies in one of the agent's own folders (links resolved first), else None."""
+    expanded = os.path.expanduser(raw)
+    if not os.path.isabs(expanded):
+        return None
+    try:
+        resolved = Path(os.path.realpath(expanded))
+    except (OSError, ValueError):
+        return None
+    for folder in folders:
+        try:
+            root = Path(os.path.realpath(folder))
+        except (OSError, ValueError):
+            continue
+        if resolved != root and resolved.is_relative_to(root):
+            try:
+                if resolved.is_file():
+                    return LocalFile(resolved, resolved.stat().st_size, pc=False)
+            except OSError:
+                pass
+            raise TelegramActionError(f"No file at {raw}.")
+    return None
+
+
+def size_text(size: int) -> str:
+    if size < 1024 * 1024:
+        return f"{max(1, round(size / 1024))} KB"
+    return f"{size / (1024 * 1024):.1f} MB" if size < 1024**3 else f"{size / 1024**3:.2f} GB"
+
+
+def upload_timeout(size: int) -> float:
+    return max(float(CATALOG.timeout("send_file")), 300.0 + size / SLOWEST_UPLOAD)
+
+
+def downloaded_during(path: Path, folder: Path, since: float) -> bool:
+    """`path` (resolved) is a file Chrome saved straight in `folder` at or after `since`. Blocking."""
+    try:
+        if Path(os.path.realpath(folder)) != path.parent or TOOL_ARTIFACT.match(path.name):
+            return False
+        return path.is_file() and path.stat().st_mtime >= since - MTIME_SLACK
+    except OSError:
+        return False
 
 
 def run_download(raw: bytes, folder: Path, since: float) -> Path | None:
@@ -216,6 +290,7 @@ class Gate:
         self.store = store
         self.activity = activity
         self.sent_files = SentFiles()
+        self._uploads: set[asyncio.Task] = set()     # big files uploading in the background
 
     @property
     def lang(self) -> str:
@@ -265,19 +340,31 @@ class Gate:
             self.activity.add(action, outcome="blocked", error=decision.reason, **log)
             raise TelegramActionError(decision.reason)
 
-        dedup = sent_file_key(params) if action == "send_file" else None
+        try:
+            local = await self._local_file(params)
+        except TelegramActionError as e:
+            self.activity.add(action, outcome="blocked", error=str(e), **log)
+            raise
+        if local is not None:
+            log["detail"] = preview(params)
+            if local.pc and not local.mentioned and decision.verdict == "allow":
+                decision = Decision("ask", "a file on the PC the agent wasn't shown", decision.rule)
+
+        dedup = sent_file_key(params, local) if action == "send_file" else None
         caller = chat_key or "host"
         if dedup is not None:
             earlier = self.sent_files.earlier(caller, *dedup)
             if earlier is not None:
                 return {"already_sent": True, "note": earlier.note}
 
-        if decision.verdict == "ask" and await self._acting_grant(action, params, ctx, info, account):
+        if decision.verdict == "ask" and await self._acting_grant(action, params, ctx, info, account, local):
             decision = Decision("allow", "a watch the user set to act, writing into the chat it watches", decision.rule)
             log["detail"] = preview(params)
         if decision.verdict == "ask":
-            await self._approve(action, params, ctx, decision.reason, info)
+            await self._approve(action, params, ctx, decision.reason, info, local)
 
+        if action == "send_file" and local is not None and local.size > BACKGROUND_FROM:
+            return self._upload_later(action, params, ctx, account, log, dedup, caller, local)
         try:
             result = await self.executor.execute(action, params, account=account)
         except TelegramActionError as e:
@@ -288,12 +375,117 @@ class Gate:
             self.sent_files.note(caller, *dedup, result)
         return result
 
+    # --- files named by path ---
+    async def _local_file(self, params: dict[str, Any]) -> LocalFile | None:
+        """A file given by `path` without inline data: checked (see the module docstring), `path` made the resolved
+        one. None when the call carries its data (or no path)."""
+        data, path = params.get("data"), params.get("path")
+        if (isinstance(data, str) and data) or not isinstance(path, str) or not path.strip():
+            return None
+        found = await asyncio.to_thread(self._find_local, path.strip())
+        params["path"] = str(found.path)
+        return found
+
+    def _own_folders(self) -> list[Path]:
+        folders = [browser_download_dir()]
+        workspace = getattr(getattr(self.harness, "paths", None), "workspace", None)
+        if workspace is not None:
+            folders.append(Path(workspace))
+        return folders
+
+    def _find_local(self, raw: str) -> LocalFile:
+        own = own_file(raw, self._own_folders())
+        if own is not None:
+            return own
+        pc_files = self.harness.components.get("pc_files") if self.harness is not None else None
+        if pc_files is None:
+            raise TelegramActionError(
+                f"Can't read {raw}: files on the PC aren't available right now; pass the file's content as data."
+            )
+        try:
+            found = pc_files.check_send(raw)
+        except ValueError as e:
+            raise TelegramActionError(f"Can't send {raw}: {e}") from None
+        return LocalFile(Path(found.path), int(found.size), pc=True, mentioned=bool(found.mentioned))
+
+    def _upload_later(
+        self,
+        action: str,
+        params: dict[str, Any],
+        ctx: ToolContext | None,
+        account: str | None,
+        log: dict[str, Any],
+        dedup: tuple[str, str] | None,
+        caller: str,
+        local: LocalFile,
+    ) -> dict[str, Any]:
+        """Send a big file in the background; the chat is told how it went."""
+        name = str(params.get("name") or local.path.name)
+        target = str(params.get("chat") or "")
+        size = size_text(local.size)
+        if dedup is not None:
+            self.sent_files.note(caller, *dedup, None, text=SentFiles.SENDING_NOTE)
+
+        async def upload() -> None:
+            self.harness.log("telegram", f"sending {name} ({size}) in the background")
+            try:
+                result = await self.executor.execute(action, params, account=account, timeout=upload_timeout(local.size))
+            except Exception as e:  # noqa: BLE001 - whatever went wrong is reported to the chat
+                error = str(e) or e.__class__.__name__
+                if dedup is not None:
+                    self.sent_files.forget(caller, *dedup)
+                self.activity.add(action, outcome="blocked" if _is_hard_rule(error) else "failed", error=error, **log)
+                await self._tell(ctx, tr("upload.failed", self.lang, name=name, chat=target, error=error[:300]),
+                                 f"send_file: sending {name} ({size}) to {target} failed: {error[:300]}")
+                return
+            self.activity.add(action, outcome="done", **log)
+            if dedup is not None:
+                self.sent_files.note(caller, *dedup, result)
+            title = ((result.get("chat") or {}).get("title") if isinstance(result, dict) else None) or target
+            await self._tell(ctx, tr("upload.done", self.lang, name=name, size=size, chat=title),
+                             f"send_file: {name} ({size}) was sent to {title}.")
+
+        task = asyncio.get_running_loop().create_task(upload())
+        self._uploads.add(task)
+        task.add_done_callback(self._uploads.discard)
+        return {
+            "uploading": True,
+            "name": name,
+            "bytes": local.size,
+            "chat": target,
+            "note": f"{name} is {size}, so Dictator uploads it in the background (this can take a while); it tells this "
+            "chat when it's sent or if it fails. Don't send it again or another way; carry on.",
+        }
+
+    async def _tell(self, ctx: ToolContext | None, user_text: str, agent_text: str) -> None:
+        """How a background send went: a message in the chat that asked, and a note for the agent's next turn."""
+        self.harness.log("telegram", agent_text)
+        chat = ctx.chat if ctx else None
+        if not chat:
+            return
+        add_note = getattr(getattr(self.harness, "turns", None), "add_note", None)
+        if callable(add_note):
+            try:
+                add_note(chat, agent_text)
+            except Exception:  # noqa: BLE001
+                pass
+        try:
+            await self.harness.deliver(AssistantMessage(chat=chat, text=user_text))
+        except Exception:  # noqa: BLE001 - the activity log has it either way
+            pass
+
     async def _acting_grant(
-        self, action: str, params: dict[str, Any], ctx: ToolContext | None, info: CallInfo, account: str | None
+        self,
+        action: str,
+        params: dict[str, Any],
+        ctx: ToolContext | None,
+        info: CallInfo,
+        account: str | None,
+        local: LocalFile | None = None,
     ) -> bool:
         """A run of an acting watch replying to one of its messages with a file Chrome downloaded during the run, in
-        the chat it watches: allowed without asking (the user turned acting on). Sends exactly the bytes checked,
-        under the downloaded file's name."""
+        the chat it watches: allowed without asking (the user turned acting on). Sends exactly the bytes checked (or
+        that very file, when given by path), under the downloaded file's name."""
         if ctx is None or not ctx.acting or ctx.source != "watch" or action not in ACTING_WRITES or info.bulk != 1:
             return False
         finder = getattr(self.harness.components.get("automation"), "acting_scope", None)
@@ -305,6 +497,12 @@ class Gate:
             return False
         if str(params.get("caption") or "").strip() or params.get("as") not in (None, "", "auto", "document"):
             return False
+        if local is not None:
+            fresh = await asyncio.to_thread(downloaded_during, local.path, browser_download_dir(), scope.started)
+            if not fresh or not await self._same_chat(scope.chat, target, account):
+                return False
+            params["name"] = local.path.name
+            return True
         raw = file_bytes(params)
         if not raw:
             return False
@@ -351,12 +549,20 @@ class Gate:
         return {"results": results}
 
     async def _approve(
-        self, action: str, params: dict[str, Any], ctx: ToolContext | None, why: str, info: CallInfo
+        self,
+        action: str,
+        params: dict[str, Any],
+        ctx: ToolContext | None,
+        why: str,
+        info: CallInfo,
+        local: LocalFile | None = None,
     ) -> None:
         tool = CATALOG.tools[action]
         lang = self.lang
         title = tr("confirm.title", lang, action=tool.title(lang))
         lines = [f"{key}: {show_value(key, value)}" for key, value in params.items() if value not in (None, "")]
+        if local is not None and local.pc:
+            lines.append(tr("confirm.pc_file", lang, size=size_text(local.size)))
         said = (ctx.said if ctx else "").strip()
         if said:
             lines.append("")
@@ -369,11 +575,14 @@ class Gate:
             lines.append(tr("confirm.bulk", lang, count=info.bulk if info.bulk < 10_000 else "∞"))
         target = str(params.get("chat") or params.get("to_chat") or params.get("user") or "")
         destructive = action in FULL_ACCESS_ASKS or info.bulk > 5 or (ctx is not None and ctx.tainted)
+        key = f"telegram|{action}|{target.lower()}"
+        if local is not None and local.pc and not local.mentioned:  # "Always" for the chat doesn't cover other files
+            key += f"|{os.path.normcase(str(local.path))}"
         request = ConfirmRequest(
             kind=action,
             title=title,
             text="\n".join(lines),
-            key=f"telegram|{action}|{target.lower()}",
+            key=key,
             allow_always=not destructive,
             remote_ok=action in REMOTE_ACTIONS,
             lifetime=APPROVAL_LIFETIME,

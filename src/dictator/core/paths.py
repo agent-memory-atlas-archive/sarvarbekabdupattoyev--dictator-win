@@ -98,5 +98,10 @@ class Paths:
     def uploads(self) -> Path:
         return self.home / "uploads"
 
+    @cached_property
+    def workspace(self) -> Path:
+        """The native agent's home (~ for harness_mcp.py): the files it makes and downloads."""
+        return self.home / "workspace"
+
     def state_file(self, name: str) -> Path:
         return self.state / name

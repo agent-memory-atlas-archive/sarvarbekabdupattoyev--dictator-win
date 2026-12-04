@@ -110,12 +110,25 @@ def attach_widget(arguments, send):
 FILE_LIMIT = 40 * 1024 * 1024
 
 
-def attach_file(arguments):
+def windows_path(raw):
+    return len(raw) > 2 and raw[0].isalpha() and raw[1] == ":" and raw[2] in "\\/"
+
+
+def attach_file(arguments, by_path=False):
+    # by_path (Telegram send_file): a file on the user's PC goes to Dictator as its path, of any size; Dictator checks
+    # it and streams it to Telegram. Natively the agent runs on that PC, so a big file of its own goes the same way.
     import base64
-    path = os.path.realpath(os.path.expanduser(str(arguments.get("path") or "")))
+    raw = str(arguments.get("path") or "")
+    path = os.path.realpath(os.path.expanduser(raw))
     if not os.path.isfile(path):
+        if by_path and os.name != "nt" and windows_path(raw):
+            return dict(arguments, path=raw, name=raw.replace("\\", "/").rsplit("/", 1)[-1]), None
         return None, "no file at %s" % arguments.get("path")
     if os.path.getsize(path) > FILE_LIMIT:
+        if by_path and os.name == "nt":
+            return dict(arguments, path=path, name=os.path.basename(path)), None
+        if by_path:
+            return None, "files over 40 MB can't leave your environment; a big file on the user's PC can be sent by its Windows path (C:\\...)"
         return None, "files are at most 40 MB"
     with open(path, "rb") as handle:
         data = base64.b64encode(handle.read()).decode()
@@ -317,7 +330,7 @@ def call_harness(action, arguments):
     if SERVICE == "telegram" and action == "open_attachment":
         return open_attachment(arguments)
     if (SERVICE == "telegram" and action in ("send_file", "set_photo", "post_story")) or (SERVICE == "widgets" and action == "send_file") or (SERVICE == "macmcp" and action == "render_on_mac"):
-        arguments, problem = attach_file(arguments)
+        arguments, problem = attach_file(arguments, by_path=SERVICE == "telegram" and action == "send_file")
         if problem:
             return False, problem
     if SERVICE == "telegram" and action in ("notification_sounds", "contact_photo", "my_sticker_sets", "import_chat", "set_app_appearance") and arguments.get("path"):

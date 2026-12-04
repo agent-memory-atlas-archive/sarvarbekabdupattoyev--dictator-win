@@ -96,7 +96,7 @@ class NativeRuntime(AgentRuntime):
         super().__init__(harness)
         self.home = harness.paths.home / "hermes"           # HERMES_HOME
         self.agent_dir = self.home / "hermes-agent"
-        self.workspace = harness.paths.home / "workspace"    # ~ for harness_mcp.py (downloads, uploads, previews)
+        self.workspace = harness.paths.workspace             # ~ for harness_mcp.py (downloads, uploads, previews)
         self.stamp = harness.paths.vm / "native-configured.json"
         self.proc: asyncio.subprocess.Process | None = None
         self._job = _Job()

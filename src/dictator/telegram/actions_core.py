@@ -6,6 +6,7 @@ import asyncio
 import base64
 import io
 import os
+from pathlib import Path
 from typing import Any
 
 from ..contracts import TelegramActionError
@@ -25,6 +26,9 @@ from .executor import (
 )
 
 MAX_FILE = 40 * 1024 * 1024
+# Telegram's own upload caps: 4000 parts of 512 KB (2000 MB), twice that with Premium.
+UPLOAD_LIMIT = 4000 * 512 * 1024
+PREMIUM_UPLOAD_LIMIT = 2 * UPLOAD_LIMIT
 
 
 # --- helpers ----------------------------------------------------------------------------------------------------------
@@ -681,13 +685,17 @@ async def unpin_all(x: X, p: P) -> Any:
 @action("send_file")
 async def send_file(x: X, p: P) -> Any:
     entity = await x.chat(p.need("chat"))
-    data, name = p.file()
-    if not data:
+    content, name, size = p.file_source()
+    if not size:
         raise TelegramActionError("The file is empty.")
-    if len(data) > 2000 * 1024 * 1024:
-        raise TelegramActionError("Telegram takes files up to 2 GB.")
-    buf = io.BytesIO(data)
-    buf.name = name
+    if size > UPLOAD_LIMIT:
+        me = await x.run(lambda: x.client.get_me())
+        premium = bool(getattr(me, "premium", False))
+        if size > (PREMIUM_UPLOAD_LIMIT if premium else UPLOAD_LIMIT):
+            raise TelegramActionError(
+                f"The file is {mb(size)}; Telegram takes files up to "
+                + ("4000 MB (with Premium)." if premium else "2000 MB (4000 MB with Telegram Premium).")
+            )
     how = p.str("as", "auto")
     kwargs: dict[str, Any] = {"caption": p.str("caption") or "", "silent": p.bool("silent")}
     if how == "voice":
@@ -699,12 +707,41 @@ async def send_file(x: X, p: P) -> Any:
     reply_to = p.int("reply_to") or p.int("topic")
     if reply_to:
         kwargs["reply_to"] = reply_to
+    if isinstance(content, Path):  # a file on the PC: Telethon reads and uploads it part by part
+        file: Any = str(content)
+        if name != content.name:
+            kwargs["attributes"] = [tt("DocumentAttributeFilename")(file_name=name)]
+        if size > MAX_FILE:
+            kwargs["progress_callback"] = upload_progress(x, name)
+    else:
+        file = io.BytesIO(content)
+        file.name = name
     await x.write()
-    msg = await x.run(lambda: x.client.send_file(entity, buf, **kwargs))
+    msg = await x.run(lambda: x.client.send_file(entity, file, **kwargs))
     out = sent_json(entity, msg)
     out["name"] = name
-    out["bytes"] = len(data)
+    out["bytes"] = size
     return out
+
+
+def mb(size: int) -> str:
+    return f"{size / (1024 * 1024):.0f} MB" if size < 1024**3 else f"{size / 1024**3:.2f} GB"
+
+
+def upload_progress(x: X, name: str) -> Any:
+    """A Telethon progress callback: a line in Dictator's log at each quarter of a big upload."""
+    shown = [0]
+
+    def progress(sent: int, total: int) -> None:
+        quarter = sent * 4 // max(total, 1)
+        if 0 < quarter < 4 and quarter > shown[0]:
+            shown[0] = quarter
+            try:
+                x.harness.log("telegram", f"sending {name}: {quarter * 25}% of {mb(total)}")
+            except Exception:  # noqa: BLE001 - logging must never break the upload
+                pass
+
+    return progress
 
 
 @action("download_media")

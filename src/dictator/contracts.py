@@ -144,6 +144,24 @@ def browser_download_dir() -> Path:
     return Path.home() / ".dictator-chrome-files"
 
 
+# PC files a tool may take by path (a Telegram send_file given C:\...\film.mp4): the same folders the agent may
+# fetch from (no Windows, Program Files, AppData, .ssh, Dictator's own data...), with no size limit, since the
+# file is read on the PC and streamed straight to Telegram. Implemented by dictator.winctl (its FileGate);
+# harness.components["pc_files"].
+
+@dataclass(frozen=True)
+class PCFile:
+    path: Path                         # resolved (links followed)
+    size: int
+    mentioned: bool                    # the path came up in a tool result lately (winctl's mention memory)
+
+
+class PCFiles(Protocol):
+    def check_send(self, raw: str) -> PCFile:
+        """The file at `raw`, or ValueError with a model-readable reason."""
+        ...
+
+
 @dataclass(frozen=True)
 class ActingScope:
     """A run of a watch that acts, in progress: all it may touch beyond a message-started session's read tools."""

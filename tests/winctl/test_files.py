@@ -155,8 +155,16 @@ async def test_temp_inside_appdata_is_allowed_and_size_limit(real_home, monkeypa
     big = home / "Desktop" / "big.bin"
     big.write_bytes(b"0")
     monkeypatch.setattr("dictator.winctl.files.SIZE_LIMIT", 0)
-    with pytest.raises(FileGateError, match="40 MB"):
+    with pytest.raises(FileGateError, match="40 MB.*send_file tool its Windows path"):
         g.check(str(big))
+    sent = g.check_send(str(big))                  # a Telegram send_file streams it: no size limit
+    assert sent.size == 1 and str(sent.path) == os.path.realpath(big) and sent.mentioned is False
+    g.remember(f"saved {big}")
+    assert g.check_send(str(big)).mentioned is True
+    with pytest.raises(ValueError, match="no file"):
+        g.check_send(str(home / "Desktop"))
+    with pytest.raises(ValueError, match="AppData"):
+        g.check_send(str(home / "AppData" / "Roaming" / "x.txt"))
     with pytest.raises(FileGateError, match="no file"):
         g.check(str(home / "Desktop"))   # folders aren't files
 

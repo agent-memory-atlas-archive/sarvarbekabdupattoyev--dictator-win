@@ -341,6 +341,22 @@ async def test_acting_watch_obeys_never_blocked_and_duplicates(setup, downloads)
     assert desk.seen == []
 
 
+async def test_acting_watch_sends_its_download_by_path_without_asking(setup, downloads):
+    import os
+
+    harness, gate, client, desk, store, activity = setup
+    acting(harness, downloads)
+    (downloads / "Hisobot 2026.pdf").write_bytes(b"%PDF report")
+    old = downloads / "old.pdf"
+    old.write_bytes(b"old file")
+    os.utime(old, (1_000_000, 1_000_000))                     # saved before the run began
+    sent = await gate.run("send_file", {"chat": "@ali", "name": "secrets.txt",
+                                        "path": str(downloads / "Hisobot 2026.pdf"), "reply_to": 31}, ctx=watch_ctx())
+    assert desk.seen == [] and sent["name"] == "Hisobot 2026.pdf"   # Chrome's folder is the agent's own: no PC gate
+    await gate.run("send_file", {"chat": "@ali", "name": "n", "path": str(old), "reply_to": 32}, ctx=watch_ctx())
+    assert len(desk.seen) == 1                                       # not this run's download: asks
+
+
 def test_run_download_matches_content_and_time_and_skips_tool_files(tmp_path):
     import os
 

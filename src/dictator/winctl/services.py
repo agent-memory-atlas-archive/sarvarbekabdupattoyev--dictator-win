@@ -154,7 +154,9 @@ class MacMCPService:
              "description": "Copy a file from the user's Windows PC to you (~/mac-files), for example a render, export "
                             "or screenshot a PC tool just made, so you can send it with mcp__widgets__send_file, read "
                             "or edit it. Files a tool created or mentioned come right away; any other file needs the "
-                            "user's approval. Up to 40 MB; AppData, .ssh and other key folders are never available.",
+                            "user's approval. Up to 40 MB (to send a bigger PC file on Telegram, give the telegram "
+                            "send_file tool its Windows path instead: it streams from the PC, up to Telegram's "
+                            "own limit); AppData, .ssh and other key folders are never available.",
              "inputSchema": {"type": "object", "properties": {
                  "path": {"type": "string",
                           "description": "Full Windows path, e.g. C:\\Users\\name\\Pictures\\render.png."}},

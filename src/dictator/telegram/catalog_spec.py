@@ -277,9 +277,13 @@ t(
     "send_file",
     "media",
     C,
-    "chat!;data=File content, base64 (or give path);path;name!;caption;topic;reply_to;silent;"
+    "chat!;data=File content, base64 (or give path);"
+    "path=The file: one in your environment (up to 40 MB), or a file on the user's Windows PC by its full path "
+    "(C:\\Users\\...) of any size up to Telegram's limit, streamed from the PC;name!;caption;topic;reply_to;silent;"
     "as:e(auto|photo|document|voice|video)=How to send it (default auto)",
-    "Send a file, photo, video or voice note.",
+    "Send a file, photo, video or voice note. A file on the user's PC goes by its Windows path, up to 2000 MB "
+    "(4000 MB with Premium), with no need to copy it to you first; one over 40 MB uploads in the background: the "
+    "call answers uploading=true at once and the chat is told when it's sent.",
     timeout=300,
 )
 t(

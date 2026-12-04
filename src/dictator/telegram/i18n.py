@@ -120,6 +120,22 @@ STRINGS: dict[str, dict[str, str]] = {
         "en": "{count} items at once.",
         "ru": "Сразу {count} элементов.",
     },
+    "confirm.pc_file": {
+        "uz": "Fayl kompyuteringizdan olinadi ({size}).",
+        "en": "The file is taken from your PC ({size}).",
+        "ru": "Файл берётся с вашего компьютера ({size}).",
+    },
+    # --- big files sent in the background ---
+    "upload.done": {
+        "uz": "✅ {name} ({size}) yuborildi: {chat}",
+        "en": "✅ Sent {name} ({size}) to {chat}",
+        "ru": "✅ {name} ({size}) отправлен: {chat}",
+    },
+    "upload.failed": {
+        "uz": "⚠️ {name} yuborilmadi ({chat}): {error}",
+        "en": "⚠️ Couldn't send {name} to {chat}: {error}",
+        "ru": "⚠️ Не удалось отправить {name} ({chat}): {error}",
+    },
     # --- permissions summary ---
     "perm.enabled": {
         "uz": "Agent uchun Telegram amallari: {state}",

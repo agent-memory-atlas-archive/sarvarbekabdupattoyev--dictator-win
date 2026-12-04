@@ -5,7 +5,9 @@ Nothing here talks to Telegram.
 
 from __future__ import annotations
 
+import asyncio
 import datetime as dt
+import os
 from types import SimpleNamespace
 from typing import Any
 
@@ -105,6 +107,7 @@ class FakeClient:
         self.sent: list[tuple[str, Any, Any, dict]] = []
         self.requests: list[Any] = []
         self.raise_next: Exception | None = None
+        self.hold: asyncio.Event | None = None
         self.connected = True
 
     # --- connection ---
@@ -180,8 +183,11 @@ class FakeClient:
         return msg
 
     async def send_file(self, entity: Any, file: Any, **kw: Any) -> Any:
+        if self.hold is not None:  # a test holds an upload "in flight" until it sets the event
+            await self.hold.wait()
         self._maybe_raise()
-        self.sent.append(("send_file", entity, getattr(file, "name", None), kw))
+        name = os.path.basename(file) if isinstance(file, str) else getattr(file, "name", None)
+        self.sent.append(("send_file", entity, name, kw))
         return message(600 + len(self.sent), kw.get("caption", ""), ME, out=True)
 
     async def edit_message(self, entity: Any, mid: int, text: str, **kw: Any) -> Any:
