@@ -249,3 +249,37 @@ def test_configure_fills_in_a_provider_that_is_not_set_up_yet(home):
     installer.main(["configure", "--provider", "ollama", "--model", "qwen3:8b"])
     cfg = json.loads((home / "config.json").read_text(encoding="utf-8"))
     assert cfg["provider"] == "ollama" and cfg["providerConfigured"] is True and cfg["language"] == "en"
+
+
+def _pascal_block(source: str, header: str) -> str:
+    """The text of one Pascal function/procedure of dictator.iss, from its header to its closing `end;`."""
+    start = source.index(header)
+    return source[start:source.index("\nend;", start)]
+
+
+def test_setup_never_runs_anything_from_the_users_writable_folder():
+    r"""{app}\setup-logs\user is writable by every user of the PC; the per-user step runs as the person installing.
+    Run from that folder, `python -m` imported a planted dictator\cli\installer.py and cmd ran a planted chcp.bat."""
+    iss = (Path(__file__).resolve().parents[1] / "installer" / "dictator.iss").read_text("utf-8")
+    assert r'Name: "{app}\setup-logs\user"; Permissions: users-modify' in iss      # what this test is about
+    run_step = _pascal_block(iss, "function RunStep(")
+    as_user = run_step[run_step.index("if AsUser then begin"):run_step.index("end else begin")]
+    # the step's working folder is the app folder (only Setup writes there), chcp is called by its full path
+    assert "ExecAsOriginalUser(ExpandConstant('{cmd}'), '/D /S /C \"' + ChcpUtf8 + ' & ' + Text + '\"',\n" \
+           "      ExpandConstant('{app}'), SW_HIDE, ewNoWait, ResultCode);" in as_user
+    chcp = _pascal_block(iss, "function ChcpUtf8")
+    assert r"Q(ExpandConstant('{sys}\chcp.com')) + ' 65001 >nul'" in chcp
+    assert "'chcp 65001" not in iss and '"chcp 65001' not in iss
+    # Python never puts its working folder in front of sys.path
+    user_steps = _pascal_block(iss, "procedure RunUserSteps")
+    assert "python.exe')) + ' -P -m dictator.cli.installer'" in user_steps
+    assert "Params := '-P -m dictator.cli.installer';" in _pascal_block(iss, "procedure CurUninstallStepChanged")
+    assert iss.count("-m dictator.cli.installer") == iss.count("-P -m dictator.cli.installer")
+    # elevated Setup only reads in that folder: fresh file names there, no delete a planted junction could redirect
+    assert "DeleteFile(Status)" not in user_steps and "UserRunTag" in user_steps
+    assert "if not AsUser then DeleteFile(ExitFile);" in run_step
+    assert r"Result := UserWorkDir + '\step' + IntToStr(StepCounter) + '-' + UserRunTag + Ext" in iss
+    # and no process gets that folder as its working folder
+    for line in iss.splitlines():
+        if "Exec" in line and "(" in line:
+            assert "UserWorkDir" not in line, line

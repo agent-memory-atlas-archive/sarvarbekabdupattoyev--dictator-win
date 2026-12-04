@@ -164,6 +164,58 @@ async def test_a_retry_that_works_clears_the_mark(hub, harness):
     assert stored.lastSeen == 31 and stored.retried is None
 
 
+async def test_an_acting_run_cut_off_by_an_exit_is_retried_as_interrupted(hub, harness):
+    import asyncio
+
+    import dictator.automation as automation
+    from dictator.automation.automations import Automations
+
+    item = await _acting_watch(hub, harness)
+    harness.turns.delay = 30.0                                       # a long run, still going when Dictator exits
+    harness.telegram.messages = list(NEW)
+    hub.automations.store.find(item.id).nextRun = "2000-01-01T00:00:00Z"
+    hub.automations.tick()
+    for _ in range(50):
+        if harness.turns.detached:
+            break
+        await asyncio.sleep(0)
+    assert "interrupted" not in harness.turns.detached[-1]["text"]   # the first attempt
+    on_disk = Automations(hub.automations.store.path, hub.runner, hub.agents).store.find(item.id)
+    assert on_disk.lastSeen == 30 and on_disk.retried == 30          # saved before the run started
+    await hub.stop()                                                 # exit or update mid-run
+    assert not hub.automations._tasks
+
+    restarted = automation.AutomationHub(harness)                    # the next start reads the same files
+    harness.turns.delay = 0.0
+    harness.turns.reply = lambda key, text: "Vali: fayl yuborildi."
+    restarted.automations.store.find(item.id).nextRun = "2000-01-01T00:00:00Z"
+    restarted.automations.tick()
+    await restarted.automations.wait_idle()
+    assert "interrupted" in harness.turns.detached[-1]["text"]       # it checks what was already done first
+    stored = restarted.automations.store.find(item.id)
+    assert stored.lastSeen == 31 and stored.retried is None
+
+
+async def test_an_acting_run_cut_off_twice_is_given_up(hub, harness):
+    import dictator.automation as automation
+
+    item = await _acting_watch(hub, harness)
+    hub.automations.store.find(item.id).retried = 30                 # the run that was cut off saved its mark
+    hub.automations.store.save()
+    restarted = automation.AutomationHub(harness)
+
+    def unreachable(key, text):
+        raise ConnectionError("the agent isn't running")
+    harness.telegram.messages = list(NEW)
+    harness.turns.reply = unreachable
+    restarted.automations.store.find(item.id).nextRun = "2000-01-01T00:00:00Z"
+    restarted.automations.tick()
+    await restarted.automations.wait_idle()
+    stored = restarted.automations.store.find(item.id)
+    assert stored.lastSeen == 31 and stored.retried is None          # not a third time
+    assert "Couldn't finish acting" in stored.lastResult
+
+
 async def test_a_failed_acting_run_is_not_repeated(hub, harness):
     await _acting_watch(hub, harness)
 

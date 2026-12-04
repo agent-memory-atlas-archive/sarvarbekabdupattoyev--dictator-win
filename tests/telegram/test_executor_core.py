@@ -26,7 +26,9 @@ async def test_resolve_by_me_username_id_link_and_title():
     assert (await r.resolve("oilam")).id == FAMILY.id  # case-insensitive title
     assert (await r.resolve("Vali")).id == 2002  # one exact title beats partial matches
     with pytest.raises(TelegramActionError, match="Several chats match"):
-        await r.resolve("Val")
+        await r.resolve("Val", loose=True)
+    with pytest.raises(TelegramActionError, match=r'Which chat\? No chat is called exactly "Val"; close matches'):
+        await r.resolve("Val")                         # a write never takes a title that only contains the name
     with pytest.raises(TelegramActionError, match="No chat called"):
         await r.resolve("Nobody here")
 
@@ -220,3 +222,123 @@ def test_message_json_shows_hidden_links():
     assert out["links"] == ["https://docs.example.uz/f/9", "https://docs.example.uz/f/10"]
     assert "links" not in message_json(message(6, "oddiy", ALI))
     assert "links" not in message_json(msg, short=True)
+
+
+async def test_open_in_app_opens_only_rebuilt_telegram_links(tmp_path):
+    from dictator.telegram import actions_core
+
+    ex, client = make_executor()
+    opened: list[str] = []
+    ex.open_url = opened.append
+    bad = [
+        "t.me/s/../../marker.bat",                        # os.startfile would run it as a relative path
+        r"t.me/s/..\..\..\Users\u\Downloads\x.js",
+        r"t.me\s\..\..\marker.bat",
+        "https://t.me/s/../../marker.bat",
+        "https://t.me/s/%2e%2e/x",
+        "https://t.me@evil.example.org/kunuz",
+        "https://t.me:8080/kunuz",
+        "https://example.org/t.me/kunuz",
+        "http://t.me/kunuz",
+        "file:///C:/Windows/System32/calc.exe",
+        str(tmp_path / "marker.bat"),
+        "t.me/kunuz x",
+        "t.me/kunuz\x00",
+        "t.me/ku\u202enuz",
+        "tg://settings",
+        "tg://openmessage?user_id=777000",
+        "tg:resolve?domain=kunuz",
+        "tg://user?id=777000x",                           # names no chat that can be checked
+        "tg://resolve",
+        "tg://privatepost?channel=abc&post=1",
+    ]
+    for link in bad:
+        with pytest.raises(TelegramActionError):
+            await ex.execute("open_in_app", {"link": link})
+    assert opened == []
+    await ex.execute("open_in_app", {"link": "t.me/kunuz/5"})
+    await ex.execute("open_in_app", {"link": "tg://resolve?domain=kunuz&post=7#x"})
+    await ex.execute("open_in_app", {"link": "https://t.me/addstickers/Animals"})
+    assert opened == ["https://t.me/kunuz/5", "tg://resolve?domain=kunuz&post=7", "https://t.me/addstickers/Animals"]
+    with pytest.raises(TelegramActionError):                 # nothing reaches os.startfile that isn't a link
+        actions_core.open_url(type("X", (), {"executor": ex})(), "t.me/s/../../marker.bat")
+
+
+async def test_open_in_app_applies_the_hard_rules_to_special_paths():
+    blocked = TelegramPermissions(blockedChats=["@kunuz"])
+    ex, client = make_executor(permissions=lambda: blocked)
+    opened: list[str] = []
+    ex.open_url = opened.append
+    for link in ("https://t.me/s/kunuz", "https://t.me/boost/kunuz", "tg://resolve?domain=kunuz"):
+        with pytest.raises(TelegramActionError, match="blocked"):
+            await ex.execute("open_in_app", {"link": link})
+    with pytest.raises(TelegramActionError, match="777000"):
+        await ex.execute("open_in_app", {"link": "tg://user?id=777000"})
+    assert opened == []
+
+
+class ContactsClient:
+    """Dialogs: Natalia (no exact "Ali"). Contacts search: the contact Ali, and a stranger also named Ali."""
+
+    def __init__(self):
+        from tg_fakes import dialog, user
+
+        self.natalia = user(1, "Natalia")
+        self.ali = user(2, "Ali", contact=True)
+        self.stranger = user(3, "Ali", username="ali_somebody")
+        self.found = [self.ali, self.stranger]
+        self.dialog_list = [dialog(self.natalia)]
+
+    async def get_dialogs(self, limit=500, **kw):
+        return self.dialog_list
+
+    async def __call__(self, request):
+        from types import SimpleNamespace
+
+        return SimpleNamespace(users=self.found, chats=[], my_results=[], results=[])
+
+    async def get_entity(self, ref):
+        raise ValueError(ref)
+
+
+async def test_a_name_resolves_to_the_exact_contact_before_a_title_that_contains_it():
+    from dictator.telegram.executor import ChatResolver
+
+    client = ContactsClient()
+    r = ChatResolver(client, TelegramPermissions)
+    assert (await r.resolve("Ali")).id == 2                         # the contact, not "Natalia" (contains "ali")
+    assert (await r.resolve("Ali", loose=True)).id == 2
+    client.found = [client.stranger]                                # only a stranger from the global search
+    with pytest.raises(TelegramActionError, match=r'Which chat\? No chat is called exactly "Ali".*"Natalia"'):
+        await r.resolve("Ali")                                      # a write: "which chat?", with the candidates
+    assert (await r.resolve("Ali", loose=True)).id == 1             # a read may take the one partial match
+
+
+async def test_the_group_command_prompt_names_a_chat_the_resolver_finds():
+    import re
+
+    from telethon import utils
+    from telethon.tl import types
+
+    from dictator.telegram.bot import extras, rules
+
+    ex, client = make_executor()
+    r = ex.accounts[next(iter(ex.accounts))].resolver
+    supergroup = utils.get_peer_id(FAMILY)                              # its Bot API id, -100…
+    prompt = extras._prompt(rules.GroupCommand("tldr", "", supergroup, "Oilam", None, 7, 42))
+    named = re.search(r"chat id (-?\d+)", prompt).group(1)
+    assert (await r.resolve(named, loose=True)).id == FAMILY.id
+    assert type(utils.get_peer(int(named))) is types.PeerChannel       # not PeerUser(9824502482)-style ids
+    basic = extras._prompt(rules.GroupCommand("draft", "", -4567, "G", None, 7, 42))
+    assert utils.resolve_id(int(re.search(r"chat id (-?\d+)", basic).group(1))) == (4567, types.PeerChat)
+
+
+async def test_writes_need_an_exact_chat_reads_may_take_a_partial_title():
+    ex, client = make_executor()
+    with pytest.raises(TelegramActionError, match=r"Which chat\?.*Ali Valiyev"):
+        await ex.execute("send_message", {"chat": "Valiyev", "text": "x"})
+    assert client.sent == []
+    r = await ex.execute("read_messages", {"chat": "Valiyev", "limit": 1})
+    assert r["chat"]["title"] == "Ali Valiyev"
+    await ex.execute("send_message", {"chat": "ali", "text": "x"})  # a username given without @ is exact too
+    assert client.sent[-1][1].id == ALI.id

@@ -201,7 +201,7 @@ class SchedulesPage(QWidget):
         lay.addWidget(box, 1)
         self._timer = QTimer(self, interval=5000)           # runs only while the page shows (showEvent)
         self._timer.timeout.connect(lambda: self.isVisible() and self.refresh())
-        theme.signals.changed.connect(lambda _c: self.refresh())
+        theme.on_change(self, lambda _c: self.refresh())
         self.refresh()
 
     # data ------------------------------------------------------------------------------------------------------------
@@ -297,9 +297,11 @@ class SchedulesPage(QWidget):
         if self.main is not None and self.main.chat_ids():
             current = self.main.chat_ids()[0]
         dlg = ScheduleDialog(self, self.targets(), default_target=current)
-        if dlg.exec() != QDialog.DialogCode.Accepted:
+        accepted = dlg.exec() == QDialog.DialogCode.Accepted
+        v = dlg.values() if accepted else None
+        dlg.deleteLater()
+        if v is None:
             return
-        v = dlg.values()
         if self._try(lambda: self.store.schedule(v["title"], v["prompt"], at=v["at"],
                                                  every_minutes=v["every"] or None, report_to=v["target"]),
                      tr("sched.added", when=v["at"].strftime("%d.%m %H:%M"))):
@@ -310,9 +312,11 @@ class SchedulesPage(QWidget):
         if a is None or a.kind != "schedule":
             return
         dlg = ScheduleDialog(self, self.targets(), item=a)
-        if dlg.exec() != QDialog.DialogCode.Accepted:
+        accepted = dlg.exec() == QDialog.DialogCode.Accepted
+        v = dlg.values() if accepted else None
+        dlg.deleteLater()
+        if v is None:
             return
-        v = dlg.values()
         self._try(lambda: self.store.update(a.id, title=v["title"], instructions=v["prompt"],
                                             every_minutes=v["every"], at=v["at"]), tr("sched.saved"))
 

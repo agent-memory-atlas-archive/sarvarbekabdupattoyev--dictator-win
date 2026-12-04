@@ -248,6 +248,7 @@ class AppHooks:
         self._batches: dict[tuple[int, str], _Batch] = {}
         self._timers: dict[tuple[int, str], asyncio.TimerHandle] = {}
         self._tasks: set[asyncio.Task] = set()
+        self._running: set[tuple[int, str]] = set()  # (hook, chat) slots with a batch in progress: one at a time
         self._load_inbox()
         agents.on_removed.append(self._agent_removed)
 
@@ -408,6 +409,8 @@ class AppHooks:
             return
         if slot in self._timers:
             return  # the window is already open; this event joins the batch
+        if slot in self._running:
+            return  # a batch is running for this hook and chat; it takes these events up when it ends
 
         def fire() -> None:
             self._timers.pop(slot, None)
@@ -428,15 +431,42 @@ class AppHooks:
         self._save_inbox()
 
     async def _run_batch(self, slot: tuple[int, str]) -> None:
+        """Run the waiting batch of one hook and chat. Only one runs at a time per hook and chat: events that come
+        in meanwhile wait in the batch (see _arm) and become its follow-up, so a retry can't be lost to a parallel
+        run removing the slot."""
+        if slot in self._running:
+            return
+        self._running.add(slot)
+        try:
+            again = await self._run_batch_once(slot)
+        finally:
+            self._running.discard(slot)
+        waiting = self._batches.get(slot)
+        if again is None and waiting is not None and waiting.messages:
+            again = COALESCE  # events that came while the report was being delivered
+        if again is not None:
+            self._arm(slot, again)
+
+    def _finish_batch(self, slot: tuple[int, str], batch: _Batch) -> float | None:
+        """This batch is done; events that arrived while it ran become the next one. Returns when to run that."""
+        self._batches.pop(slot, None)
+        again = None
+        if batch.messages:
+            self._batches[slot] = _Batch(hook=batch.hook, chat=batch.chat, title=batch.title, messages=batch.messages)
+            again = COALESCE
+        self._save_inbox()
+        return again
+
+    async def _run_batch_once(self, slot: tuple[int, str]) -> float | None:
+        """One batch; returns the delay before the next run of this slot (a retry, or events that came meanwhile)."""
         batch = self._batches.get(slot)
         hook = self.store.find(slot[0])
         if batch is None or hook is None or hook.paused:
             self._batches.pop(slot, None)
             self._save_inbox()
-            return
+            return None
         if not self.runner.ready:
-            self._arm(slot, 30.0)
-            return
+            return 30.0
         messages, batch.messages = batch.messages, []
         agent = self.agents.find(hook.agent) if hook.agent is not None else None
         question = screen_prompt(hook, agent, batch.title, messages)
@@ -445,9 +475,7 @@ class AppHooks:
                 answer = await self.runner.complete(SCREEN_SYSTEM, question, lane="fast", max_tokens=SCREEN_TOKENS,
                                                     timeout=SCREEN_TIMEOUT)
                 if answer.strip().strip(".!").upper() == "SKIP":
-                    self._batches.pop(slot, None)
-                    self._save_inbox()
-                    return
+                    return self._finish_batch(slot, batch)
             except Exception:
                 pass  # no screening model: let the agent decide
         prompt = received_prompt(hook, batch.chat, batch.title, messages)
@@ -466,16 +494,9 @@ class AppHooks:
             if batch.attempts < MAX_ATTEMPTS:
                 batch.messages = messages + batch.messages
                 self._save_inbox()
-                self._arm(slot, 60.0 * batch.attempts)
-                return
-            self._batches.pop(slot, None)
-            self._save_inbox()
-            return
-        self._batches.pop(slot, None)
-        if batch.messages:  # more arrived while it ran
-            self._batches[slot] = _Batch(hook=hook.id, chat=batch.chat, title=batch.title, messages=batch.messages)
-            self._arm(slot, COALESCE)
-        self._save_inbox()
+                return 60.0 * batch.attempts
+            return self._finish_batch(slot, batch)  # given up on these; newer events still get their turn
+        again = self._finish_batch(slot, batch)
         hook.runs += 1
         hook.lastRun, hook.lastError = iso(now()), None
         text = reply.strip()
@@ -486,6 +507,7 @@ class AppHooks:
                                                  agent_name=agent.name if agent else None):
                 hook.lastDelivered = iso(now())
         self.store.save()
+        return again
 
     async def transform(self, event: str, text: str, *, chat: str = "", private: bool = False) -> str:
         """Rewrite outgoing text through every matching before_* hook; the user's own text on any failure."""

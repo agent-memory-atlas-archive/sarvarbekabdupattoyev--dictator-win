@@ -153,7 +153,7 @@ class SettingsRow(QFrame):
             self.chevron = QLabel("›")
             self.chevron.setObjectName("Chevron")
             lay.addWidget(self.chevron)
-        theme.signals.changed.connect(lambda _c: alive(self) and self._restyle())
+        theme.on_change(self, lambda _c: alive(self) and self._restyle())
         self._restyle()
 
     def _restyle(self) -> None:
@@ -161,7 +161,7 @@ class SettingsRow(QFrame):
         self.setStyleSheet(
             f"#SettingsRow {{ border-radius: 10px; border: 2px solid transparent; }}"
             f"#SettingsRow:hover {{ background: {c.hover}; }}"
-            f"#SettingsRow:focus {{ border-color: {c.accent}; }}"
+            f"#SettingsRow[focusVisible=\"true\"] {{ border-color: {c.accent}; }}"
             f"#RowTitle {{ font-size: 10.5pt; font-weight: 600; }}"
             f"#Chevron {{ color: {c.muted}; font-size: 17pt; padding-bottom: 3px; }}")
 
@@ -240,7 +240,7 @@ class Stepper(QWidget):
         self.setMinimumHeight(56)
         self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
-        theme.signals.changed.connect(lambda _c: alive(self) and self.update())
+        theme.on_change(self, lambda _c: alive(self) and self.update())
 
     def set_state(self, current: int, done: list[bool]) -> None:
         if (current, done) != (self.current, self.done):
@@ -393,7 +393,7 @@ class SettingsHome(QWidget):
         lay.addWidget(box)
         lay.addStretch()
         bridge.status_changed.connect(lambda st: alive(self) and self.show_status(st))
-        theme.signals.changed.connect(lambda _c: alive(self) and self._themed())
+        theme.on_change(self, lambda _c: alive(self) and self._themed())
         self.show_status(h.status)
 
     def _themed(self) -> None:
@@ -487,7 +487,7 @@ class WelcomePage(QWidget):
         ll.addLayout(row)
         lay.addWidget(lang_box)
         lay.addStretch()
-        theme.signals.changed.connect(lambda _c: alive(self) and self._restyle())
+        theme.on_change(self, lambda _c: alive(self) and self._restyle())
         self._restyle()
 
     def _restyle(self) -> None:
@@ -595,7 +595,7 @@ class GuideBars:
         fl.addStretch()
         fl.addWidget(self.skip_btn)
         fl.addWidget(self.next_btn)
-        theme.signals.changed.connect(lambda _c: alive(self.head) and self.restyle())
+        theme.on_change(self.head, lambda _c: alive(self.head) and self.restyle())
         self.restyle()
 
     def restyle(self) -> None:

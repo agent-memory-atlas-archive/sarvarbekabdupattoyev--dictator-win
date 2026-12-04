@@ -6,6 +6,7 @@ switch so custom-painted widgets repaint. The choice is kept in QSettings("Dicta
 from __future__ import annotations
 
 import sys
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from PySide6.QtCore import QObject, QPointF, QRectF, QSettings, Qt, Signal
@@ -93,6 +94,24 @@ class _Signals(QObject):
 
 
 signals = _Signals()
+
+
+class _Hook(QObject):
+    """Lives as a child of its owner, so the connection to signals.changed goes when the owner is destroyed."""
+
+    def __init__(self, owner: QObject, fn: Callable[[Palette], object]):
+        super().__init__(owner)
+        self.fn = fn
+
+    def fire(self, palette: Palette) -> None:
+        self.fn(palette)
+
+
+def on_change(owner: QObject, fn: Callable[[Palette], object]) -> None:
+    """Call fn(palette) on every theme switch for as long as `owner` lives. A lambda connected straight to
+    signals.changed stays connected after its widget is deleted: every message bubble then leaks, and each
+    switch calls into widgets that are gone."""
+    signals.changed.connect(_Hook(owner, fn).fire)
 _current: Palette = DAY
 
 
@@ -154,8 +173,9 @@ def style_sheet(c: Palette) -> str:
     ring = "#1a5fb4" if not c.night else "#a9d6ff"     # keyboard focus ring (contrasts with accent fills too)
     return f"""
 * {{ outline: none; }}
-/* keyboard focus: buttons and switches take focus from Tab only (a mouse click doesn't), so the ring below shows
-   up for keyboard users and never lingers after a click - the desktop equivalent of :focus-visible */
+/* keyboard focus: buttons and switches take focus from Tab only (a mouse click doesn't), and the rings below match
+   [focusVisible="true"], which app/focus.py sets only while the keyboard drives focus - the desktop :focus-visible.
+   A dialog's default button or a menu handing focus back after a click shows no ring. */
 QPushButton, QCheckBox, QRadioButton {{ qproperty-focusPolicy: TabFocus; }}
 QWidget {{ color: {c.text}; font-family: "{FONT_FAMILY}"; font-size: 10pt; }}
 QMainWindow, QDialog, QMessageBox {{ background: {c.window}; }}
@@ -185,7 +205,8 @@ QToolTip {{ background: {c.card}; color: {c.text}; border: 1px solid {c.divider}
 /* text inputs: underline fields */
 QLineEdit, QSpinBox, QComboBox {{ background: transparent; border: none; border-bottom: 1px solid {c.divider};
     padding: 6px 2px; selection-background-color: {c.accent}; min-height: 20px; }}
-QLineEdit:focus, QSpinBox:focus, QComboBox:focus {{ border-bottom: 2px solid {c.accent}; padding-bottom: 5px; }}
+QLineEdit:focus, QSpinBox:focus, QComboBox:editable:focus, QComboBox[focusVisible="true"] {{
+    border-bottom: 2px solid {c.accent}; padding-bottom: 5px; }}
 QLineEdit:disabled, QSpinBox:disabled, QComboBox:disabled {{ color: {c.muted}; }}
 QPlainTextEdit, QTextEdit, QTextBrowser {{ background: {c.card}; border: 1px solid {c.divider}; border-radius: 10px;
     padding: 6px; selection-background-color: {c.accent}; }}
@@ -212,11 +233,12 @@ QToolButton {{ background: transparent; border: none; border-radius: 20px; paddi
 QToolButton:hover {{ background: {c.hover}; }}
 QToolButton:pressed {{ background: {c.divider}; }}
 QToolButton::menu-indicator {{ image: none; width: 0; }}
-QPushButton:focus {{ border: 2px solid {ring}; padding: 6px 14px; }}
-QToolButton:focus {{ border: 2px solid {ring}; }}
-QCheckBox:focus, QRadioButton:focus {{ color: {c.accent}; }}
+QPushButton[focusVisible="true"] {{ border: 2px solid {ring}; padding: 6px 14px; }}
+QToolButton[focusVisible="true"] {{ border: 2px solid {ring}; }}
+QCheckBox[focusVisible="true"], QRadioButton[focusVisible="true"] {{ color: {c.accent}; }}
 #CheckLabel[focused="true"] {{ color: {c.accent}; }}
-QTabBar::tab:focus {{ color: {c.text}; }}
+QTabBar[focusVisible="true"]::tab:focus {{ color: {c.text}; background: {c.hover}; border-top-left-radius: 8px;
+    border-top-right-radius: 8px; }}
 
 /* toggles, radios */
 QCheckBox {{ spacing: 12px; padding: 4px 0; }}

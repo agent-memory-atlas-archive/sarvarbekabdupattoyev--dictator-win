@@ -7,6 +7,7 @@ can never loosen them; see docs/ARCHITECTURE.md "Seals".
 """
 from __future__ import annotations
 
+import copy
 import dataclasses
 import threading
 from dataclasses import dataclass, field, fields
@@ -126,6 +127,7 @@ class ConfigStore:
         self._lock = threading.RLock()
         self._extra: dict[str, Any] = {}
         self._config: HarnessConfig | None = None
+        self._held: dict[str, Any] = {}       # field -> its value in config.json while memory uses another (hold)
 
     def load(self) -> HarnessConfig:
         with self._lock:
@@ -135,6 +137,7 @@ class ConfigStore:
             known = HarnessConfig.field_names()
             self._extra = {k: v for k, v in raw.items() if k not in known}
             self._config = HarnessConfig.from_json(raw)
+            self._held = {}
             return self._config
 
     @property
@@ -142,15 +145,34 @@ class ConfigStore:
         with self._lock:
             return self._config or self.load()
 
+    def hold(self, **values: Any) -> None:
+        """Use `values` in memory only: config.json keeps its own values for these fields when anything is saved.
+
+        core.seal applies the strictest settings this way while the seal key can't be read; they must never be
+        written, also not by a later, unrelated `set()`. Ends with `load()`, or per field when `set()` changes it."""
+        with self._lock:
+            cfg = self.config
+            for name, value in values.items():
+                if name not in self._held:
+                    self._held[name] = copy.deepcopy(getattr(cfg, name))
+                setattr(cfg, name, value)
+
+    @property
+    def held(self) -> bool:
+        with self._lock:
+            return bool(self._held)
+
     def save(self, config: HarnessConfig | None = None) -> None:
         with self._lock:
             if config is not None:
                 self._config = config
-            data = {**self._extra, **self.config.to_json()}
+            data = {**self._extra, **self.config.to_json(), **copy.deepcopy(self._held)}
             atomic_write_json(self.path, data)
 
     def set(self, **changes: Any) -> HarnessConfig:
         with self._lock:
+            for name in changes:
+                self._held.pop(name, None)       # an explicit change is written as given
             cfg = dataclasses.replace(self.config, **changes)
             self.save(cfg)
             return cfg

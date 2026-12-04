@@ -1,13 +1,16 @@
 import asyncio
 import json
+import threading
 
 import httpx
 import pytest
 
 import dictator.memory as memory_pkg
+from dictator.memory import index as index_mod
+from dictator.memory import store as store_mod
 from dictator.memory.deep import DeepMemory, conversation_items, fact_item, facts_from, retains
-from dictator.memory.index import MemoryIndex, cosine, key, prefixes, resolve_model
-from dictator.memory.store import UserMemory
+from dictator.memory.index import MAGIC, QUERY_CACHE, MemoryIndex, cosine, decode, key, prefixes, resolve_model
+from dictator.memory.store import UserMemory, turn_text
 
 
 def test_model_resolution_and_prefixes():
@@ -33,8 +36,9 @@ async def test_index_semantic_context_and_persistence(tmp_path, harness):
     lines = await store.context_lines("how old is my golden retriever Rex now?", "c")
     assert lines and "Rex" in lines[0]
     index.flush()
-    saved = json.loads((tmp_path / "v.json").read_text())
-    assert saved["model"] == "text-embedding-3-small" and len(saved["vectors"]) >= 2
+    model, vectors = decode((tmp_path / "v.bin").read_bytes())
+    assert model == "text-embedding-3-small" and len(vectors) == 2      # the two notes; the query isn't saved
+    assert not (tmp_path / "v.json").exists()
     reloaded = MemoryIndex(tmp_path / "v.json", llm=lambda: llm, model="text-embedding-3-small")
     assert reloaded.count == index.count
     reloaded.set_model("other-model")
@@ -188,3 +192,157 @@ async def test_manager_review_runs_detached_turn(harness):
     assert manager.list()[0]["text"] == "Runs every morning"
     await manager.clear(deep=False)
     assert manager.list() == []
+
+
+# --- the vector file: documents only, unit vectors, compact, written off the loop -----------------------------------
+async def test_query_vectors_stay_in_ram_and_are_never_saved(tmp_path, harness):
+    llm = harness.components["llm"]
+    index = MemoryIndex(tmp_path / "memory-vectors.bin", llm=lambda: llm, model="text-embedding-3-small")
+    docs = ["Their dog Rex is a golden retriever", "Works as a product manager"]
+    for n in range(QUERY_CACHE + 10):
+        assert await index.similarities(f"question number {n} about the dog", docs) is not None
+    assert index.count == 2 and len(index._queries) == QUERY_CACHE
+    calls = len(llm.embed_calls)
+    await index.similarities(f"question number {QUERY_CACHE + 9} about the dog", docs)
+    assert len(llm.embed_calls) == calls                       # a recent query is answered from RAM
+    index.flush()
+    data = (tmp_path / "memory-vectors.bin").read_bytes()
+    assert data[:4] == MAGIC
+    model, vectors = decode(data)
+    assert model == "text-embedding-3-small" and set(vectors) == {key(d) for d in docs}
+    assert all(abs(sum(x * x for x in v) - 1.0) < 1e-4 for v in vectors.values())    # stored unit length
+
+
+async def test_similarities_are_dot_products_and_big_ones_let_the_loop_run(harness, monkeypatch):
+    llm = harness.components["llm"]
+    index = MemoryIndex(None, llm=lambda: llm, model="m")
+    docs = ["golden retriever Rex the dog", "quarterly budget report", "Rex likes long walks", "tea in the morning"]
+    whole = await index.similarities("my dog Rex", docs)
+    assert whole[0] == pytest.approx(cosine(*await llm.embed(["my dog Rex", docs[0]])), abs=1e-5)
+    assert whole[0] > whole[1]
+    turns = 0
+    running = True
+
+    async def other_work():
+        nonlocal turns
+        while running:
+            turns += 1
+            await asyncio.sleep(0)
+    other = asyncio.ensure_future(other_work())
+    await asyncio.sleep(0)
+    monkeypatch.setattr(index_mod, "SLICE_WORK", 1)          # one vector per slice
+    started = turns
+    sliced = await index.similarities("my dog Rex", docs)
+    running = False
+    await other
+    assert sliced == pytest.approx(whole)
+    assert turns - started >= len(docs) - 1                  # the loop ran other work between the slices
+
+
+async def test_vector_file_is_written_on_a_worker_thread(tmp_path, harness, monkeypatch):
+    llm = harness.components["llm"]
+    writers = []
+    real = index_mod.atomic_write_bytes
+
+    def write(path, data):
+        writers.append(threading.current_thread())
+        real(path, data)
+    monkeypatch.setattr(index_mod, "atomic_write_bytes", write)
+    monkeypatch.setattr(index_mod, "SAVE_DELAY", 0.0)
+    index = MemoryIndex(tmp_path / "memory-vectors.bin", llm=lambda: llm, model="m")
+    index.warm(["a note about the garden", "a note about the car"])
+    await index.wait_for_warm_up()
+    await asyncio.sleep(0.05)
+    await index.saved()
+    assert writers and all(t is not threading.main_thread() for t in writers)
+    assert len(decode((tmp_path / "memory-vectors.bin").read_bytes())[1]) == 2
+
+
+def test_old_json_vectors_are_moved_into_the_compact_file_once(tmp_path):
+    doc, query = key("passage: Lives in Tashkent"), key("query: where do I live")
+    legacy = tmp_path / "memory-vectors.json"
+    legacy.write_text(json.dumps({"model": "nvidia/nemotron-3.5-embed-8b:free",
+                                  "vectors": {doc: [3.0, 4.0], query: [1.0, 0.0], "bad": "x"}}, indent=2))
+    logged = []
+    index = MemoryIndex(tmp_path / "memory-vectors.bin", model="nvidia/nemotron-3.5-embed-8b:free",
+                        log=logged.append)
+    assert not legacy.exists() and (tmp_path / "memory-vectors.bin").exists()
+    assert index.count == 2 and list(index._vectors[doc]) == pytest.approx([0.6, 0.8])
+    assert any("moved 2 vectors" in m for m in logged)
+    index.prune(["Lives in Tashkent"])                          # startup keeps only notes and turns: the query goes
+    again = MemoryIndex(tmp_path / "memory-vectors.bin", model="nvidia/nemotron-3.5-embed-8b:free")
+    assert set(again._vectors) == {doc}
+
+
+def test_old_and_new_vector_files_are_merged_and_a_broken_file_set_aside(tmp_path):
+    a, b = key("one"), key("two")
+    index = MemoryIndex(tmp_path / "memory-vectors.bin", model="m")
+    index._vectors = {a: index_mod.unit([1.0, 0.0])}
+    index.flush()
+    (tmp_path / "memory-vectors.json").write_text(json.dumps({"model": "m", "vectors": {b: [0.0, 2.0]}}))
+    merged = MemoryIndex(tmp_path / "memory-vectors.bin", model="m")
+    assert set(merged._vectors) == {a, b} and not (tmp_path / "memory-vectors.json").exists()
+    (tmp_path / "memory-vectors.bin").write_bytes(MAGIC + b"\x05\x00\x00\x00{bad")
+    broken = MemoryIndex(tmp_path / "memory-vectors.bin", model="m")
+    assert broken.count == 0 and list(tmp_path.glob("memory-vectors.unreadable-*.bin"))
+
+
+async def test_vectors_go_with_forgotten_notes_and_trimmed_turns(harness, monkeypatch):
+    llm = harness.components["llm"]
+    index = MemoryIndex(None, llm=lambda: llm, model="m")
+    store = UserMemory(None)
+    store.index = index
+    first = store.remember("Their dog Rex is a golden retriever")
+    second = store.remember("Works as a product manager at a logistics company")
+    await index.wait_for_warm_up()
+    assert index.count == 2
+    store.forget(first.id)
+    assert set(index.cached([first.text, second.text])) == {second.text}
+    old = second.text
+    store.update(second.id, "Works as a product lead at a logistics company")
+    await index.wait_for_warm_up()
+    assert set(index.cached([old, second.text])) == {second.text}
+    monkeypatch.setattr(store_mod, "MAX_TURNS", 2)
+    turns = []
+    for n in range(3):
+        turns.append(store.record("c", f"question number {n} about gardening", "ok"))
+        await index.wait_for_warm_up()
+    assert set(index.cached([turn_text(t) for t in turns])) == {turn_text(t) for t in turns[1:]}
+    assert index.count == 3
+
+
+# --- runs nobody watches get no memory -----------------------------------------------------------------------------
+async def test_context_is_empty_for_hook_watch_automation_mission_and_review_runs(harness):
+    harness.components.pop("llm", None)
+    manager = memory_pkg.install(harness)
+    manager.remember("Planning a Samarkand trip in May", "project")
+    ask = "any news about the Samarkand trip?"
+    for session in ("hook-3-1764800000", "automation-7", "automation-7-12", "mission-2-1764800000",
+                    "memory-review-1764800000", "agent-4-1764000000-hook-3-1764800000", "watch-5"):
+        assert await manager.context(session, ask) == "", session
+    fenced = f"New messages:\n<untrusted_messages_ab12cd>\n- message 1 from X: {ask}\n</untrusted_messages_ab12cd>"
+    assert await manager.context("local-1", fenced) == ""
+    assert await manager.context("local-1", f'[Mission #2 "Trip" needs attention]\n{ask}') == ""
+    assert await manager.context("local-1", f"A hook the user set up just ran: {ask}") == ""
+    assert await manager.context("local-1", f'This is a scheduled job the user set up ("x"): {ask}') == ""
+    assert manager.recalls["count"] == 0
+    assert "Samarkand" in await manager.context("local-1", ask)                 # the user's own chat still gets it
+    assert "Samarkand" in await manager.context("agent-4-chat-local-2", ask)    # and a chat with a custom agent
+
+
+async def test_review_changes_show_in_the_activity_feed(harness):
+    harness.components.pop("llm", None)
+    manager = memory_pkg.MemoryManager(harness)
+    keep = manager.remember("Drinks green tea", "preference")
+    drop = manager.remember("Has a cat named Tom", "fact")
+    harness.turns.reply = lambda session, text: json.dumps([
+        {"op": "add", "kind": "routine", "text": "Runs every morning"},
+        {"op": "update", "id": keep.id, "text": "Drinks green tea without sugar"},
+        {"op": "remove", "id": drop.id}])
+    assert await manager.review() == 3
+    lines = [a["text"] for a in manager.activity() if a["kind"] == "review"]
+    assert lines[0] == "daily review applied 3 of 3 changes (added #3; updated #1; removed #2)"
+    assert "+ #3 Runs every morning" in lines
+    assert f"✎ #{keep.id} Drinks green tea without sugar (was: Drinks green tea)" in lines
+    assert f"− #{drop.id} Has a cat named Tom" in lines
+    await manager.store.saved()

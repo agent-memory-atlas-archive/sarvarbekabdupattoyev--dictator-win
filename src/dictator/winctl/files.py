@@ -11,12 +11,16 @@
   and Dictator's own data folder wherever it is.
 - A regular file; at most 40 MB to copy into the agent (`fetch`). `check_send` (contracts.PCFiles) has no
   size limit: a Telegram send_file given a PC path streams the file from the PC.
-- Mention grants: paths seen in tool results are remembered for 6 h (a folder covers its subtree); too-broad ones
-  (drive roots, C:\\Users, the profile, C:\\Users\\<x>, the temp root) are ignored. Anything else asks
+- Mention grants: full drive-letter paths seen in tool results are remembered for 6 h. Only exact paths count:
+  `~` and `%VAR%` are not expanded there, and a folder never covers its subtree; a folder's direct entries count
+  only when the same result names them (a listing). Too-broad paths (drive roots, C:\\Users, the profile,
+  C:\\Users\\<x>, the temp root) are ignored. Callers don't feed the agent's own arguments, web pages or a
+  tainted session's results here. Anything else, and anything a tainted session asks for, asks
   (`ConfirmRequest(kind="macfile", remote_ok=True)`).
 """
 from __future__ import annotations
 
+import asyncio
 import base64
 import mimetypes
 import ntpath
@@ -44,8 +48,19 @@ BLOCKED_IN_PROFILE = ("AppData", ".ssh", ".gnupg", ".aws", ".azure", ".config", 
 BLOCKED_PROFILE_FILE_PREFIXES = ("ntuser.",)
 _TRIM = " \t\r\n\"'`()[]{}<>,;"
 
+_PATH_BODY = r"[^\r\n\t\"'`<>|*?,;()\[\]{}]+"
 # Drive-letter paths, ~\ paths, and %VAR%\ paths; JSON-escaped backslashes are unescaped first.
-_PATH_RE = re.compile(r"(?:(?<![A-Za-z0-9])[A-Za-z]:[\\/]|~[\\/]|%[A-Za-z_]+%[\\/])[^\r\n\t\"'`<>|*?,;()\[\]{}]+")
+_PATH_RE = re.compile(r"(?:(?<![A-Za-z0-9])[A-Za-z]:[\\/]|~[\\/]|%[A-Za-z_]+%[\\/])" + _PATH_BODY)
+# What mention grants read: full drive-letter paths only (text written by others can't say "~/Documents").
+_ABSOLUTE_RE = re.compile(r"(?<![A-Za-z0-9])[A-Za-z]:[\\/]" + _PATH_BODY)
+_NEXT_DRIVE_RE = re.compile(r"\s+(?=[A-Za-z]:[\\/])")
+PREFIXES = 8                 # shorter candidates per written path (cut where a word ends)
+# Entry names a listing shows next to its folder: "cat.png" (quoted, may hold spaces) or a bare cat.png token.
+_QUOTED_NAME_RE = re.compile(r"\"([^\"\\/:*?<>|\r\n\t]{1,255}\.[A-Za-z0-9]{1,10})\"")
+_BARE_NAME_RE = re.compile(r"(?<![\\/:\w.\-])([\w\-()][\w\-.()]{0,254}\.[A-Za-z0-9]{1,10})(?![\w.\\/])")
+LISTED_FOLDERS = 20          # folders per result whose listed entries count
+LISTED_NAMES = 1000          # entry names per result
+MEMORY_ENTRIES = 20_000      # remembered paths at most (the oldest are dropped)
 
 
 class FileGateError(Exception):
@@ -136,32 +151,90 @@ class FileGate:
             return True
         return bool(k.startswith(users + "\\") and "\\" not in k[len(users) + 1:])
 
-    def paths_in(self, text: str) -> list[str]:
-        unescaped = text.replace("\\\\", "\\").replace("\\/", "/")
+    @staticmethod
+    def _unescape(text: str) -> str:
+        return text.replace("\\\\", "\\").replace("\\/", "/")
+
+    def paths_in(self, text: str, *, expand: bool = True) -> list[str]:
+        """Paths written in `text`; `expand=False` takes full drive-letter paths only, exactly as written."""
         found = []
-        for m in _PATH_RE.finditer(unescaped):
-            candidate = self.normalize(m.group(0).rstrip(". :"))
+        for raw in self._raw_paths(text, expand=expand):
+            candidate = self.normalize(raw) if expand else _plain(raw)
             if candidate and self._shape_error(candidate) is None:
                 found.append(candidate)
         return found
 
-    def remember(self, text: str) -> None:
+    def _raw_paths(self, text: str, *, expand: bool) -> list[str]:
+        if expand:
+            return [m.group(0).rstrip(". :") for m in _PATH_RE.finditer(self._unescape(text))]
+        # Paths may hold spaces, so a match can run on into the sentence ("...\a.pdf. Also read C:\b.pdf"): split
+        # at a second drive letter, and also take each shorter candidate that ends where a word ends.
+        out: list[str] = []
+        for m in _ABSOLUTE_RE.finditer(self._unescape(text)):
+            for piece in _NEXT_DRIVE_RE.split(m.group(0)):
+                cuts = [i for i, ch in enumerate(piece) if ch == " "][:PREFIXES]
+                for candidate in [piece[:i] for i in cuts] + [piece]:
+                    candidate = candidate.rstrip(". :")
+                    if len(candidate) > 3 and candidate not in out:
+                        out.append(candidate)
+        return out
+
+    @classmethod
+    def _listed_names(cls, text: str) -> list[str]:
+        """File names a result shows on their own (a folder listing), at most LISTED_NAMES."""
+        unescaped = cls._unescape(text)
+        names: dict[str, None] = {}
+        for pattern in (_QUOTED_NAME_RE, _BARE_NAME_RE):
+            for m in pattern.finditer(unescaped):
+                name = m.group(1).strip()
+                if name and cls._shape_error("C:\\" + name) is None:
+                    names.setdefault(name, None)
+                if len(names) >= LISTED_NAMES:
+                    return list(names)
+        return list(names)
+
+    def remember(self, text: str, *, within: str | None = None) -> None:
+        """Remember the files a tool result names, for 6 h: full drive-letter paths exactly as written (no `~` or
+        `%VAR%`), and the direct entries of a folder the same result lists by name. `within`: only paths inside
+        that folder count (the browser's download folder, for results that carry web pages)."""
         if not text:
             return
-        paths = [p for p in self.paths_in(text) if not self.too_broad(p)]
-        if not paths:
+        keys: dict[str, None] = {}
+        folders: list[str] = []
+        for written in self._raw_paths(text, expand=False):
+            p = _plain(written)
+            if not p or self._shape_error(p) is not None or self.too_broad(p):
+                continue
+            keys.setdefault(path_key(p), None)
+            if (written.endswith(("\\", "/")) or not ntpath.splitext(p)[1]) and p not in folders:
+                folders.append(p)
+        if folders:
+            names = self._listed_names(text)
+            for folder in folders[:LISTED_FOLDERS]:
+                for name in names:
+                    keys.setdefault(path_key(ntpath.join(folder, name)), None)
+        if within is not None:
+            root = path_key(within)
+            keys = {k: None for k in keys if k != root and _under(k, root)}
+        if not keys:
             return
         now = self.now()
         with self._lock:
-            for p in paths:
-                self._seen[path_key(p)] = now
-            self._seen = {k: t for k, t in self._seen.items() if now - t < MEMORY_SECONDS}
+            for k in keys:
+                self._seen.pop(k, None)          # re-inserted last, so trimming drops the oldest
+                self._seen[k] = now
+            fresh = [(k, t) for k, t in self._seen.items() if now - t < MEMORY_SECONDS]
+            self._seen = dict(fresh[-MEMORY_ENTRIES:])
 
     def was_mentioned(self, path: str) -> bool:
-        k = path_key(self.normalize(path))
+        """True when a tool result named exactly this path in the last 6 h (a folder never covers its subtree)."""
+        if not isinstance(path, str) or not path.strip():
+            return False
+        k = path_key(_plain(path))
         now = self.now()
         with self._lock:
-            return any(now - t < MEMORY_SECONDS and _under(k, key) for key, t in self._seen.items())
+            at = self._seen.get(k)
+        return at is not None and now - at < MEMORY_SECONDS
 
     # --- the check ---
     def blocked_reason(self, resolved: str) -> str | None:
@@ -244,22 +317,41 @@ class FileGate:
             raise ValueError(f"can't read {raw}: {e.strerror or e}") from None
         return PCFile(path=p, size=size, mentioned=self.was_mentioned(str(p)) or self.was_mentioned(raw))
 
-    async def fetch(self, raw: str, confirm: Confirm, *, chat: str | None = None,
+    def needs_approval(self, p: Path, raw: Any, *, tainted: bool = False) -> bool:
+        """A file goes to the agent without asking only when an untainted session asks for a path that a tool
+        result named exactly."""
+        return tainted or not (self.was_mentioned(str(p)) or self.was_mentioned(raw))
+
+    async def ask(self, p: Path, confirm: Confirm, *, chat: str | None = None, tainted: bool = False) -> None:
+        """"Give the agent a file from your PC"; a tainted session gets no "Always" (and no remembered answer)."""
+        result = await confirm(ConfirmRequest(kind="macfile", title=l10n.tr("file.give"), text=str(p),
+                                              key=f"macfile\x1f{path_key(str(p))}", allow_always=not tainted,
+                                              remote_ok=True, chat=chat))
+        if result.answer != "approved":
+            raise FileGateError(f"the user declined sharing {p}")
+
+    async def fetch(self, raw: str, confirm: Confirm, *, chat: str | None = None, tainted: bool = False,
                     log: Callable[[str], None] = lambda m: None) -> dict[str, Any]:
         """The get_mac_file payload: {name, mac_path, windows_path, mime_type, bytes, data(base64)}."""
-        p = self.check(raw)
-        if not self.was_mentioned(str(p)) and not self.was_mentioned(raw):
-            result = await confirm(ConfirmRequest(kind="macfile", title=l10n.tr("file.give"), text=str(p),
-                                                  key=f"macfile\x1f{path_key(str(p))}", remote_ok=True, chat=chat))
-            if result.answer != "approved":
+        p = await asyncio.to_thread(self.check, raw)
+        if self.needs_approval(p, raw, tainted=tainted):
+            try:
+                await self.ask(p, confirm, chat=chat, tainted=tainted)
+            except FileGateError:
                 log(f"fetching {p.name} from the PC declined")
-                raise FileGateError(f"the user declined sharing {p}")
-        data = p.read_bytes()
+                raise
+        data = await asyncio.to_thread(p.read_bytes)      # up to 40 MB: off the event loop
         if len(data) > SIZE_LIMIT:
             raise FileGateError(TOO_BIG)
         log(f"copied {p.name} ({len(data)} bytes) from the PC to the agent")
         return {"name": p.name, "mac_path": str(p), "windows_path": str(p), "mime_type": mime_type(p),
                 "bytes": len(data), "data": base64.b64encode(data).decode("ascii")}
+
+
+def _plain(raw: str) -> str:
+    """A path as written, normalized, without expanding `~` or `%VAR%`."""
+    value = raw.strip().strip(_TRIM)
+    return ntpath.normpath(value.replace("/", "\\")) if value else value
 
 
 def mime_type(path: Path) -> str:

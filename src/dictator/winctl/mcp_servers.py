@@ -159,12 +159,14 @@ class MCPServers:
     def __init__(self, path: Path, *, confirm: Confirm, secret: Callable[[str], str | None] = lambda name: None,
                  log: Callable[[str], None] = lambda m: None, remember: Callable[[str], None] = lambda t: None,
                  client_factory: Callable[..., Any] = StdioMCPClient, now: Callable[[], float] = time.monotonic,
-                 remembered_forget: Callable[[str], None] = lambda key: None):
+                 remembered_forget: Callable[[str], None] = lambda key: None,
+                 remember_downloads: Callable[[str], None] = lambda t: None):
         self.store = JsonStore(path, lambda: {"servers": [], "builtIns": []})
         self.confirm = confirm
         self.secret = secret
         self.log = log
-        self.remember = remember
+        self.remember = remember                        # FileGate.remember
+        self.remember_downloads = remember_downloads    # the same, limited to the browser's download folder
         self.client_factory = client_factory
         self.now = now
         self.remembered_forget = remembered_forget
@@ -452,9 +454,19 @@ class MCPServers:
             except MCPError as again:
                 raise MCPError(f"{note}\n{again}") from None
             text = f"[{note}]\n{text}"
-        self.remember(summary)
-        self.remember(text)
+        self._remember_result(server, text, tainted=tainted)
         return text
+
+    def _remember_result(self, server: ServerConfig, text: str, *, tainted: bool) -> None:
+        """Feed a result's file paths to the file gate. Never the agent's own arguments (it could name any file),
+        never a tainted session's results, and from the browser only files in its download folder (a web page can
+        write any path)."""
+        if tainted:
+            return
+        if base_id(server.id) == BROWSER_SERVER:
+            self.remember_downloads(text)
+        else:
+            self.remember(text)
 
     async def _run(self, run: ServerConfig, tool: str, arguments: dict[str, Any]) -> str:
         client = await self.client(run)

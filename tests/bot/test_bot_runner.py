@@ -495,7 +495,9 @@ async def test_group_ephemeral_command(make_runner, harness, fake_api):
     assert placeholder["ephemeral_message_parameters"] == {"receiver_user_id": OWNER_ID}
     call = harness.turns.calls[0]
     assert call["chat"].startswith("-26827") and len(call["chat"]) == 18 and call["temporary"] is True
-    assert str((2 << 32) | 1234567890) in call["text"] and "Team" not in call["text"]
+    # the Bot API id, which the agent's Telegram tools resolve to this supergroup (not the macOS-encoded peer id)
+    assert "chat id -1001234567890 " in call["text"] and "Team" not in call["text"]
+    assert str((2 << 32) | 1234567890) not in call["text"]
     final = fake_api.sent("editEphemeralMessageText")[-1]
     assert final["text"] == "Summary: all good"
     save = next(b for b in final["reply_markup"]["inline_keyboard"][0] if b["callback_data"].startswith("a:k:"))
@@ -563,3 +565,42 @@ async def test_group_turn_does_not_block_polling(make_runner, harness, fake_api)
     await wait_until(lambda: len(harness.turns.cancels) >= 3)
     assert any(c.startswith("-26827") for c in harness.turns.cancels)
     release.set()
+
+
+async def test_send_to_chat_waits_for_its_approval_without_stopping_polling(make_runner, harness, fake_api):
+    """The group answer's "Send to chat" may wait for the owner's ✅ in this bot chat: polling must go on meanwhile."""
+    runner = await paired_runner(make_runner, harness, fake_api)
+    runner.set_approve_all(True)        # the gate's request has no chat, so the bot shows it with "approve all" on
+    sent: list = []
+
+    class Telegram:
+        async def call(self, action, args):
+            request = ConfirmRequest(kind=action, title="Send the answer to Team", text=args["text"], remote_ok=True,
+                                     lifetime=30)
+            result = await harness.approvals.confirm(request)
+            if result.answer != "approved":
+                raise RuntimeError("declined")
+            sent.append((action, args))
+            return {"message_id": 5}
+
+    harness.telegram = Telegram()
+    harness.turns.script = [{"reply": "All good"}]
+    u = private_message("/ask status?")
+    u["message"]["chat"] = {"id": -1001234567890, "type": "supergroup", "title": "Team"}
+    u["message"]["ephemeral_message_id"] = 77
+    fake_api.push(u)
+    await wait_until(lambda: any("reply_markup" in p for p in fake_api.sent("editEphemeralMessageText")))
+    final = fake_api.sent("editEphemeralMessageText")[-1]
+    send = next(b for b in final["reply_markup"]["inline_keyboard"][0] if b["callback_data"].startswith("a:s:"))
+    fake_api.push({"callback_query": {"id": "c1", "data": send["callback_data"],
+                                      "from": {"id": OWNER_ID, "is_bot": False, "first_name": "A"}}})
+    await wait_until(lambda: any(str(b.get("callback_data", "")).startswith("y:")
+                                 for p in fake_api.sent() for row in (p.get("reply_markup") or {}).get(
+                                     "inline_keyboard", []) for b in row))
+    card = next(p for p in fake_api.sent() if p.get("reply_markup"))
+    token = card["reply_markup"]["inline_keyboard"][0][0]["callback_data"][2:]
+    fake_api.push(_press(f"y:{token}", fake_api.next_id - 1))          # read by the poll loop while the send waits
+    await wait_until(lambda: sent)
+    assert sent[0][1] == {"chat": "-1001234567890", "text": "All good"}
+    await wait_until(lambda: any(b["text"] == "✓ Sent" for p in fake_api.sent("editEphemeralMessageReplyMarkup")
+                                 for b in p["reply_markup"]["inline_keyboard"][0]))

@@ -129,3 +129,51 @@ def test_pairing(harness, seals):
     seals.pairing_keys._cached = None
     harness.secrets.fail = True
     assert seals.pairing_state() == "unverified"
+
+
+def test_strictest_settings_while_locked_are_never_written(harness):
+    """Key unreadable: the strictest settings apply in memory; an unrelated save must not put them in config.json."""
+    from dictator.core.harness import Harness
+
+    harness.config_store.set(internet=True, autoApprove=True, lockdown=False, dailyRequestLimit=0)
+    first = Seals(harness)
+    first.migrate()                                    # sealed while the key was readable
+    # next launch: the key can't be read (DPAPI not ready)
+    again = Harness(harness.paths)
+    again.secrets = harness.secrets
+    harness.secrets.fail = True
+    seals = Seals(again)
+    seals.migrate()
+    cfg = again.config
+    assert (cfg.lockdown, cfg.internet, cfg.autoApprove, cfg.dailyRequestLimit) == (True, False, False, 100)
+    again.config_store.set(model="some/other-model")   # an unrelated app-side change
+    seals.save_config(language="ru")                   # also through the seal
+    disk = json.loads(harness.paths.config.read_text())
+    assert disk["model"] == "some/other-model" and disk["language"] == "ru"
+    assert (disk["lockdown"], disk["internet"], disk["autoApprove"], disk["dailyRequestLimit"]) == (False, True, True, 0)
+    cfg = again.config
+    assert (cfg.lockdown, cfg.internet, cfg.autoApprove, cfg.dailyRequestLimit) == (True, False, False, 100)
+    # a later check of the file still applies the strictest values in memory only
+    assert seals.check_config(force=True) is False
+    assert again.config.lockdown is True and json.loads(harness.paths.config.read_text())["lockdown"] is False
+    # the key is back: the file's own (sealed) values apply again, nothing was rejected or rewritten
+    harness.secrets.fail = False
+    rejected = []
+    seals.state.on_rejected = lambda f, a: rejected.append(f)
+    seals.save_config(dailyRequestLimit=50)
+    disk = json.loads(harness.paths.config.read_text())
+    assert (disk["lockdown"], disk["internet"], disk["dailyRequestLimit"]) == (False, True, 50)
+    assert (again.config.lockdown, again.config.internet) == (False, True) and not again.config_store.held
+    assert rejected == [] and not list(harness.paths.home.glob("config.rejected-*.json"))
+
+
+def test_held_config_values_end_with_an_explicit_change(harness):
+    store = harness.config_store
+    store.set(internet=True)
+    store.hold(internet=False, lockdown=True)
+    store.set(lockdown=False)                          # written as given; internet keeps its file value
+    disk = json.loads(harness.paths.config.read_text())
+    assert disk["lockdown"] is False and disk["internet"] is True
+    assert store.config.internet is False and store.config.lockdown is False and store.held
+    store.load()
+    assert store.config.internet is True and not store.held

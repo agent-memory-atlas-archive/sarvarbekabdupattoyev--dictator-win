@@ -247,8 +247,9 @@ class FlowLayout(QLayout):
 
 
 class _FocusMirror(QObject):
-    """Keeps the separate label in step with its check box: keyboard focus (the box has no text to colour),
-    shown/hidden and enabled/disabled."""
+    """Keeps the separate label in step with its check box: keyboard focus (the box has no text to colour; it
+    follows the box's focusVisible property from app/focus.py, so a click doesn't colour it), shown/hidden and
+    enabled/disabled."""
 
     def __init__(self, box: QCheckBox, label: QLabel):
         super().__init__(box)
@@ -256,10 +257,12 @@ class _FocusMirror(QObject):
 
     def eventFilter(self, obj, e) -> bool:  # noqa: N802
         t = e.type()
-        if t in (QEvent.Type.FocusIn, QEvent.Type.FocusOut):
-            self.label.setProperty("focused", t == QEvent.Type.FocusIn)
-            self.label.style().unpolish(self.label)
-            self.label.style().polish(self.label)
+        if t == QEvent.Type.DynamicPropertyChange and e.propertyName().data() == b"focusVisible":
+            on = bool(obj.property("focusVisible"))
+            if bool(self.label.property("focused")) != on:
+                self.label.setProperty("focused", on)
+                self.label.style().unpolish(self.label)
+                self.label.style().polish(self.label)
         elif t in (QEvent.Type.ShowToParent, QEvent.Type.HideToParent):
             self.label.setVisible(t == QEvent.Type.ShowToParent)
         elif t == QEvent.Type.EnabledChange:

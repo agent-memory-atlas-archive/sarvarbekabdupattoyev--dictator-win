@@ -77,6 +77,7 @@ button { font: inherit; color: inherit; }
   padding: 16px 10px; color: var(--muted); transition: color .15s;
 }
 .nav a:hover, .nav a.is-active { color: var(--text); }
+.brand, .nav a, .hbtn { white-space: nowrap; }
 .nav a.is-active::after { content: ""; position: absolute; left: 10px; right: 10px; bottom: -1px; height: 2px; background: var(--text); border-radius: 2px; }
 .header-end { margin-left: auto; display: flex; align-items: center; gap: 4px; }
 .hbtn {
@@ -418,6 +419,42 @@ td:first-child { color: var(--text); }
 .footer a:hover { color: var(--text); }
 
 /* ---------- responsive ---------- */
+/* memory */
+.mem-split { margin-top: 34px; display: grid; grid-template-columns: 1.05fr .95fr; gap: 14px; align-items: stretch; }
+.note-demo { margin: 16px 0 0; padding: 14px 16px; border-radius: 12px; background: var(--bg); border: 1px solid var(--line); }
+.note-demo p { margin: 0; font-size: 14.5px; color: var(--text); }
+.note-demo p + p { margin-top: 9px; padding-top: 9px; border-top: 1px solid var(--line); }
+.note-demo .lnk { color: var(--accent); font-weight: 600; }
+.note-demo .lnk::before { content: "[["; opacity: .45; font-weight: 400; }
+.note-demo .lnk::after { content: "]]"; opacity: .45; font-weight: 400; }
+.note-demo .mention { text-decoration: underline dashed var(--accent); text-underline-offset: 3px; }
+.note-demo .tag { color: var(--faint); font-weight: 600; }
+.note-demo .tagpill { display: inline-block; margin-left: 6px; font-size: 11.5px; padding: 1px 8px; border-radius: 999px; background: var(--ghost-2); color: var(--muted); vertical-align: 1px; }
+.mem-graph { margin: 0; display: flex; flex-direction: column; justify-content: space-between; }
+.mem-graph svg { width: 100%; height: auto; max-height: 380px; }
+.mem-graph .e line { stroke: var(--line-2); stroke-width: 1.6; }
+.mem-graph .e.mention line { stroke-dasharray: 5 5; }
+.mem-graph .e.deep line { stroke: var(--warn); stroke-opacity: .55; }
+.mem-graph .n circle { stroke: var(--bg-2); stroke-width: 3; }
+.mem-graph .pg { fill: var(--accent); }
+.mem-graph .nt.person { fill: #d669ed; } .mem-graph .nt.project { fill: #665fff; } .mem-graph .nt.routine { fill: #ffa85c; }
+.mem-graph .tg { fill: var(--faint); }
+.mem-graph .dp { fill: var(--warn); }
+.mem-graph .l text { fill: var(--text); font: 600 13px var(--font); text-anchor: middle; }
+.mem-graph figcaption { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13px; color: var(--muted); }
+.mem-graph figcaption > span { display: inline-flex; align-items: center; gap: 6px; }
+.mem-graph .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+.mem-graph .dot.pg { background: var(--accent); } .mem-graph .dot.nt { background: #d669ed; }
+.mem-graph .dot.tg { background: var(--faint); } .mem-graph .dot.dp { background: var(--warn); }
+.mem-graph .dash { width: 16px; height: 0; border-top: 2px dashed var(--line-2); display: inline-block; }
+.h3s { font-size: clamp(24px, 3vw, 32px); margin-top: 64px; margin-bottom: 26px; }
+
+@media (max-width: 1240px) {
+  .header .hbtn .label { display: none; }
+}
+@media (max-width: 1080px) {
+  .brand small { display: none; }
+}
 @media (max-width: 1020px) {
   .steps, .flow { grid-template-columns: repeat(2, 1fr); }
   .node { margin-right: 0; }
@@ -425,6 +462,7 @@ td:first-child { color: var(--text); }
   .flow { gap: 14px; }
   .grid3, .asks { grid-template-columns: repeat(2, 1fr); }
   .install { grid-template-columns: 1fr; }
+  .mem-split { grid-template-columns: 1fr; }
 }
 @media (max-width: 860px) {
   .nav { display: none; }

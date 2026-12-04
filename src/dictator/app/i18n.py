@@ -1330,6 +1330,125 @@ STRINGS.update({
                                   "остановлена. Другие чаты сохраняют свою настройку. Включить?"},
 })
 
+# memory as linked notes, its graph and how it works; pinned chats
+STRINGS.update({
+    "mem.tab.notes": {"uz": "Eslatmalar", "en": "Notes", "ru": "Заметки"},
+    "mem.tab.graph": {"uz": "Graf", "en": "Graph", "ru": "Граф"},
+    "mem.tab.process": {"uz": "Qanday ishlaydi", "en": "How it works", "ru": "Как это работает"},
+    "mem.filter.pages": {"uz": "Sahifalar ([[nomlar]])", "en": "Pages ([[names]])", "ru": "Страницы ([[имена]])"},
+    "mem.filter.tags": {"uz": "Teglar", "en": "Tags", "ru": "Теги"},
+    "mem.filter.deep": {"uz": "Chuqur xotira o'rgangani", "en": "Learned by deep memory",
+                        "ru": "Выучено глубокой памятью"},
+    "mem.back": {"uz": "Orqaga", "en": "Back", "ru": "Назад"},
+    "mem.forward": {"uz": "Oldinga", "en": "Forward", "ru": "Вперёд"},
+    "mem.note.pick": {"uz": "Chapdan eslatma yoki sahifani tanlang. [[Ism]] ko'rinishida yozilgan nomlar sahifaga "
+                            "aylanadi: shu nomga tegishli hamma eslatmalar bir joyda bog'lanadi.",
+                      "en": "Pick a note or a page on the left. Names written as [[Name]] become pages: every memory "
+                            "about that name is linked in one place.",
+                      "ru": "Выберите заметку или страницу слева. Имена, записанные как [[Имя]], становятся "
+                            "страницами: все воспоминания об этом имени связаны в одном месте."},
+    "mem.note.uses": {"uz": "{n} marta ishlatilgan", "en": "used {n} times", "ru": "использовано {n} раз"},
+    "mem.note.pages": {"uz": "Sahifalar", "en": "Pages", "ru": "Страницы"},
+    "mem.note.mentioned": {"uz": "tilga olingan", "en": "mentioned", "ru": "упомянуто"},
+    "mem.note.related": {"uz": "O'xshash eslatmalar", "en": "Related notes", "ru": "Похожие заметки"},
+    "mem.page.counts": {"uz": "{links} ta havola · {mentions} ta bog'lanmagan eslatma",
+                        "en": "{links} links · {mentions} unlinked mentions",
+                        "ru": "{links} ссылок · {mentions} несвязанных упоминаний"},
+    "mem.page.deep_mentions": {"uz": "suhbatlarda {n} marta", "en": "{n} times in conversations",
+                               "ru": "{n} раз в разговорах"},
+    "mem.page.links": {"uz": "Havola qilgan eslatmalar ({n})", "en": "Linked from ({n})", "ru": "Ссылаются ({n})"},
+    "mem.page.none": {"uz": "Hali hech bir eslatma havola qilmagan.", "en": "No note links it yet.",
+                      "ru": "Пока ни одна заметка не ссылается."},
+    "mem.page.mentions": {"uz": "Bog'lanmagan eslatmalar ({n})", "en": "Unlinked mentions ({n})",
+                          "ru": "Несвязанные упоминания ({n})"},
+    "mem.page.link_it": {"uz": "Bog'lash", "en": "Link", "ru": "Связать"},
+    "mem.page.with": {"uz": "Birga uchraydi", "en": "Comes up with", "ru": "Встречается вместе с"},
+    "mem.page.learned": {"uz": "Chuqur xotira o'rgangani", "en": "What deep memory learned",
+                         "ru": "Что выучила глубокая память"},
+    "mem.link.done": {"uz": "Bog'landi.", "en": "Linked.", "ru": "Связано."},
+    "mem.edit.link_hint": {"uz": "Odam, joy yoki loyiha nomini [[Ism]] qilib yozing — eslatmalar shu nom orqali "
+                                 "bog'lanadi. [[ yozsangiz, mavjud sahifalar chiqadi. #teg — guruhlash uchun.",
+                           "en": "Write a person, place or project as [[Name]] and memories connect through it. "
+                                 "Typing [[ lists the existing pages. #tag groups notes.",
+                           "ru": "Пишите человека, место или проект как [[Имя]] — воспоминания свяжутся через "
+                                 "него. При вводе [[ появится список страниц. #тег — для группировки."},
+    "mem.graph.search": {"uz": "Grafda qidirish…", "en": "Search the graph…", "ru": "Поиск по графу…"},
+    "mem.graph.tags": {"uz": "Teglar", "en": "Tags", "ru": "Теги"},
+    "mem.graph.related": {"uz": "O'xshashlar", "en": "Related", "ru": "Похожие"},
+    "mem.graph.deep": {"uz": "Chuqur xotira", "en": "Deep memory", "ru": "Глубокая память"},
+    "mem.graph.orphans": {"uz": "Yolg'iz eslatmalar", "en": "Lone notes", "ru": "Одиночные заметки"},
+    "mem.graph.fit": {"uz": "Moslash", "en": "Fit", "ru": "Вписать"},
+    "mem.graph.window": {"uz": "Alohida oynada", "en": "Open in a window", "ru": "В отдельном окне"},
+    "mem.graph.empty": {"uz": "Graf hozircha bo'sh. Eslatma qo'shing yoki agent bilan suhbatlashing — [[Ism]] "
+                              "bilan yozilgan nomlar bu yerda bog'lanadi.",
+                        "en": "The graph is empty for now. Add a note or talk to the agent — names written as "
+                              "[[Name]] connect here.",
+                        "ru": "Граф пока пуст. Добавьте заметку или поговорите с агентом — имена, записанные как "
+                              "[[Имя]], свяжутся здесь."},
+    "mem.graph.hint": {"uz": "g'ildirak — kattalashtirish, sudrash — siljitish, ikki marta bosish — ochish",
+                       "en": "wheel zooms, drag moves, double-click opens",
+                       "ru": "колесо — масштаб, перетаскивание — сдвиг, двойной щелчок — открыть"},
+    "mem.graph.stats": {"uz": "{notes} eslatma · {pages} sahifa · {links} bog'lanish",
+                        "en": "{notes} notes · {pages} pages · {links} links",
+                        "ru": "{notes} заметок · {pages} страниц · {links} связей"},
+    "mem.graph.degree": {"uz": "{n} ta bog'lanish", "en": "{n} connections", "ru": "{n} связей"},
+    "mem.graph.open": {"uz": "Ochish", "en": "Open", "ru": "Открыть"},
+    "mem.legend.page": {"uz": "Sahifa", "en": "Page", "ru": "Страница"},
+    "mem.legend.note": {"uz": "Eslatma", "en": "Note", "ru": "Заметка"},
+    "mem.legend.tag": {"uz": "Teg", "en": "Tag", "ru": "Тег"},
+    "mem.flow.explain": {"uz": "Har bir xabarda Dictator xotiradan mos eslatmalarni topib agentga qo'shadi, ular bilan "
+                               "[[havola]] orqali bog'langanlarini ham. Suhbatlar chuqur xotiraga yuboriladi: u odamlar, "
+                               "joylar va voqealarni o'zi ajratib, bog'laydi. Har kuni agent xotirani ko'rib chiqib "
+                               "yangilaydi. Quyida bularning hammasi jonli ko'rinadi.",
+                         "en": "With every message Dictator finds the memories that fit and adds them for the agent, "
+                               "along with the ones [[linked]] to them. Conversations go to deep memory, which picks "
+                               "out people, places and events and connects them on its own. Every day the agent "
+                               "reviews the memory. All of it shows live below.",
+                         "ru": "С каждым сообщением Dictator находит подходящие воспоминания и добавляет их агенту — "
+                               "вместе со [[связанными]] с ними. Разговоры уходят в глубокую память: она сама выделяет "
+                               "людей, места и события и связывает их. Каждый день агент пересматривает память. Всё "
+                               "это видно ниже вживую."},
+    "mem.flow.chats": {"uz": "Suhbatlar", "en": "Conversations", "ru": "Разговоры"},
+    "mem.flow.chats.detail": {"uz": "saqlangan xabar va javoblar", "en": "messages and replies kept",
+                              "ru": "сохранённых сообщений и ответов"},
+    "mem.flow.notes": {"uz": "Eslatmalar", "en": "Notes", "ru": "Заметки"},
+    "mem.flow.notes.detail": {"uz": "{pages} sahifa · {links} bog'lanish", "en": "{pages} pages · {links} links",
+                              "ru": "{pages} страниц · {links} связей"},
+    "mem.flow.index": {"uz": "Ma'no indeksi", "en": "Meaning index", "ru": "Смысловой индекс"},
+    "mem.flow.index.on": {"uz": "vektor · {model}", "en": "vectors · {model}", "ru": "векторов · {model}"},
+    "mem.flow.index.off": {"uz": "o'chiq — so'zlar bo'yicha qidiradi", "en": "off — searches by words",
+                           "ru": "выключен — поиск по словам"},
+    "mem.flow.deep": {"uz": "Chuqur xotira", "en": "Deep memory", "ru": "Глубокая память"},
+    "mem.flow.deep.on": {"uz": "{facts} fakt · {observations} kuzatuv · navbatda {pending}",
+                         "en": "{facts} facts · {observations} observations · {pending} queued",
+                         "ru": "{facts} фактов · {observations} наблюдений · в очереди {pending}"},
+    "mem.flow.deep.off": {"uz": "ishlamayapti", "en": "not running", "ru": "не работает"},
+    "mem.flow.recall": {"uz": "Chatga eslash", "en": "Recall into chats", "ru": "Вспоминание в чатах"},
+    "mem.flow.recall.detail": {"uz": "{hits} tasida topdi · o'rtacha {ms} ms", "en": "found something {hits} times · "
+                               "{ms} ms on average", "ru": "нашла что-то {hits} раз · в среднем {ms} мс"},
+    "mem.activity": {"uz": "Jonli jarayon", "en": "Live activity", "ru": "Активность"},
+    "mem.activity.empty": {"uz": "Hali hech narsa bo'lmadi. Chatda yozing — xotira nimani eslaganini shu yerda "
+                                 "ko'rasiz.",
+                           "en": "Nothing yet. Write in a chat — what memory recalls shows up here.",
+                           "ru": "Пока ничего. Напишите в чате — здесь будет видно, что вспомнила память."},
+    "mem.act.recall": {"uz": "Eslandi: {n} ta eslatma qo'shildi · {ms} ms", "en": "Recalled: {n} added · {ms} ms",
+                       "ru": "Вспомнила: добавлено {n} · {ms} мс"},
+    "mem.act.recall_none": {"uz": "Eslash: mos eslatma yo'q · {ms} ms", "en": "Recall: nothing fit · {ms} ms",
+                            "ru": "Вспоминание: ничего не подошло · {ms} мс"},
+    "mem.act.save": {"uz": "Saqlandi", "en": "Saved", "ru": "Сохранено"},
+    "mem.act.forget": {"uz": "Unutildi", "en": "Forgotten", "ru": "Забыто"},
+    "mem.act.sync": {"uz": "Chuqur xotiraga yuborildi", "en": "Sent to deep memory", "ru": "Отправлено в глубокую "
+                     "память"},
+    "mem.act.sync_turns": {"uz": "Chuqur xotiraga {n} ta xabar-javob yuborildi", "en": "Sent {n} conversation "
+                           "turns to deep memory", "ru": "В глубокую память отправлено {n} реплик"},
+    "mem.act.review": {"uz": "Ko'rib chiqish", "en": "Review", "ru": "Пересмотр"},
+    "mem.act.deep": {"uz": "Chuqur xotira", "en": "Deep memory", "ru": "Глубокая память"},
+    "mem.act.index": {"uz": "Ma'no indeksi", "en": "Meaning index", "ru": "Смысловой индекс"},
+    "mem.act.info": {"uz": "Xotira", "en": "Memory", "ru": "Память"},
+    "chat.pin": {"uz": "Tepaga qadash", "en": "Pin to top", "ru": "Закрепить"},
+    "chat.unpin": {"uz": "Qadashni olish", "en": "Unpin", "ru": "Открепить"},
+})
+
 _lang = "uz"
 
 

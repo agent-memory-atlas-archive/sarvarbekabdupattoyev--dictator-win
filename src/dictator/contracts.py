@@ -89,6 +89,24 @@ class TelegramExecutor(Protocol):
 # Harness tool services (served to the agent as MCP servers through harness_mcp.py)
 # ---------------------------------------------------------------------------
 
+# Session keys whose turn in progress is a /plan turn (research and plan only). The turn pipeline marks a session
+# for the length of such a turn; every ToolContext made for that session meanwhile, wherever it is made (the proxy
+# builds them from the session key), comes with plan=True, so tools that change things refuse to run.
+_PLAN_TURNS: set[str] = set()
+
+
+def begin_plan_turn(session_key: str) -> None:
+    _PLAN_TURNS.add(session_key)
+
+
+def end_plan_turn(session_key: str) -> None:
+    _PLAN_TURNS.discard(session_key)
+
+
+def in_plan_turn(session_key: str) -> bool:
+    return bool(session_key) and session_key in _PLAN_TURNS
+
+
 @dataclass
 class ToolContext:
     chat: str | None = None           # chat whose turn made the call (from the session key)
@@ -98,6 +116,11 @@ class ToolContext:
     said: str = ""                    # the user's own words this turn
     source: str = "chat"              # chat | hook | watch | schedule | task
     acting: bool = False              # a run of a watch the user set to act is in progress here (proxy guard)
+    plan: bool = False                # a /plan turn is running in this session: read-only, writes are refused
+
+    def __post_init__(self) -> None:
+        if not self.plan and in_plan_turn(self.session_key):
+            self.plan = True
 
 
 @dataclass

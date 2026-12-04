@@ -81,7 +81,7 @@ def provider(provider_id: str, base_url: str = "") -> Provider:
 
 
 def key_account(provider_id: str) -> str:
-    """Secret name of a provider's key (`llm-<provider>`; the legacy single `llm` is read as fallback)."""
+    """Secret name of a provider's key (`llm-<provider>`; the shared `llm`: ProxyServer.adopt_legacy_key)."""
     return f"llm-{provider_id}"
 
 

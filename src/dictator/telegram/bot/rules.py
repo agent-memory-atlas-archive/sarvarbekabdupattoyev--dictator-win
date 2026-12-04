@@ -293,7 +293,8 @@ def _classify_group(message: dict[str, Any], chat: dict[str, Any], chat_id: int,
 
 
 def agent_chat(chat_id: int) -> int:
-    """Group/user id -> the agent's peer id (§16)."""
+    """Group/user id -> Telegram for macOS's encoded peer id (§16). Not for prompts on Windows: Telethon reads this
+    number as a user id, so the group commands name the chat by its Bot API id instead (extras._prompt)."""
     if chat_id > 0:
         ns, ident = 0, chat_id
     elif chat_id < -10**12:

@@ -64,6 +64,7 @@ class KeptAnswer:
     created: float
     sent: bool = False
     saved: bool = False
+    sending: bool = False
 
 
 async def _collect(runner: TelegramBotRunner, chat: str, text: str, on_text: Any = None,
@@ -103,7 +104,9 @@ async def _collect(runner: TelegramBotRunner, chat: str, text: str, on_text: Any
 # ---------------------------------------------------------------------------
 
 def _prompt(cmd: rules.GroupCommand) -> str:
-    peer = rules.agent_chat(cmd.chat)
+    # The Bot API id (-100… supergroups, -… basic groups) is the form the agent's Telegram tools resolve (Telethon's
+    # marked peer id). Upstream's agentChat() encoding is for Telegram for macOS and reads as a user id here.
+    peer = cmd.chat
     where = (f"[The user asked from the Telegram group with chat id {peer} using an ephemeral bot command; only the "
              f"user sees this answer. You may read that chat's recent messages with the Telegram tools.]")
     if cmd.kind == "tldr":
@@ -243,26 +246,46 @@ async def group_callback(runner: TelegramBotRunner, callback: dict[str, Any]) ->
         store.pop(token, None)
         await runner.safe(api.answer_callback(cid, runner.tr("answer_gone")))
         return True
-    target = {"chat_id": kept.chat, "receiver_user_id": kept.owner_user, "ephemeral_message_id": kept.ephemeral}
     if parts[1] == "k":
         kept.saved = True
         await runner.send_owner("", fmt.render(runner.tr("saved_from", title=kept.title, answer=kept.text)))
         await runner.safe(api.answer_callback(cid, runner.tr("saved_toast")))
-    else:
-        await runner.safe(api.answer_callback(cid, "Sending. If Dictator asks, confirm in the bot chat or on the "
-                                                   "computer."))
-        try:
-            args: dict[str, Any] = {"chat": str(kept.chat), "text": kept.text}
-            if kept.thread is not None:
-                args["topic"] = kept.thread
-            await runner.harness.telegram.call("send_message", args)  # type: ignore[union-attr]
-            kept.sent = True
-        except Exception as e:  # noqa: BLE001
-            await runner.send_owner(f"The answer wasn't sent to the group: {e}")
+        await _refresh_markup(runner, token, kept)
+        return True
+    if kept.sending:
+        await runner.safe(api.answer_callback(cid, "Already sending."))
+        return True
+    kept.sending = True
+    await runner.safe(api.answer_callback(cid, "Sending. If Dictator asks, confirm in the bot chat or on the "
+                                               "computer."))
+    # The send may wait up to 170 s for the owner's approval, and that ✅ arrives through this very poll loop: run it
+    # in the background so polling goes on.
+    runner._spawn(_send_kept(runner, token, kept))
+    return True
+
+
+async def _send_kept(runner: TelegramBotRunner, token: str, kept: KeptAnswer) -> None:
+    try:
+        args: dict[str, Any] = {"chat": str(kept.chat), "text": kept.text}
+        if kept.thread is not None:
+            args["topic"] = kept.thread
+        await runner.harness.telegram.call("send_message", args)  # type: ignore[union-attr]
+        kept.sent = True
+    except Exception as e:  # noqa: BLE001
+        await runner.send_owner(f"The answer wasn't sent to the group: {e}")
+    finally:
+        kept.sending = False
+    await _refresh_markup(runner, token, kept)
+
+
+async def _refresh_markup(runner: TelegramBotRunner, token: str, kept: KeptAnswer) -> None:
+    api = runner.api
+    if api is None:
+        return
+    target = {"chat_id": kept.chat, "receiver_user_id": kept.owner_user, "ephemeral_message_id": kept.ephemeral}
     markup = _answer_markup(runner, token, sent="✓ Sent" if kept.sent else None,
                             saved=runner.tr("saved_button") if kept.saved else None)
     await runner.safe(api.call("editEphemeralMessageReplyMarkup", {**target, "reply_markup": markup}, timeout=10))
-    return True
 
 
 # ---------------------------------------------------------------------------

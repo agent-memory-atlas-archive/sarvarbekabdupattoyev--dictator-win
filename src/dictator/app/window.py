@@ -6,6 +6,7 @@ The ☰ button slides in a drawer with night mode, language, start/stop and "abo
 """
 from __future__ import annotations
 
+import asyncio
 import base64
 import mimetypes
 import os
@@ -19,11 +20,11 @@ from PySide6.QtCore import (
     QEvent,
     QModelIndex,
     QPoint,
-    QPropertyAnimation,
     QRectF,
     QSize,
     Qt,
     QTimer,
+    QVariantAnimation,
 )
 from PySide6.QtGui import QColor, QFont, QFontMetrics, QKeySequence, QPainter, QPaintEvent, QShortcut
 from PySide6.QtWidgets import (
@@ -60,6 +61,7 @@ from PySide6.QtWidgets import (
 
 from ..contracts import BOT_CHAT, LOCAL_CHAT
 from ..core.harness import Harness
+from ..core.jsonstore import atomic_write_json, load_json
 from . import icons, theme
 from .bridge import Bridge
 from .chat_controls import ChatBypassButton, ChatModelButton
@@ -269,7 +271,7 @@ class TopBar(QWidget):
             self.back = tool_button("back", tr("guide.back"), 22, 40)
             self.back.clicked.connect(back)
             QShortcut(QKeySequence("Alt+Left"), self.back, activated=back)
-            theme.signals.changed.connect(lambda _c: alive(self) and recolor(self.back))
+            theme.on_change(self, lambda _c: alive(self) and recolor(self.back))
             lay.addWidget(self.back)
         color, glyph = PAGE_LOOK.get(key, ("blue", "info"))
         self.avatar = Avatar(color, glyph, "D" if not glyph else "", 40)
@@ -358,17 +360,21 @@ class ChatPage(QWidget):
 
     def __init__(self, h: Harness, bridge: Bridge, chat: str = LOCAL_CHAT,
                  on_activity: Callable[[], None] | None = None, on_new: Callable[[], None] | None = None,
-                 on_delete: Callable[[], None] | None = None):
+                 on_delete: Callable[[], None] | None = None, on_pin: Callable[[], None] | None = None,
+                 is_pinned: Callable[[], bool] | None = None):
         super().__init__()
         self.h, self.bridge, self.chat = h, bridge, chat
         self.on_activity = on_activity or (lambda: None)
         self.on_new = on_new
         self.on_delete = on_delete
+        self.on_pin = on_pin
+        self.is_pinned = is_pinned or (lambda: False)
         self.messages: list[dict] = []
         self.live = ""
         self.progress = ""
         self.busy = False
         self.attachments: list[dict] = []
+        self.turn_over: asyncio.Event | None = None   # set on the harness loop when this page's turn has ended
         self.setAcceptDrops(True)
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
@@ -378,8 +384,11 @@ class ChatPage(QWidget):
         menu = QMenu(self)
         self.new_action = menu.addAction(tr("btn.new_chat"), self.new_chat)
         self.attach_action = menu.addAction(tr("btn.attach"), self.attach)
+        self.pin_action = menu.addAction(tr("chat.pin"), lambda: self.on_pin and self.on_pin())
+        self.pin_action.setVisible(on_pin is not None)
         self.delete_action = menu.addAction(tr("chat.delete"), lambda: self.on_delete and self.on_delete())
         self.delete_action.setVisible(on_delete is not None)
+        menu.aboutToShow.connect(self._pin_look)
         self.more.setMenu(menu)
         self.more.setPopupMode(self.more.ToolButtonPopupMode.InstantPopup)
         # this chat's own settings: its model and its bypass permissions (core.chat_settings)
@@ -416,8 +425,8 @@ class ChatPage(QWidget):
             self.messages = hist.messages(chat)[-100:]
         self.view.set_messages(self.messages)
         self.top.title.setText(self.title())
-        bridge.status_changed.connect(lambda _st: self.show_header())
-        theme.signals.changed.connect(lambda _c: (self._menu_icons(), self.show_header()))
+        bridge.status_changed.connect(self._status_changed)    # a bound slot: dropped when the page is deleted
+        theme.on_change(self, lambda _c: (self._menu_icons(), self.show_header()))
         # a /model or /bypass command (here, in the bot, from another app) changes the header too
         self._unwatch = h.chat_settings.on_change(
             lambda changed: changed in (self.chat, "*") and bridge.ui(lambda: alive(self) and self.show_header()))
@@ -429,20 +438,38 @@ class ChatPage(QWidget):
         super().showEvent(e)
         self.show_header()
 
+    def _status_changed(self, _status: object) -> None:
+        if self.isVisible():                      # a hidden page refreshes in showEvent
+            self.show_header()
+
+    def _pin_look(self) -> None:
+        pinned = self.is_pinned()
+        self.pin_action.setText(tr("chat.unpin" if pinned else "chat.pin"))
+        self.pin_action.setIcon(icons.icon("unpin" if pinned else "pin", theme.current().muted, 20))
+
     def _menu_icons(self) -> None:
         c = theme.current()
         self.new_action.setIcon(icons.icon("edit", c.muted, 20))
         self.attach_action.setIcon(icons.icon("attach", c.muted, 20))
         self.delete_action.setIcon(icons.icon("trash", c.danger, 20))
+        self._pin_look()
         recolor(self.more)
         if self.banner is not None:
             self.banner.setStyleSheet(f"#SourceBanner {{ background: {c.accent_soft}; color: {c.text}; "
                                       f"border-bottom: 1px solid {c.divider}; padding: 8px 16px; }}")
 
     def reload(self, messages: list[dict]) -> None:
-        """The conversation went on elsewhere (the bot, another app): show the saved history again."""
-        self.messages = messages[-100:]
-        self.view.set_messages(self.messages)
+        """The conversation went on elsewhere (the bot, another app): add what's new at the end. Only a rewritten
+        history (cleared, edited) is shown again from scratch: that re-parses every bubble and loses the reader's
+        place, which took most of a second on every bot message."""
+        new = appended(self.messages, messages)
+        if new is None:
+            self.messages = messages[-100:]
+            self.view.set_messages(self.messages)
+            return
+        for m in new:
+            self.messages.append(m)
+            self.view.add(m, scroll=False)
 
     def show_header(self) -> None:
         self.model_button.refresh()
@@ -556,11 +583,15 @@ class ChatPage(QWidget):
         self.view.set_live("")
         self.show_header()
         self.on_activity()
-        self.bridge.run_async(self._consume(text, files), self._done)
+        self.turn_over = asyncio.Event()
+        self.bridge.run_async(self._consume(text, files, self.turn_over), self._done)
 
-    async def _consume(self, text: str, files: list[dict]) -> None:
-        async for line in self.h.turns.message(self.chat, text, files=files or None):
-            self.bridge.ui(lambda line=line: alive(self) and self._line(line))
+    async def _consume(self, text: str, files: list[dict], over: asyncio.Event) -> None:
+        try:
+            async for line in self.h.turns.message(self.chat, text, files=files or None):
+                self.bridge.ui(lambda line=line: alive(self) and self._line(line))
+        finally:
+            over.set()
 
     def _done(self, result: object) -> None:
         """The turn ended; a failure that never reached the stream (agent gone, loop stopped) shows as a reply."""
@@ -668,7 +699,7 @@ class AgentPage(QWidget):
         self.bypass.toggled.connect(self._bypass_toggled)
         byl.addWidget(self.bypass)
         lay.addWidget(bypass_box)
-        theme.signals.changed.connect(lambda _c: self._bypass_sync())
+        theme.on_change(self, lambda _c: self._bypass_sync())
         lay.addStretch()
 
     def _bypass_toggled(self, on: bool) -> None:
@@ -733,7 +764,7 @@ class SecretsPage(QWidget):
         row.addWidget(add)
         bl.addLayout(row)
         lay.addWidget(box, 1)
-        theme.signals.changed.connect(lambda _c: self.refresh())
+        theme.on_change(self, lambda _c: self.refresh())
         self.refresh()
 
     def refresh(self) -> None:
@@ -986,7 +1017,7 @@ class ChatList(QListWidget):
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.setVerticalScrollMode(QListWidget.ScrollMode.ScrollPerPixel)
         self.setSpacing(0)
-        theme.signals.changed.connect(lambda _c: self.viewport().update())
+        theme.on_change(self, lambda _c: self.viewport().update())
 
 
 class SidePanel(QFrame):
@@ -1018,7 +1049,7 @@ class SidePanel(QFrame):
         bottom.setContentsMargins(12, 8, 12, 12)
         bottom.addWidget(self.update_btn)
         lay.addLayout(bottom)
-        theme.signals.changed.connect(lambda _c: self._icons())
+        theme.on_change(self, lambda _c: self._icons())
 
     def _icons(self) -> None:
         recolor(self.menu_btn)
@@ -1037,17 +1068,23 @@ class DrawerRow(QPushButton):
         self.setIconSize(QSize(22, 22))
         self.setMinimumHeight(44)
         self.restyle()
-        theme.signals.changed.connect(lambda _c: self.restyle())
+        theme.on_change(self, lambda _c: self.restyle())
 
     def restyle(self) -> None:
         c = theme.current()
         self.setIcon(icons.icon(self.glyph, c.muted, 22))
         self.setStyleSheet(f"QPushButton {{ text-align: left; color: {c.text}; font-weight: 600; padding: 8px 20px; "
-                           f"border-radius: 0; }} QPushButton:hover {{ background: {c.hover}; }}")
+                           f"border: none; border-radius: 0; }} QPushButton:hover {{ background: {c.hover}; }}"
+                           f"QPushButton[focusVisible=\"true\"] {{ background: {c.hover}; border: none; "
+                           f"border-left: 3px solid {c.accent}; padding-left: 17px; }}")
 
 
 class Drawer(QWidget):
-    """Slide-in menu over the window with a dimmed backdrop; a click outside or Esc closes it."""
+    """Slide-in menu over the window with a dimmed backdrop; a click outside or Esc closes it. It slides in over
+    200 ms (ease-out) and back out over 150 ms (ease-in) while the backdrop fades; with Windows animations off it
+    just appears and goes."""
+
+    OPEN_MS, CLOSE_MS = 200, 150
 
     WIDTH = 300
 
@@ -1078,11 +1115,12 @@ class Drawer(QWidget):
         sep.setObjectName("Sep")
         self.lay.addWidget(sep)
         self.lay.addSpacing(6)
-        self._anim = QPropertyAnimation(self.panel, b"pos", self)
-        self._anim.setDuration(180)
-        self._anim.setEasingCurve(QEasingCurve.Type.OutCubic)
-        self._shade = 0.0
-        theme.signals.changed.connect(lambda _c: self._restyle())
+        self._anim = QVariantAnimation(self)
+        self._anim.valueChanged.connect(self._step)
+        self._anim.finished.connect(self._settled)
+        self._shade = 0.0                                  # 0 = closed, 1 = open: panel offset and backdrop alpha
+        self.closing = False
+        theme.on_change(self, lambda _c: self._restyle())
         self._restyle()
 
     def _restyle(self) -> None:
@@ -1098,28 +1136,46 @@ class Drawer(QWidget):
         foot.setContentsMargins(20, 0, 20, 0)
         self.lay.addWidget(foot)
 
+    def _step(self, value) -> None:
+        self._shade = float(value)
+        self.panel.move(round(-self.WIDTH * (1.0 - self._shade)), 0)
+        self.update()
+
+    def _settled(self) -> None:
+        if self.closing:
+            self.closing = False
+            self.hide()
+
+    def _slide(self, to: float, ms: int, curve: QEasingCurve.Type) -> None:
+        self._anim.stop()
+        if theme.reduced_motion():
+            self._step(to)
+            self._settled()
+            return
+        self._anim.setDuration(ms)
+        self._anim.setEasingCurve(curve)
+        self._anim.setStartValue(self._shade)
+        self._anim.setEndValue(to)
+        self._anim.start()
+
     def open(self) -> None:
+        if not self.isVisible():
+            self._step(0.0)
+        self.closing = False
         self.setGeometry(self.parentWidget().rect())
         self.panel.setFixedHeight(self.height())
         self.show()
         self.raise_()
-        self._anim.stop()
-        if theme.reduced_motion():
-            self.panel.move(0, 0)
-        else:
-            self.panel.move(-self.WIDTH, 0)
-            self._anim.setStartValue(QPoint(-self.WIDTH, 0))
-            self._anim.setEndValue(QPoint(0, 0))
-            self._anim.start()
+        self._slide(1.0, self.OPEN_MS, QEasingCurve.Type.OutCubic)
         self.setFocus(Qt.FocusReason.PopupFocusReason)
 
     def close_drawer(self) -> None:
-        if not self.isVisible():
+        if not self.isVisible() or self.closing:
             return
-        self._anim.stop()
-        self.hide()
+        self.closing = True
         if self.trigger is not None and self.trigger.isVisible():
             self.trigger.setFocus(Qt.FocusReason.PopupFocusReason)
+        self._slide(0.0, self.CLOSE_MS, QEasingCurve.Type.InCubic)
 
     def _focusable(self) -> list[QWidget]:
         return [w for w in self.panel.findChildren(QWidget)
@@ -1136,7 +1192,7 @@ class Drawer(QWidget):
 
     def paintEvent(self, _e: QPaintEvent) -> None:  # noqa: N802
         p = QPainter(self)
-        p.fillRect(self.rect(), QColor(0, 0, 0, 90))
+        p.fillRect(self.rect(), QColor(0, 0, 0, round(90 * self._shade)))
         p.end()
 
     def mousePressEvent(self, e) -> None:  # noqa: N802
@@ -1171,7 +1227,7 @@ class ToggleRow(QWidget):
         self.box.setChecked(checked)
         self.box.toggled.connect(on_toggle)
         lay.addWidget(self.box)
-        theme.signals.changed.connect(lambda _c: self._icon())
+        theme.on_change(self, lambda _c: self._icon())
         self._icon()
 
     def _icon(self) -> None:
@@ -1187,8 +1243,9 @@ class ToggleRow(QWidget):
 
 class MainWindow(QMainWindow):
     """Conversations on the left — desktop chats, the Telegram bot chat and chats from other apps, newest first —
-    under the pinned "Scheduled tasks" and "Activity" rows. Every setting lives in Settings (☰ → Settings), which
-    also runs the step-by-step setup guide."""
+    under the pinned "Scheduled tasks" and "Activity" rows. Any chat can be pinned too: pinned chats sit right under
+    those rows, newest pin first, and stay there whatever comes in. Every setting lives in Settings (☰ → Settings),
+    which also runs the step-by-step setup guide."""
 
     PINNED = ("schedules", "activity")
     SETTINGS = ("settings", "home", "model", "agent", "telegram", "bot", "dictation", "windows", "memory", "secrets",
@@ -1234,6 +1291,7 @@ class MainWindow(QMainWindow):
         self._saved: dict[str, list[dict]] = {}       # history of chats not opened yet (read once, not every tick)
         self._mtimes: dict[str, float] = {}           # chat id -> its history file's mtime (talks that go on elsewhere)
         self.history = h.components.get("history")
+        self.pins: list[str] = self._load_pins()      # pinned chats, top first (pinned-chats.json)
         pinned: list[tuple[str, str, QWidget]] = [
             ("schedules", tr("page.schedules"), _schedules_page(h, bridge, self)),
             ("activity", tr("page.activity"), ActivityPage(h, bridge)),
@@ -1267,6 +1325,9 @@ class MainWindow(QMainWindow):
         self._mtimes = self._scan_chats()
         for chat in reversed(self._saved_chats() or [LOCAL_CHAT]):
             self._insert_chat(chat)
+        if any("chat:" + c not in self.keys for c in self.pins):   # a pinned chat's history is gone
+            self.pins = [c for c in self.pins if "chat:" + c in self.keys]
+            self._save_pins()
         self.nav.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.nav.customContextMenuRequested.connect(self._row_menu)
         self.nav.currentRowChanged.connect(self._row_changed)
@@ -1282,7 +1343,7 @@ class MainWindow(QMainWindow):
                   context=Qt.ShortcutContext.WidgetShortcut)
         bridge.status_changed.connect(lambda _st: self.refresh_rows())
         bridge.journal_line.connect(self._journal)
-        theme.signals.changed.connect(lambda c: theme.dark_title_bar(self, c.night))
+        theme.on_change(self, lambda c: theme.dark_title_bar(self, c.night))
         h.deliverers.append(self._deliver)
         self._timer = QTimer(self, interval=3000)
         self._timer.timeout.connect(self._tick)
@@ -1302,17 +1363,19 @@ class MainWindow(QMainWindow):
         return [k[5:] for k in self.keys if k.startswith("chat:")]
 
     def _newest_chat(self) -> str:
-        """The newest desktop chat (a new one when only bot or app chats are left)."""
+        """The newest desktop chat by its last message, pinned or not (a new one when only bot or app chats are
+        left). Rows of equal age keep their order, so it is the top one of those."""
         local = [c for c in self.chat_ids() if chat_source(c) == "desktop"]
         if local:
-            return local[0]
+            return max(local, key=self._last_at)
         chat = f"local-{int(time.time() * 1000)}"
         self._insert_chat(chat)
         return chat
 
     def _insert_chat(self, chat: str, row: int | None = None) -> None:
-        """A row (newest first, under the pinned pages) and an empty holder; the page is built when first opened."""
-        row = len(self.PINNED) if row is None else row
+        """A row (newest first, under the pinned pages and chats) and an empty holder; the page is built when first
+        opened."""
+        row = self._slot(chat) if row is None else row
         holder = QWidget()
         QVBoxLayout(holder).setContentsMargins(0, 0, 0, 0)
         self.holders[chat] = holder
@@ -1327,7 +1390,8 @@ class MainWindow(QMainWindow):
         page = self.pages.get(chat)
         if page is None:
             page = ChatPage(self.h, self.bridge, chat, on_activity=lambda c=chat: self._chat_activity(c),
-                            on_new=self.new_chat, on_delete=lambda c=chat: self.delete_chat(c))
+                            on_new=self.new_chat, on_delete=lambda c=chat: self.delete_chat(c),
+                            on_pin=lambda c=chat: self.toggle_pin(c), is_pinned=lambda c=chat: c in self.pins)
             self.pages[chat] = page
             self.holders[chat].layout().addWidget(page)
         return page
@@ -1419,10 +1483,9 @@ class MainWindow(QMainWindow):
         if key not in self.keys:
             return
         page = self.pages.pop(chat, None)
-        if page is not None and page.busy and self.h.turns is not None:
-            self.bridge.run_async(self.h.turns.cancel(chat))
+        over = page.turn_over if page is not None and page.busy else None
         if self.h.turns is not None:
-            self.bridge.run_async(self._forget(chat))
+            self.bridge.run_async(self._forget(chat, over))
         elif self.history:
             self.history.delete(chat)
         try:
@@ -1444,6 +1507,9 @@ class MainWindow(QMainWindow):
             page.deleteLater()
         self.unread.pop(chat, None)
         self._saved.pop(chat, None)
+        if chat in self.pins:
+            self.pins.remove(chat)
+            self._save_pins()
         mtime = self._file_mtime(chat)                    # only a later change (a new bot message) brings it back
         if mtime is not None:
             self._mtimes[chat] = mtime
@@ -1462,27 +1528,98 @@ class MainWindow(QMainWindow):
         self.nav.blockSignals(False)
         self._row_changed(target)
 
-    async def _forget(self, chat: str) -> None:
+    async def _forget(self, chat: str, over: asyncio.Event | None = None) -> None:
+        """Delete a chat's conversation. A running turn is stopped first and waited for: a stopped turn saves its
+        partial reply, and saving it after the delete wrote the file again and brought the chat back."""
+        if over is not None:
+            await self.h.turns.cancel(chat)
+            try:
+                await asyncio.wait_for(over.wait(), 15)
+            except asyncio.TimeoutError:
+                self.h.log("chat", f"the turn in {chat} didn't stop in time; deleting anyway")
         await self.h.turns.reset(chat)
         if self.history:
             self.history.delete(chat)
 
     def _move_to_top(self, chat: str) -> None:
-        top = len(self.PINNED)
-        row = self.keys.index("chat:" + chat)
-        if row == top:
+        """New activity lifts a chat to the top of the unpinned ones; a pinned chat keeps its place."""
+        if chat not in self.pins:
+            self._move_row(self.keys.index("chat:" + chat), self._slot(chat))
+
+    def _move_row(self, row: int, to: int) -> None:
+        """Move a chat-list row (to = its index once taken out), keeping the selection where it was."""
+        if row == to:
             return
         current = self.keys[self.nav.currentRow()] if self.nav.currentRow() >= 0 else ""
         self.nav.blockSignals(True)
         item = self.nav.takeItem(row)
-        self.nav.insertItem(top, item)
-        self.keys.insert(top, self.keys.pop(row))
+        self.nav.insertItem(to, item)
+        self.keys.insert(to, self.keys.pop(row))
         if current:
             self.nav.setCurrentRow(self.keys.index(current))
         else:
             self.nav.setCurrentRow(-1)
             self.nav.clearSelection()
         self.nav.blockSignals(False)
+
+    # pins -----------------------------------------------------------------------------------------------------------
+    def _pins_file(self) -> Path:
+        return self.h.paths.state_file("pinned-chats.json")
+
+    def _load_pins(self) -> list[str]:
+        try:
+            raw = load_json(self._pins_file(), list)
+        except OSError:
+            return []
+        if not isinstance(raw, list):
+            return []
+        return list(dict.fromkeys(c for c in raw if isinstance(c, str) and c))
+
+    def _save_pins(self) -> None:
+        try:
+            atomic_write_json(self._pins_file(), self.pins, sort_keys=False)
+        except OSError as e:
+            self.h.log("chat", f"couldn't save the pinned chats: {e}")
+
+    def _slot(self, chat: str) -> int:
+        """Where a chat's row belongs: a pinned chat in pin order under the pinned pages, any other chat at the top
+        of the unpinned ones. Counted without the chat's own row, so it is also the target of _move_row."""
+        base = len(self.PINNED)
+        pins = self.pins[:self.pins.index(chat)] if chat in self.pins else self.pins
+        return base + sum(1 for c in pins if c != chat and "chat:" + c in self.keys)
+
+    def _last_at(self, chat: str) -> float:
+        """When a chat last had a message; an empty new chat counts from when it was made (local-<ms>)."""
+        msgs = self._messages(chat)
+        if msgs and msgs[-1].get("at"):
+            return float(msgs[-1]["at"])
+        made = chat.removeprefix("local-")
+        if not msgs and made.isdigit() and len(made) >= 12:
+            return int(made) / 1000
+        return float(self._mtimes.get(chat) or 0)
+
+    def pin_chat(self, chat: str, pinned: bool = True) -> None:
+        """Pin a chat on top of the others (the newest pin first), or put it back among them by its last message."""
+        key = "chat:" + chat
+        if key not in self.keys or pinned == (chat in self.pins):
+            return
+        row = self.keys.index(key)
+        if pinned:
+            self.pins.insert(0, chat)
+            to = self._slot(chat)
+        else:
+            self.pins.remove(chat)
+            at = self._last_at(chat)
+            rest = [k for k in self.keys if k != key]
+            to = self._slot(chat)
+            while to < len(rest) and rest[to].startswith("chat:") and self._last_at(rest[to][5:]) > at:
+                to += 1
+        self._save_pins()
+        self._move_row(row, to)
+        self.refresh_rows()
+
+    def toggle_pin(self, chat: str) -> None:
+        self.pin_chat(chat, chat not in self.pins)
 
     def _chat_activity(self, chat: str) -> None:
         if chat not in self.holders:
@@ -1538,9 +1675,13 @@ class MainWindow(QMainWindow):
         if not key.startswith("chat:"):
             return
         c = theme.current()
+        chat = key[5:]
+        pinned = chat in self.pins
         menu = QMenu(self)
         menu.addAction(icons.icon("edit", c.muted, 20), tr("btn.new_chat"), self.new_chat)
-        menu.addAction(icons.icon("trash", c.danger, 20), tr("chat.delete"), lambda: self.delete_chat(key[5:]))
+        menu.addAction(icons.icon("unpin" if pinned else "pin", c.muted, 20),
+                       tr("chat.unpin" if pinned else "chat.pin"), lambda: self.pin_chat(chat, not pinned))
+        menu.addAction(icons.icon("trash", c.danger, 20), tr("chat.delete"), lambda: self.delete_chat(chat))
         menu.exec(self.nav.viewport().mapToGlobal(pos))
 
     # drawer ---------------------------------------------------------------------------------------------------------
@@ -1550,6 +1691,7 @@ class MainWindow(QMainWindow):
         for glyph, text, action in (
             ("edit", tr("btn.new_chat"), self.new_chat),
             ("clock", tr("page.schedules"), lambda: self.show_page("schedules")),
+            (PAGE_LOOK["memory"][1], tr("page.memory"), lambda: self.show_page("memory")),
             ("settings", tr("page.settings"), lambda: self.show_page("settings")),
         ):
             row = DrawerRow(glyph, text)
@@ -1560,7 +1702,7 @@ class MainWindow(QMainWindow):
         d.add_row(self.power_row)
         self.night_row = ToggleRow("moon", tr("menu.night"), theme.current().night, self.set_night)
         d.add_row(self.night_row)
-        theme.signals.changed.connect(lambda c: alive(self) and self._sync_night(c.night))
+        theme.on_change(self, lambda c: alive(self) and self._sync_night(c.night))
         from .. import __version__
 
         d.finish(f"{tr('app.name')} for Windows\n{tr('about.version')} {__version__}")
@@ -1649,7 +1791,7 @@ class MainWindow(QMainWindow):
                 out[key] = ("", False)
 
         put("model", lambda: (f"{cfg.provider} · {cfg.model}" if cfg.providerConfigured else tr("sub.model.none"),
-                              not (cfg.providerConfigured or has_model_key(h))))
+                              not (cfg.providerConfigured or self._slow("key", lambda: has_model_key(h)))))
         put("agent", lambda: (f"{tr('phase.' + st.phase)} · {cfg.runMode}", st.phase == "failed"))
         put("telegram", lambda: (tr("tg.state.ready") if h.telegram and h.telegram.connected
                                  else tr("tg.state.signed_out"), False))
@@ -1672,10 +1814,22 @@ class MainWindow(QMainWindow):
         put("dictation", lambda: (tr("sub.dictation"), False))
         put("windows", lambda: (tr("sub.windows"), False))
         put("memory", lambda: (tr("sub.memory"), False))
-        put("secrets", lambda: (tr("sub.secrets", n=len(h.secrets.env_names())), False))
+        put("secrets", lambda: (tr("sub.secrets", n=self._slow("env", lambda: len(h.secrets.env_names()))), False))
         put("activity", lambda: (self.last_journal[0] or tr("sub.activity"), False))
         put("about", lambda: (tr("sub.about"), False))
         return out
+
+    SLOW_TTL = 15.0
+
+    def _slow(self, key: str, fn: Callable[[], object]) -> object:
+        """A lookup that reads protected files (a key check, the secret store's folder): the rows refresh every 3 s,
+        so its answer is reused for SLOW_TTL seconds."""
+        cache = self.__dict__.setdefault("_slow_cache", {})
+        hit = cache.get(key)
+        now = time.monotonic()
+        if hit is None or now - hit[0] > self.SLOW_TTL:
+            hit = cache[key] = (now, fn())
+        return hit[1]
 
     def refresh_rows(self) -> None:
         subs = self.subtitles()
@@ -1700,7 +1854,7 @@ class MainWindow(QMainWindow):
                 n = self.unread.get(chat, 0)
                 letter = "" if glyph else (title[:1].upper() if msgs else "D")
                 d.update(title=title, letter=letter, glyph=glyph, subtitle=text,
-                         time=_when(at), checks=mine, pinned=False, online=st.phase == "ready",
+                         time=_when(at), checks=mine, pinned=chat in self.pins, online=st.phase == "ready",
                          badge=str(n) if n else "", alert=False)
                 if page is not None:
                     if page.top.title.full_text() != title:
@@ -1836,6 +1990,21 @@ def alive(obj) -> bool:
         return False
 
 
+def _msg_key(m: dict) -> tuple:
+    return m.get("role"), m.get("text"), m.get("at")
+
+
+def appended(old: list[dict], new: list[dict]) -> list[dict] | None:
+    """The messages `new` adds after `old` when the saved history only grew; None when it was rewritten."""
+    if not old or len(new) < len(old):
+        return None
+    keys = [_msg_key(m) for m in old]
+    for end in range(len(new), len(old) - 1, -1):            # newest first: usually a message or two were added
+        if _msg_key(new[end - 1]) == keys[-1] and [_msg_key(m) for m in new[end - len(old):end]] == keys:
+            return new[end:]
+    return None
+
+
 def confirm_box(parent: QWidget, text: str, action: str, danger: bool = False) -> bool:
     """A question with a verb on the button ("Remove", "Sign out") and Cancel — translated, unlike Qt's Yes/No.
     For a destructive action Enter picks Cancel; Esc always cancels."""
@@ -1853,7 +2022,9 @@ def confirm_box(parent: QWidget, text: str, action: str, danger: bool = False) -
         theme.mark(yes, primary=True)
         box.setDefaultButton(yes)
     box.exec()
-    return box.clickedButton() is yes
+    chosen = box.clickedButton() is yes
+    box.deleteLater()
+    return chosen
 
 
 def ask_text(parent: QWidget, title: str, label: str, text: str = "", password: bool = False,
@@ -1868,7 +2039,11 @@ def ask_text(parent: QWidget, title: str, label: str, text: str = "", password: 
     if password:
         dlg.setTextEchoMode(QLineEdit.EchoMode.Password)
     dlg.setMinimumWidth(380)
-    return dlg.textValue() if dlg.exec() == QDialog.DialogCode.Accepted else None
+    value = dlg.textValue() if dlg.exec() == QDialog.DialogCode.Accepted else None
+    if password:
+        dlg.setTextValue("")                      # don't leave a secret in the field until Qt frees it
+    dlg.deleteLater()
+    return value
 
 
 def _schedules_page(h: Harness, bridge: Bridge, window: MainWindow) -> QWidget:

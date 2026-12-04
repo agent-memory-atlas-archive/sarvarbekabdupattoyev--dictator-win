@@ -91,6 +91,7 @@ class AutomationHub:
             task.cancel()
         await asyncio.gather(*self._loops, return_exceptions=True)
         self._loops = []
+        await self.automations.stop()
         self.timers.stop()
         await self.hooks.stop()
         await self.goals.stop()

@@ -12,6 +12,7 @@ the same faster-whisper engine). Dictation starts with the harness when `enabled
 """
 from __future__ import annotations
 
+import asyncio
 from typing import Any
 
 __all__ = ["DictationService", "install"]
@@ -31,12 +32,14 @@ def install(harness: Any) -> Any:
     if service.transcriber not in harness.transcribers:
         harness.transcribers.insert(0, service.transcriber)
 
+    # start() opens the microphone, installs the keyboard hook and spawns the Whisper worker; stop() joins threads
+    # and the worker: both block for a while, so they run off the event loop
     async def startup() -> None:
         if service.settings.enabled:
-            service.start()
+            await asyncio.to_thread(service.start)
 
     async def shutdown() -> None:
-        service.stop()
+        await asyncio.to_thread(service.stop)
 
     harness.on_startup(startup)
     harness.on_shutdown(shutdown)

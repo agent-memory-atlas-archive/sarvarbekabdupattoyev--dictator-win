@@ -13,7 +13,7 @@ from PySide6.QtGui import QAction, QColor, QIcon, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import QApplication, QMenu, QMessageBox, QSystemTrayIcon
 
 from ..core.harness import Harness, Status
-from . import logo, pages, theme
+from . import focus, logo, pages, theme
 from .approvals import UiDesk
 from .bridge import Bridge
 from .i18n import language, set_language, tr
@@ -198,6 +198,7 @@ def main() -> int:
         return 0
     _hold_setup_mutex()
     theme.apply(app)
+    focus.install(app)
     app.setWindowIcon(make_icon())
     build_harness(harness=harness)
     pages.register(harness)

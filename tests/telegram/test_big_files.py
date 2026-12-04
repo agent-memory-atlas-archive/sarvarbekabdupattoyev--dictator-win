@@ -89,7 +89,7 @@ async def test_pc_file_a_tool_showed_follows_the_rules(setup, pc_file):
     assert desk.seen == [] and len(client.sent) == 1
     store.change(lambda p: p.applied(["full-access", "off"]))
     await gate.run("send_file", {"chat": "Oilam", "path": str(pc_file), "name": "kino.mp4"}, ctx=ctx())
-    assert [r.key for r in desk.seen] == ["telegram|send_file|oilam"]                    # the usual ask, no path key
+    assert [r.key for r in desk.seen] == ["telegram|send_file|peer:-1000000003001"]   # the usual ask, no path key
 
 
 async def test_refused_pc_file_sends_nothing(setup, pc_file):
@@ -226,3 +226,80 @@ def test_helpers(tmp_path, pc_file):
     assert sent_file_key({"chat": "@ali"}) is None                     # no data and no checked file
     os.utime(pc_file, (1_000_000, 1_000_000))                          # changed on disk: another file
     assert sent_file_key({"chat": "@Ali", "reply_to": 5}, local) != key
+
+
+def sticker_data(i: int) -> dict:
+    import base64
+
+    return {"data": base64.b64encode(bytes([i % 256]) * 2000).decode(), "emoji": "🙂"}
+
+
+async def test_a_path_inside_stickers_goes_through_the_pc_file_gate(setup, pc_file):
+    harness, gate, client, desk, store, activity = setup
+    params = {"title": "Mening", "stickers": [sticker_data(1), {"path": str(pc_file), "emoji": "🙂"}]}
+    with pytest.raises(TelegramActionError, match="files on the PC aren't available"):
+        await gate.run("my_sticker_sets", params, ctx=ctx())
+    harness.components["pc_files"] = PCFilesStub(refuse="that is a Windows system folder; it can't be fetched")
+    with pytest.raises(TelegramActionError, match="Can't send .*Windows system folder"):
+        await gate.run("my_sticker_sets", params, ctx=ctx())
+    assert desk.seen == [] and client.requests == []
+    assert [e["outcome"] for e in activity.read()["entries"]] == ["blocked", "blocked"]
+
+
+async def test_pc_files_inside_stickers_are_listed_in_full_and_asked_for(setup, pc_file):
+    harness, gate, client, desk, store, activity = setup
+    full_access(store)
+    harness.components["pc_files"] = PCFilesStub()
+    desk.answer = "declined"
+    stickers = [sticker_data(i) for i in range(80)] + [{"path": str(pc_file), "emoji": "🙂"}]
+    with pytest.raises(TelegramActionError, match="declined"):
+        await gate.run("my_sticker_sets", {"title": "Mening", "stickers": stickers}, ctx=ctx())
+    request = desk.seen[0]
+    real = os.path.realpath(pc_file)
+    lines = request.text.splitlines()
+    assert lines.index(f"  {real} (3 KB)") < next(i for i, s in enumerate(lines) if s.startswith("stickers:"))
+    assert lines[lines.index(f"  {real} (3 KB)") - 1].endswith("(1):")   # "Files taken from your PC (1):"
+    assert sticker_data(1)["data"] not in request.text                 # inline sticker data shows as its size
+    assert request.key.endswith("|" + os.path.normcase(real))
+    assert client.requests == []
+
+
+async def test_a_file_over_the_actions_limit_is_refused_before_asking(setup, tmp_path):
+    harness, gate, client, desk, store, activity = setup
+    harness.components["pc_files"] = PCFilesStub(mentioned=True)
+    big = tmp_path / "big.webp"
+    big.write_bytes(b"w" * (600 * 1024))
+    with pytest.raises(TelegramActionError, match="takes files up to 512 KB"):
+        await gate.run("my_sticker_sets", {"title": "x", "stickers": [{"path": str(big), "emoji": "🙂"}]}, ctx=ctx())
+    with pytest.raises(TelegramActionError, match="takes files up to 300 KB"):
+        await gate.run("notification_sounds", {"path": str(big)}, ctx=ctx())
+    assert desk.seen == [] and client.requests == []
+
+
+async def test_read_file_is_capped_and_reads_in_a_thread(tmp_path, monkeypatch):
+    import base64
+
+    from dictator.telegram import executor as executor_module
+    from dictator.telegram.executor import P
+
+    threads: list = []
+    real_to_thread = asyncio.to_thread
+
+    async def to_thread(fn, *args):
+        threads.append(fn.__name__)
+        return await real_to_thread(fn, *args)
+
+    monkeypatch.setattr(executor_module.asyncio, "to_thread", to_thread)
+    small, big = tmp_path / "ok.mp3", tmp_path / "long.mp3"
+    small.write_bytes(b"a" * 1000)
+    big.write_bytes(b"a" * (300 * 1024 + 1))
+    assert await P("notification_sounds", {"path": str(small)}).read_file() == (b"a" * 1000, "ok.mp3")
+    assert threads == ["read_capped"]
+    with pytest.raises(TelegramActionError, match="takes files up to 300 KB"):
+        await P("notification_sounds", {"path": str(big)}).read_file()
+    with pytest.raises(TelegramActionError, match="takes files up to 300 KB"):
+        await P("notification_sounds", {"data": base64.b64encode(big.read_bytes()).decode()}).read_file()
+    with pytest.raises(TelegramActionError, match="no file at"):
+        await P("set_photo", {"path": str(tmp_path / "gone.jpg")}).read_file()
+    assert executor_module.read_limit("post_story") > executor_module.read_limit("set_photo") > \
+        executor_module.read_limit("my_sticker_sets")

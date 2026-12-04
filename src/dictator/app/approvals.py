@@ -2,6 +2,8 @@
 It races the Telegram bot desk; whichever answers first wins, and `resolved()` closes this dialog."""
 from __future__ import annotations
 
+import asyncio
+
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QCheckBox,
@@ -75,6 +77,7 @@ class UiDesk:
     async def ask(self, request: ConfirmRequest) -> ConfirmResult | None:
         def show(reply) -> None:
             dlg = ApprovalDialog(request)
+            dlg.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
             self._open[request.id] = dlg
 
             def finished(code: int) -> None:
@@ -89,16 +92,21 @@ class UiDesk:
             dlg.raise_()
             dlg.activateWindow()
 
-        return await self.bridge.ask_ui(show)
+        try:
+            return await self.bridge.ask_ui(show)
+        except asyncio.CancelledError:
+            # the turn stopped or the caller gave up: core never calls resolved(), so close the dialog here; an
+            # Allow click on a dialog nobody waits for would do nothing. Queued after show(), so it finds it.
+            self.bridge.ui(lambda: self._close(request.id))
+            raise
+
+    def _close(self, request_id: str) -> None:
+        dlg = self._open.pop(request_id, None)
+        if dlg is not None:
+            dlg._resolved_elsewhere = True  # type: ignore[attr-defined]
+            dlg.reject()
 
     async def resolved(self, request: ConfirmRequest, result: ConfirmResult) -> None:
         if result.answered_by == "ui":
             return
-
-        def close() -> None:
-            dlg = self._open.pop(request.id, None)
-            if dlg is not None:
-                dlg._resolved_elsewhere = True  # type: ignore[attr-defined]
-                dlg.reject()
-
-        self.bridge.ui(close)
+        self.bridge.ui(lambda: self._close(request.id))

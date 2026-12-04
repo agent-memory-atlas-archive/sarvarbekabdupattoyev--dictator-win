@@ -229,6 +229,10 @@ class KeyboardHook:
         self.last_event_tick = info.time
         if info.dwExtraInfo == api.MARKER:          # ours: pass, never feed back
             return api.CallNextHookEx(None, code, wparam, lparam)
+        if info.dwExtraInfo == api.AGENT_MARKER:    # the desktop-control tools typing: not the user's shortcut,
+            if wparam in (api.WM_KEYDOWN, api.WM_SYSKEYDOWN):     # but the text changed (no dictation joining)
+                self.input_revision += 1
+            return api.CallNextHookEx(None, code, wparam, lparam)
         now = time.perf_counter_ns()
         vk = info.vkCode
         down = wparam in (api.WM_KEYDOWN, api.WM_SYSKEYDOWN)
@@ -283,7 +287,9 @@ class KeyboardHook:
                                                 api.WM_XBUTTONDOWN):
             info = ctypes.cast(lparam, ctypes.POINTER(api.MSLLHOOKSTRUCT)).contents
             self.last_event_tick = info.time
-            if info.dwExtraInfo != api.MARKER:
+            if info.dwExtraInfo == api.AGENT_MARKER:
+                self.input_revision += 1                     # the desktop-control tools clicking: no gesture input
+            elif info.dwExtraInfo != api.MARKER:
                 self.input_revision += 1
                 self._emit(RawInput("mouse", time.perf_counter_ns()))
         elif code == api.HC_ACTION:

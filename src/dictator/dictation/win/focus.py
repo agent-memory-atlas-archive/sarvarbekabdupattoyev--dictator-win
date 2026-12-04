@@ -21,6 +21,7 @@ FOCUS_TIMEOUT = 0.25
 UIA_EDIT, UIA_DOCUMENT, UIA_COMBOBOX = 50004, 50030, 50003
 UIA_TEXT_PATTERN = 10014
 _OWN_PID = os.getpid()
+_TIMED_OUT = object()
 
 
 @dataclass(frozen=True)
@@ -39,6 +40,7 @@ class Target:
     focus_hwnd: int = 0
     keyboard_pid: int | None = None
     element: FocusedElement | None = None
+    unknown: bool = False          # UI Automation timed out: whether the field is a password one isn't known
 
     @property
     def secure(self) -> bool:
@@ -111,7 +113,8 @@ class FocusProbe:
         self._worker: _ComWorker | None = None
         self._lock = threading.Lock()
 
-    def _call(self, fn: Callable[[Any, Any], Any], timeout: float | None = None) -> Any:
+    def _call(self, fn: Callable[[Any, Any], Any], timeout: float | None = None, *, timed_out: Any = None) -> Any:
+        """Run `fn(uia, module)` on the COM worker; `timed_out` is returned when UI Automation doesn't answer."""
         with self._lock:
             if self._worker is None:
                 self._worker = _ComWorker()
@@ -124,12 +127,13 @@ class FocusProbe:
                 if self._worker is worker:
                     self._worker = None
             self.log("dictation UI Automation timed out; the focused app isn't answering")
-            return None
+            return timed_out
         except Exception as e:  # noqa: BLE001
             self.log(f"dictation UI Automation failed: {type(e).__name__}")
             return None
 
-    def focused_element(self) -> FocusedElement | None:
+    def focused_element(self, *, timed_out: Any = None) -> FocusedElement | None:
+        """The focused element, None when there is none (or UIA failed), `timed_out` when UIA didn't answer."""
         def probe(uia: Any, _mod: Any) -> FocusedElement | None:
             el = uia.GetFocusedElement()
             if not el:
@@ -142,7 +146,7 @@ class FocusProbe:
                                   is_password=bool(el.CurrentIsPassword), class_name=str(el.CurrentClassName or ""),
                                   runtime_id=runtime)
         # The first call loads UIAutomationCore and generates the comtypes wrapper: give it longer.
-        return self._call(probe, timeout=self.timeout if self._worker is not None else 5.0)
+        return self._call(probe, timeout=self.timeout if self._worker is not None else 5.0, timed_out=timed_out)
 
     def preceding_text(self, count: int = 3) -> str | None:
         """Up to `count` characters before the caret via TextPattern (never in password fields)."""
@@ -191,7 +195,11 @@ class FocusProbe:
 
     def target(self, with_element: bool = True) -> Target:
         app, focus_hwnd, keyboard_pid = foreground_app()
-        element = self.focused_element() if with_element and app is not None and not app.elevated else None
+        if not (with_element and app is not None and not app.elevated):
+            return Target(app, focus_hwnd, keyboard_pid, None)
+        element = self.focused_element(timed_out=_TIMED_OUT)
+        if element is _TIMED_OUT:       # unknown, not "no element": the caller copies instead of pasting
+            return Target(app, focus_hwnd, keyboard_pid, None, unknown=True)
         return Target(app, focus_hwnd, keyboard_pid, element)
 
 

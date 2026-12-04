@@ -22,7 +22,7 @@ class _Driver:
     def running(self, exe):
         return True
 
-    def run(self, command, parsed, stdin):
+    def run(self, command, parsed, stdin, target=None):
         self.ran.append(command)
         return {"ok": command}
 
@@ -64,7 +64,16 @@ def test_a_secure_screen_on_an_unlocked_pc_still_refuses():
         asyncio.run(ctl._call("inspect_windows_apps", {"command": "list-apps"}, chat=None, tainted=False))
 
 
-def test_session_locked_reads_unlocked_here():
+def test_session_locked_answers_whatever_the_machine_state():
     from dictator.winctl.winutil import session_locked
 
-    assert session_locked() in (False, None)        # the test machine is unlocked while tests run
+    # the real WTS query runs and answers; the tests don't depend on whether this PC is locked right now
+    assert session_locked() in (True, False, None)
+
+
+def test_desktop_control_reads_the_lock_through_its_injected_check(monkeypatch):
+    from dictator.winctl import winutil
+    monkeypatch.setattr(winutil, "session_locked", lambda: True)    # a locked machine must not leak into this
+    ctl, driver = _control(locked=False)
+    result = asyncio.run(ctl._call("inspect_windows_apps", {"command": "list-apps"}, chat=None, tainted=False))
+    assert driver.ran == ["list-apps"] and "pc_locked" not in result

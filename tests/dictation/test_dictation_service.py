@@ -1,5 +1,10 @@
-"""install(harness), settings API, status lines, language candidates, HUD indicator model."""
+"""install(harness), settings API, status lines, language candidates, HUD indicator model; blocking work off the
+event loop and the clean-up privacy check."""
+import asyncio
 import json
+import threading
+from concurrent.futures import Future, ThreadPoolExecutor
+from types import SimpleNamespace
 
 import pytest
 
@@ -7,8 +12,11 @@ from dictator.core.harness import Harness
 from dictator.core.paths import Paths
 from dictator.dictation import install, l10n
 from dictator.dictation.indicator import COMPLETED_VISIBLE, FAILED_VISIBLE, PROCESSING_MINIMUM, IndicatorModel
+from dictator.dictation.paste import Target
+from dictator.dictation.paste_rules import PasteApp
 from dictator.dictation.service import DictationService, candidate_languages, status_line
 from dictator.dictation.settings import DictationSettings
+from dictator.dictation.whisper_engine import WhisperTranscriber
 
 
 @pytest.fixture(autouse=True)
@@ -88,3 +96,139 @@ def test_indicator_model_timings():
     m.handle(("jobFailed", 2), 4.0)
     assert m.phase == "failed"
     assert m.tick(4.0 + FAILED_VISIBLE) and m.phase == "hidden"
+
+
+# --- review fixes: blocking work off the event loop; clean-up decided from the finished press snapshot ------------
+
+class FakeHarness:
+    def __init__(self, root):
+        self.paths = SimpleNamespace(state=root / "state", cache=root / "cache")
+        self.config = SimpleNamespace(language=None)
+        self.components, self.transcribers, self.startup, self.shutdown = {}, [], [], []
+
+    def log(self, _area, _message):
+        pass
+
+    def on_startup(self, fn):
+        self.startup.append(fn)
+
+    def on_shutdown(self, fn):
+        self.shutdown.append(fn)
+
+    def submit(self, coro):
+        out = Future()
+        try:
+            out.set_result(asyncio.run(coro))
+        except Exception as e:  # noqa: BLE001
+            out.set_exception(e)
+        return out
+
+
+class FakeLLM:
+    def __init__(self):
+        self.calls = []
+
+    async def complete(self, messages, **_kw):
+        self.calls.append(messages)
+        return "So, the meeting is at noon."
+
+
+def test_voice_notes_reach_the_whisper_worker_off_the_event_loop():
+    class Worker:
+        thread = None
+
+        def submit(self, **kw):
+            self.thread = threading.current_thread()
+            done = Future()
+            done.set_result({"text": "hello", "language": "en", "confidence": 0.9})
+            return done
+    worker = Worker()
+
+    async def go():
+        out = await WhisperTranscriber(worker, lambda: ["en"]).transcribe(b"RIFF....")
+        return out, threading.current_thread()
+    out, loop_thread = asyncio.run(go())
+    assert out.text == "hello" and worker.thread is not None and worker.thread is not loop_thread
+
+
+def test_dictation_starts_and_stops_off_the_event_loop(tmp_path):
+    harness = FakeHarness(tmp_path)
+    service = install(harness)
+    threads = []
+    service.start = lambda: threads.append(("start", threading.current_thread()))
+    service.stop = lambda: threads.append(("stop", threading.current_thread()))
+    service._settings = service.settings.updated(enabled=True)
+
+    async def lifecycle():
+        for fn in harness.startup:
+            await fn()
+        for fn in harness.shutdown:
+            await fn()
+        return threading.current_thread()
+    loop_thread = asyncio.run(lifecycle())
+    assert [name for name, _ in threads] == ["start", "stop"]
+    assert all(thread is not loop_thread for _, thread in threads)
+
+
+NOTEPAD = PasteApp(100, "notepad.exe", hwnd=1)
+
+
+class FakePaster:
+    def __init__(self, press, gate=None):
+        self.answer, self.gate, self.press = press, gate, None
+        self._executor = ThreadPoolExecutor(max_workers=1)
+
+    def snapshot(self):
+        if self.gate is not None:
+            self.gate.wait(5)
+        self.press = self.answer
+
+
+def cleaning_service(tmp_path, press, gate=None):
+    llm = FakeLLM()
+    service = DictationService(FakeHarness(tmp_path), llm=llm)
+    service._settings = service.settings.updated(clean_up=True)
+    service._paster = FakePaster(press, gate)
+    return service, llm
+
+
+def cleaned(service, text="so um the meeting is at noon"):
+    out = Future()
+    service._clean_then(text, out)
+    return out.result(5).text
+
+
+@pytest.mark.parametrize("press,sent", [
+    (Target(NOTEPAD, 11, 100), True),
+    (Target(NOTEPAD, 11, 100, secure=True), False),            # a password field at press
+    (Target(NOTEPAD, 11, 100, unknown=True), False),           # UI Automation didn't answer at press
+    (Target(None), False),                                     # nothing known about the focused app
+])
+def test_clean_up_only_sends_text_typed_into_a_known_ordinary_field(tmp_path, press, sent):
+    service, llm = cleaning_service(tmp_path, press)
+    service._snapshot(1)
+    service._press_probe.result(5)
+    result = cleaned(service)
+    assert bool(llm.calls) is sent
+    assert result == ("So, the meeting is at noon." if sent else "so um the meeting is at noon")
+
+
+def test_clean_up_waits_for_nothing_and_sends_nothing_while_the_press_snapshot_is_unfinished(tmp_path):
+    gate = threading.Event()
+    service, llm = cleaning_service(tmp_path, Target(NOTEPAD, 11, 100, secure=True), gate)
+    service._snapshot(1)                                       # still reading the focused element
+    assert cleaned(service, "my password is hunter2") == "my password is hunter2" and llm.calls == []
+    gate.set()
+    service._press_probe.result(5)
+    assert cleaned(service, "my password is hunter2") == "my password is hunter2" and llm.calls == []
+
+
+def test_a_newer_unfinished_snapshot_makes_the_press_unknown_again(tmp_path):
+    service, llm = cleaning_service(tmp_path, Target(NOTEPAD, 11, 100))
+    service._snapshot(1)
+    service._press_probe.result(5)
+    gate = threading.Event()
+    service._paster.gate = gate
+    service._snapshot(2)
+    assert cleaned(service, "text") == "text" and llm.calls == []
+    gate.set()

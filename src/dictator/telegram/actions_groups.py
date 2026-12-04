@@ -84,7 +84,7 @@ def new_message_id(result: Any) -> int | None:
 
 
 async def upload_photo(x: X, p: P) -> Any:
-    data, name = p.file()
+    data, name = await p.read_file()
     if not data:
         raise TelegramActionError("The photo is empty.")
     buf = io.BytesIO(data)

@@ -146,7 +146,7 @@ class DictationService:
         self._stop_controller = threading.Event()
         self._languages: list[str] = []
         self._detected: dict[int, str] = {}
-        self._press_secure = False
+        self._press_probe: Future | None = None      # the latest press snapshot (Paster.snapshot on its thread)
         self._awake = _ExecutionState()
         self._elevated_warned: int = 0
         self._recorder: Callable[[Any], None] | None = None
@@ -480,7 +480,6 @@ class DictationService:
         if kind == "whisper":
             if not self.worker.usable and self.worker.status.state != "stopped":
                 return None
-            secure = self._press_secure
 
             def run(clip: np.ndarray) -> Future[Result]:
                 out: Future = Future()
@@ -502,7 +501,7 @@ class DictationService:
                         return
                     recognizer.detected_language = reply.get("language") or None
                     text = reply.get("text", "")
-                    self._clean_then(text, secure, out)
+                    self._clean_then(text, out)
                 inner.add_done_callback(done)
                 return out
             recognizer = BufferedRecognizer("whisper", run)
@@ -527,10 +526,10 @@ class DictationService:
             return BufferedRecognizer("external", run_external)
         return None
 
-    def _clean_then(self, text: str, secure: bool, out: Future) -> None:
+    def _clean_then(self, text: str, out: Future) -> None:
         s = self._settings
         llm = self._llm_client()
-        if not s.clean_up or secure or llm is None or not text.strip() or self.harness is None:
+        if not s.clean_up or llm is None or not text.strip() or self.harness is None or not self._press_known_safe():
             out.set_result(success(text))
             return
         self.cleaner.llm = llm
@@ -584,12 +583,16 @@ class DictationService:
         paster = self._paster
         if paster is None:
             return
-        self._press_secure = False
+        self._press_probe = paster._executor.submit(paster.snapshot)
 
-        def job() -> None:
-            paster.snapshot()
-            self._press_secure = bool(paster.press and paster.press.secure)
-        paster._executor.submit(job)
+    def _press_known_safe(self) -> bool:
+        """Read when the text is about to go to the clean-up model, not when the recognizer was made: the press
+        snapshot must have finished and found a readable, non-password field. Unknown counts as unsafe."""
+        probe, paster = self._press_probe, self._paster
+        if probe is None or paster is None or not probe.done() or probe.cancelled() or probe.exception() is not None:
+            return False
+        press = paster.press
+        return press is not None and press.app is not None and not press.secure and not press.unknown
 
     def _insert(self, id: int, text: str, done: Callable[[Any, int], None]) -> None:
         if self._paster is None:

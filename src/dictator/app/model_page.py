@@ -326,7 +326,7 @@ class ModelPage(QWidget):
 
         self.timer = QTimer(self, interval=REFRESH_MS)     # runs only while the page shows (showEvent)
         self.timer.timeout.connect(self.refresh_usage)
-        theme.signals.changed.connect(lambda _c: self._recolor())
+        theme.on_change(self, lambda _c: self._recolor())
         self._recolor()
         idx = max(0, self.provider.findData(h.config.provider))
         self.provider.setCurrentIndex(idx)
@@ -588,9 +588,9 @@ class ModelPage(QWidget):
                               lambda result: seq == self._usage_seq and self._render_usage(pid, result))
         status = getattr(self.proxy, "claude_code_status", None)
         if pid == CLAUDE_CODE and status is not None and (force or self._cc_status is None):
-            self.bridge.run_async(status(), lambda result: seq == self._usage_seq and self._cc_loaded(result))
+            self.bridge.run_async(status(), lambda result: seq == self._usage_seq and self._cc_status_loaded(result))
 
-    def _cc_loaded(self, result: Any) -> None:
+    def _cc_status_loaded(self, result: Any) -> None:
         if isinstance(result, BaseException):
             return
         self._cc_status = result

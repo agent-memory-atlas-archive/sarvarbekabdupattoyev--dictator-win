@@ -5,7 +5,7 @@ from __future__ import annotations
 import base64
 
 import pytest
-from tg_fakes import Desk, make_executor, make_harness
+from tg_fakes import ALI, Desk, make_executor, make_harness
 
 from dictator.contracts import TelegramActionError, ToolContext, Upload
 from dictator.telegram import install
@@ -380,3 +380,66 @@ def test_same_chat_ref():
     assert same_chat_ref("-100200", " -100200 ") and same_chat_ref("@docs", "@docs")
     assert not same_chat_ref("@Docs", "https://t.me/docs/")    # looks alike: resolved and compared by peer id
     assert not same_chat_ref("-100200", "-100201") and not same_chat_ref("", "")
+
+
+async def test_comma_separated_ids_count_as_a_mass_action(setup):
+    from dictator.telegram.service import bulk_size
+
+    harness, gate, client, desk, store, activity = setup
+    ids = ",".join(map(str, range(1, 101)))
+    assert bulk_size("forward_messages", {"message_ids": ids}) == 100       # as many as the handler reads
+    assert bulk_size("forward_messages", {"message_ids": list(range(1, 101))}) == 100
+    assert bulk_size("delete_messages", {"message_ids": "7"}) == 1 and bulk_size("send_message", {}) == 1
+    store.change(lambda p: p.applied(["set", "delete_messages", "allow"]))
+    await gate.run("delete_messages", {"chat": "@ali", "message_ids": ",".join(map(str, range(1, 20)))}, ctx=ctx())
+    assert len(desk.seen) == 1 and "19" in desk.seen[0].text and desk.seen[0].allow_always is False
+
+
+async def test_approval_names_the_resolved_chat_and_always_covers_that_chat_only(setup):
+    harness, gate, client, desk, store, activity = setup
+    desk.always = True
+    await gate.run("send_message", {"chat": "@ali", "text": "salom"}, ctx=ctx())
+    request = desk.seen[0]
+    assert request.key == f"telegram|send_message|peer:{ALI.id}"
+    assert "Ali Valiyev" in request.text and f"id {ALI.id}" in request.text
+    await gate.run("send_message", {"chat": "Ali Valiyev", "text": "yana"}, ctx=ctx())   # the same chat by title
+    assert len(desk.seen) == 1 and len(client.sent) == 2                                 # remembered "Always"
+    await gate.run("send_message", {"chat": "Oilam", "text": "salom"}, ctx=ctx())        # another chat asks
+    assert len(desk.seen) == 2
+
+
+async def test_a_write_to_an_ambiguous_name_fails_before_asking(setup):
+    harness, gate, client, desk, store, activity = setup
+    with pytest.raises(TelegramActionError, match=r"Which chat\?.*Ali Valiyev"):
+        await gate.run("send_message", {"chat": "Valiyev", "text": "x"}, ctx=ctx())
+    with pytest.raises(TelegramActionError, match=r'Which chat\?.*"Vali" \(id 2002\).*"Vali Karimov"'):
+        await gate.run("send_file", {"chat": "Val", "name": "a.txt", "data": base64.b64encode(b"x").decode()},
+                       ctx=ctx())
+    assert desk.seen == [] and client.sent == []
+    assert [e["outcome"] for e in activity.read()["entries"]] == ["failed", "failed"]
+
+
+def test_always_key_has_every_target():
+    from dictator.telegram.service import approval_key
+
+    assert approval_key("open_in_app", {"link": "https://t.me/Kunuz"}, None) == \
+        "telegram|open_in_app||link=https://t.me/kunuz"
+    assert approval_key("start_bot", {"bot": "@Helper", "start": "x"}, {"id": 42}) == "telegram|start_bot|peer:42"
+    assert approval_key("send_inline_result", {"chat": "@ali", "bot": "@gif", "query": "q"}, {"id": 2001}) == \
+        "telegram|send_inline_result|peer:2001|bot=@gif"
+    assert approval_key("add_sticker_set", {"set": "Animals"}, None) == "telegram|add_sticker_set||set=animals"
+    assert approval_key("delete_folder", {"folder": "Work"}, None) == "telegram|delete_folder||folder=work"
+
+
+async def test_open_in_app_asks_with_the_rebuilt_link_and_refuses_a_bad_one_unasked(setup):
+    harness, gate, client, desk, store, activity = setup
+    opened: list[str] = []
+    gate.executor.open_url = opened.append
+    with pytest.raises(TelegramActionError):
+        await gate.run("open_in_app", {"link": "t.me/s/../../marker.bat"}, ctx=ctx())
+    assert desk.seen == [] and opened == []
+    await gate.run("open_in_app", {"link": "t.me/kunuz/5"}, ctx=ctx())
+    request = desk.seen[0]
+    assert "link: https://t.me/kunuz/5" in request.text
+    assert request.key == "telegram|open_in_app||link=https://t.me/kunuz/5"
+    assert opened == ["https://t.me/kunuz/5"]

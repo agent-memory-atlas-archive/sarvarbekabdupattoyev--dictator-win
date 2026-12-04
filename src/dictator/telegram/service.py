@@ -5,12 +5,14 @@ Lockdown, Allow/Ask/Never, Full Access exceptions, plan turns, evaluation chats,
 approval (showing the exact values and the user's own words), duplicate send_file within 600 s, then the executor
 (which applies the hard rules on the resolved chat), and a line in the activity log.
 
-A file given by path alone (no inline data) is read on this PC, so the gate checks it first: the agent's own folders
-(the native agent's workspace, Chrome's download folder) are fine; anything else must pass the PC file gate
-(contracts.PCFiles: no Windows, AppData, .ssh, Dictator's data...) and, unless a tool showed the agent that path, the
-user approves that very file. There is no 40 MB limit on that path: Telethon streams the file, up to Telegram's own
-2000 MB (4000 MB with Premium). A file over 40 MB is sent in the background: the call returns at once and the chat is
-told when it's sent or why it failed.
+A file given by path alone (no inline data) is read on this PC, so the gate checks it first, wherever the call names
+it (`path`, or a `path` inside a list item such as stickers[i]): the agent's own folders (the native agent's workspace,
+Chrome's download folder) are fine; anything else must pass the PC file gate (contracts.PCFiles: no Windows, AppData,
+.ssh, Dictator's data...) and, unless a tool showed the agent that path, the user approves that very file (the
+approval lists every such file first, in full). send_file has no 40 MB limit on that path: Telethon streams the file,
+up to Telegram's own 2000 MB (4000 MB with Premium), and a file over 40 MB is sent in the background: the call returns
+at once and the chat is told when it's sent or why it failed. Every other action reads the file into memory, up to its
+own limit (executor.read_limit), checked here before asking.
 """
 
 from __future__ import annotations
@@ -23,6 +25,7 @@ import os
 import re
 import threading
 import time
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -35,9 +38,11 @@ from ..contracts import (
     ToolResult,
     browser_download_dir,
 )
+from .actions_core import checked_link
 from .activity import ActivityLog, preview
 from .catalog import CATALOG
 from .catalog_spec import FULL_ACCESS_ASKS, PARALLEL_READS
+from .executor import P, read_limit, too_big
 from .i18n import tr, ui_lang
 from .permissions import CallInfo, Decision, PermissionStore, decide
 
@@ -263,24 +268,72 @@ def same_chat_ref(first: Any, second: Any) -> bool:
     return bool(a) and a == b
 
 
+BULK_KEYS = ("message_ids", "users", "chats", "story_ids")
+
+
 def bulk_size(action: str, params: dict[str, Any]) -> int:
-    for key in ("message_ids", "users", "chats", "story_ids"):
-        value = params.get(key)
-        if isinstance(value, list):
-            return len(value)
+    """How many items the call touches, counted the way the handler will read them (P.list also splits "1,2,3")."""
     if action == "mark_all_read":
         return 10_000
-    return 1
+    p = P(action, params)
+    return max([len(p.list(key)) for key in BULK_KEYS if key in p] or [1])
+
+
+# The parameters that say what a call acts on: the first one present is resolved and named in the approval (and
+# "Always" is keyed on its peer id); the others go into the "Always" key as given.
+PRIMARY_TARGETS = ("chat", "to_chat", "user", "bot")
+KEY_TARGETS = ("from_chat", "user", "bot", "link", "folder", "set", "shortcut", "username", "target", "id")
+TARGET_WHAT = {"user": "person", "bot": "bot"}
+
+
+def primary_target(params: dict[str, Any]) -> tuple[str, Any] | None:
+    for key in PRIMARY_TARGETS:
+        value = params.get(key)
+        if isinstance(value, (str, int)) and not isinstance(value, bool) and str(value).strip():
+            return key, value
+    return None
+
+
+def approval_key(
+    action: str, params: dict[str, Any], resolved: dict[str, Any] | None, files: Sequence[LocalFile] = ()
+) -> str:
+    """telegram|<action>|<what it acts on>: the resolved peer id when there is one (a name that later means another
+    chat isn't covered), every other target as given, and each PC file the agent wasn't shown."""
+    primary = primary_target(params)
+    if resolved is not None and resolved.get("id") is not None:
+        head = f"peer:{resolved['id']}"
+    else:
+        head = str(primary[1]).strip().lower() if primary else ""
+    key = f"telegram|{action}|{head}"
+    for name in KEY_TARGETS:
+        value = params.get(name)
+        if (primary is None or name != primary[0]) and value not in (None, "", [], {}):
+            key += f"|{name}={str(value).strip().lower()}"
+    for f in files:
+        if f.pc and not f.mentioned:  # "Always" for the chat doesn't cover other files
+            key += f"|{os.path.normcase(str(f.path))}"
+    return key
 
 
 def show_value(key: str, value: Any) -> str:
     if key == "data" and isinstance(value, str):
         return f"<{len(value) * 3 // 4 // 1024} KB file>"
+    if isinstance(value, (list, tuple)):
+        value = [_without_data(v) for v in value]
+    elif isinstance(value, dict):
+        value = _without_data(value)
     if isinstance(value, (list, dict)):
         text = json.dumps(value, ensure_ascii=False)
     else:
         text = str(value)
     return text if len(text) <= 1500 else text[:1500] + "…"
+
+
+def _without_data(value: Any) -> Any:
+    """Inline file data inside a list item ({data, emoji}) as its size, so it doesn't fill the approval."""
+    if isinstance(value, dict):
+        return {k: (show_value(k, v) if k == "data" else v) for k, v in value.items()}
+    return value
 
 
 class Gate:
@@ -341,13 +394,16 @@ class Gate:
             raise TelegramActionError(decision.reason)
 
         try:
-            local = await self._local_file(params)
+            if action == "open_in_app" and isinstance(params.get("link"), str):
+                params["link"] = checked_link(params["link"])  # the approval shows the very link that opens
+            local, nested = await self._local_files(action, params)
         except TelegramActionError as e:
             self.activity.add(action, outcome="blocked", error=str(e), **log)
             raise
-        if local is not None:
+        files = [f for f in (local, *nested) if f is not None]
+        if files:
             log["detail"] = preview(params)
-            if local.pc and not local.mentioned and decision.verdict == "allow":
+            if any(f.pc and not f.mentioned for f in files) and decision.verdict == "allow":
                 decision = Decision("ask", "a file on the PC the agent wasn't shown", decision.rule)
 
         dedup = sent_file_key(params, local) if action == "send_file" else None
@@ -361,7 +417,13 @@ class Gate:
             decision = Decision("allow", "a watch the user set to act, writing into the chat it watches", decision.rule)
             log["detail"] = preview(params)
         if decision.verdict == "ask":
-            await self._approve(action, params, ctx, decision.reason, info, local)
+            try:
+                resolved = await self._resolve_target(action, params, account)
+            except TelegramActionError as e:  # ambiguous, unknown or a hard rule: refused before asking
+                self.activity.add(action, outcome="blocked" if _is_hard_rule(str(e)) else "failed", error=str(e),
+                                  **log)
+                raise
+            await self._approve(action, params, ctx, decision.reason, info, files, resolved)
 
         if action == "send_file" and local is not None and local.size > BACKGROUND_FROM:
             return self._upload_later(action, params, ctx, account, log, dedup, caller, local)
@@ -376,15 +438,46 @@ class Gate:
         return result
 
     # --- files named by path ---
-    async def _local_file(self, params: dict[str, Any]) -> LocalFile | None:
+    async def _local_files(self, action: str, params: dict[str, Any]) -> tuple[LocalFile | None, list[LocalFile]]:
+        """The top-level file and every file named inside a parameter (stickers: [{path, emoji}, ...]), each checked
+        like the top-level one and made its resolved path. An action that reads the file into memory (all but
+        send_file, which streams) is refused before asking when a file is over its limit."""
+        top = await self._check_path(params)
+        nested: list[LocalFile] = []
+        for value in params.values():
+            items = value if isinstance(value, (list, tuple)) else [value] if isinstance(value, dict) else []
+            for item in items:
+                if isinstance(item, dict):
+                    found = await self._check_path(item)
+                    if found is not None:
+                        nested.append(found)
+        if action != "send_file":
+            limit = read_limit(action)
+            for f in (top, *nested):
+                if f is not None and f.size > limit:
+                    raise TelegramActionError(too_big(action, f.size, limit))
+        return top, nested
+
+    async def _check_path(self, holder: dict[str, Any]) -> LocalFile | None:
         """A file given by `path` without inline data: checked (see the module docstring), `path` made the resolved
-        one. None when the call carries its data (or no path)."""
-        data, path = params.get("data"), params.get("path")
+        one. None when it carries its data (or no path)."""
+        data, path = holder.get("data"), holder.get("path")
         if (isinstance(data, str) and data) or not isinstance(path, str) or not path.strip():
             return None
         found = await asyncio.to_thread(self._find_local, path.strip())
-        params["path"] = str(found.path)
+        holder["path"] = str(found.path)
         return found
+
+    async def _resolve_target(self, action: str, params: dict[str, Any], account: str | None) -> dict[str, Any] | None:
+        """The chat the call acts on, resolved as the action will resolve it (exact names only for writes), so the
+        approval names it and "Always" covers that chat only. None when the call names none."""
+        primary = primary_target(params)
+        describe = getattr(self.executor, "describe", None)
+        if primary is None or describe is None:
+            return None
+        tool = CATALOG.tools[action]
+        return await describe(primary[1], account=account, what=TARGET_WHAT.get(primary[0], "chat"),
+                              loose=not tool.writes)
 
     def _own_folders(self) -> list[Path]:
         folders = [browser_download_dir()]
@@ -555,14 +648,25 @@ class Gate:
         ctx: ToolContext | None,
         why: str,
         info: CallInfo,
-        local: LocalFile | None = None,
+        files: Sequence[LocalFile] = (),
+        resolved: dict[str, Any] | None = None,
     ) -> None:
         tool = CATALOG.tools[action]
         lang = self.lang
         title = tr("confirm.title", lang, action=tool.title(lang))
-        lines = [f"{key}: {show_value(key, value)}" for key, value in params.items() if value not in (None, "")]
-        if local is not None and local.pc:
-            lines.append(tr("confirm.pc_file", lang, size=size_text(local.size)))
+        lines: list[str] = []
+        if resolved is not None:
+            lines.append(tr("confirm.resolved", lang, title=resolved.get("title") or "?",
+                            kind=resolved.get("type") or "chat", id=resolved.get("id")))
+        pc = [f for f in files if f.pc]
+        top = params.get("path")
+        nested_pc = [f for f in pc if str(f.path) != top]
+        if nested_pc:  # first, in full: a long parameter below is cut at 1500 characters
+            lines.append(tr("confirm.pc_files", lang, count=len(pc)))
+            lines += [f"  {f.path} ({size_text(f.size)})" for f in pc]
+        lines += [f"{key}: {show_value(key, value)}" for key, value in params.items() if value not in (None, "")]
+        if pc and not nested_pc:
+            lines.append(tr("confirm.pc_file", lang, size=size_text(pc[0].size)))
         said = (ctx.said if ctx else "").strip()
         if said:
             lines.append("")
@@ -573,16 +677,14 @@ class Gate:
             lines.append(tr("confirm.automated", lang, source=ctx.source))
         if info.bulk > 5:
             lines.append(tr("confirm.bulk", lang, count=info.bulk if info.bulk < 10_000 else "∞"))
-        target = str(params.get("chat") or params.get("to_chat") or params.get("user") or "")
+        primary = primary_target(params)
+        target = str(primary[1]) if primary else ""
         destructive = action in FULL_ACCESS_ASKS or info.bulk > 5 or (ctx is not None and ctx.tainted)
-        key = f"telegram|{action}|{target.lower()}"
-        if local is not None and local.pc and not local.mentioned:  # "Always" for the chat doesn't cover other files
-            key += f"|{os.path.normcase(str(local.path))}"
         request = ConfirmRequest(
             kind=action,
             title=title,
             text="\n".join(lines),
-            key=key,
+            key=approval_key(action, params, resolved, files),
             allow_always=not destructive,
             remote_ok=action in REMOTE_ACTIONS,
             lifetime=APPROVAL_LIFETIME,

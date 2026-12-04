@@ -80,6 +80,61 @@ async def test_watch_sets_a_baseline_then_reports(hub, harness):
     assert hub.automations.store.find(item.id).lastSeen == 12
 
 
+async def test_a_one_off_rescheduled_while_it_runs_is_kept(hub, harness):
+    item = hub.automations.schedule("Snooze", "Do it", in_minutes=0, report_to="c")
+    later = dt.datetime.now(dt.UTC) + dt.timedelta(hours=2)
+
+    def snooze(key, text):  # the job moves itself (update_automation at=) during its own run
+        hub.automations.update(item.id, at=later)
+        return "Snoozed."
+    harness.turns.reply = snooze
+    hub.automations.tick()
+    await hub.automations.wait_idle()
+    stored = hub.automations.store.find(item.id)
+    assert stored is not None and stored.runs == 1
+    assert parse_iso(stored.nextRun) == later.replace(microsecond=0)
+
+
+async def test_a_repeating_job_rescheduled_while_it_runs_keeps_the_new_time(hub, harness):
+    item = hub.automations.schedule("Daily", "Do it", in_minutes=0, every_minutes=24 * 60, report_to="c")
+    later = (dt.datetime.now(dt.UTC) + dt.timedelta(hours=2)).replace(microsecond=0)
+
+    def move(key, text):
+        hub.automations.update(item.id, at=later)
+        return "ok"
+    harness.turns.reply = move
+    hub.automations.tick()
+    await hub.automations.wait_idle()
+    assert parse_iso(hub.automations.store.find(item.id).nextRun) == later  # not a day after it
+
+
+async def test_a_watch_moved_to_another_chat_while_it_runs_starts_over_there(hub, harness):
+    item = hub.automations.watch("old chat", instructions="tell me", report_to="c")
+    hub.automations.store.find(item.id).lastSeen = 100
+    harness.telegram.messages = [{"id": 900, "from": "x", "text": "hi"}]
+
+    def move(key, text):
+        hub.automations.update(item.id, chat="new chat")
+        return "NOTHING"
+    harness.turns.reply = move
+    hub.automations.tick()
+    await hub.automations.wait_idle()
+    stored = hub.automations.store.find(item.id)
+    assert stored.chat == "new chat" and stored.lastSeen is None  # the old chat's message ids mean nothing there
+
+
+async def test_a_run_that_is_not_moved_still_advances(hub, harness):
+    item = hub.automations.watch("@x", instructions="tell me", report_to="c")
+    hub.automations.store.find(item.id).lastSeen = 100
+    harness.telegram.messages = [{"id": 101, "from": "x", "text": "hi"}]
+    before = hub.automations.store.find(item.id).nextRun
+    harness.turns.reply = lambda key, text: "NOTHING"
+    hub.automations.tick()
+    await hub.automations.wait_idle()
+    stored = hub.automations.store.find(item.id)
+    assert stored.lastSeen == 101 and parse_iso(stored.nextRun) > parse_iso(before)
+
+
 def test_automation_validation(hub):
     with pytest.raises(AutomationError):
         hub.automations.schedule("x", "y", report_to="c")
@@ -244,6 +299,43 @@ async def test_hook_batches_screens_and_reports(hub, harness, monkeypatch):
     await asyncio.sleep(0.1)
     await hub.hooks.wait_idle()
     assert len(harness.turns.detached) == 1
+
+
+async def test_hook_runs_one_batch_at_a_time_and_keeps_the_follow_ups_retry(hub, harness, monkeypatch):
+    monkeypatch.setattr(hooks_mod, "COALESCE", 0.05)
+    hook = hub.hooks.create("message_received", instructions="Tell me what they want", chats=["555"],
+                            report_to="local-1")
+    harness.components["llm"].answer = lambda m: "RUN"
+    active, peak, texts = 0, 0, []
+
+    async def run_detached(session_key, text, *, model="hermes-agent", chat=None):
+        nonlocal active, peak
+        active += 1
+        peak = max(peak, active)
+        texts.append(text)
+        try:
+            await asyncio.sleep(0.3)                      # the agent takes longer than the coalescing window
+            if len(texts) == 2:
+                raise ConnectionError("the agent isn't running")
+            return "NOTHING"
+        finally:
+            active -= 1
+    harness.turns.run_detached = run_detached
+    hub.hooks.emit("message_received", chat="555", title="X", messages=[{"id": 1, "text": "first"}])
+    await asyncio.sleep(0.15)                             # the first batch is running now
+    hub.hooks.emit("message_received", chat="555", title="X", messages=[{"id": 2, "text": "second"}])
+    await asyncio.sleep(1.0)
+    await hub.hooks.wait_idle()
+    slot = (hook.id, "555")
+    try:
+        assert peak == 1                                  # never two runs for the same hook and chat
+        assert len(texts) == 2 and "second" not in texts[0] and "second" in texts[1]
+        waiting = hub.hooks._batches[slot]                # the follow-up failed: kept for its retry, not lost
+        assert [m["id"] for m in waiting.messages] == [2] and waiting.attempts == 1
+        assert slot in hub.hooks._timers
+    finally:
+        if slot in hub.hooks._timers:
+            hub.hooks._timers.pop(slot).cancel()
 
 
 async def test_transform_hook_rewrites_or_keeps_text(hub, harness):

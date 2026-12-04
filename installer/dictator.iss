@@ -151,7 +151,8 @@ Source: "bin\*.cmd"; DestDir: "{app}\bin"; Flags: ignoreversion
 ; uv and Python are downloaded in [Code] (CurStepChanged ssInstall) and refused unless their SHA-256 matches.
 
 [Dirs]
-; the per-user step (run as the signed-in user, not elevated) writes its progress and log here
+; the per-user step (run as the signed-in user, not elevated) writes its progress and log here; nothing ever runs
+; from this folder (the step's working folder is {app}, see RunStep) and Setup only reads what is in it
 Name: "{app}\setup-logs\user"; Permissions: users-modify
 
 [Icons]
@@ -365,7 +366,10 @@ end;
 // Elevated steps keep their batch files and logs in the app folder (Program Files: only administrators can write
 // there, so nobody can swap a batch file that Setup then runs elevated). The per-user step runs as the signed-in
 // user, who must write its own log and status: it gets one users-writable subfolder that Setup creates inside the
-// app folder (so it can't be pre-planted as a junction) and in which Setup itself only reads and deletes.
+// app folder (so it can't be pre-planted as a junction). Every user of the PC can write there, so nothing is ever
+// run from it: the step's working folder is {app} (python -m would import a planted package from its working
+// folder, cmd would run a planted chcp.bat), Python gets -P and chcp its full path. Setup itself only reads there
+// (no elevated delete a planted junction could redirect): the step's files get fresh, unguessable names instead.
 function WorkDir: String;
 begin
   Result := ExpandConstant('{app}\setup-logs');
@@ -376,6 +380,30 @@ function UserWorkDir: String;
 begin
   Result := ExpandConstant('{app}\setup-logs\user');     { created by [Dirs], writable by users }
   ForceDirectories(Result);
+end;
+
+var
+  UserTag: String;
+
+{ This Setup run's part of the per-user step's file names: never used before, so nothing has to be deleted first. }
+function UserRunTag: String;
+begin
+  if UserTag = '' then
+    UserTag := GetDateTimeString('yyyymmddhhnnss', #0, #0) + '-' + IntToStr(Random(1000000000));
+  Result := UserTag;
+end;
+
+function StepFile(AsUser: Boolean; const Ext: String): String;
+begin
+  if AsUser then
+    Result := UserWorkDir + '\step' + IntToStr(StepCounter) + '-' + UserRunTag + Ext
+  else
+    Result := WorkDir + '\step' + IntToStr(StepCounter) + Ext;
+end;
+
+function ChcpUtf8: String;                    { full path: cmd looks in its working folder before PATH }
+begin
+  Result := Q(ExpandConstant('{sys}\chcp.com')) + ' 65001 >nul';
 end;
 
 function HomeArg: String;
@@ -730,24 +758,25 @@ var
   Launched: Boolean;
 begin
   StepCounter := StepCounter + 1;
-  if AsUser then Dir := UserWorkDir else Dir := WorkDir;
-  Batch := Dir + '\step' + IntToStr(StepCounter) + '.cmd';
+  Dir := WorkDir;
+  Batch := StepFile(AsUser, '.cmd');
   ExitFile := Batch + '.exit';
-  LogFile := Dir + '\step' + IntToStr(StepCounter) + '.log';
-  DeleteFile(ExitFile);
+  LogFile := StepFile(AsUser, '.log');
+  if not AsUser then DeleteFile(ExitFile);     { the per-user step's names are new: nothing to delete there }
   { the body ends by writing its exit code to the exit file: > "%EXIT%" echo N }
   Text := Body;
   StringChangeEx(Text, '%EXIT%', ExitFile, True);
   StringChangeEx(Text, '%LOG%', LogFile, True);
   if AsUser then begin
-    { the user's own process creates the log and exit files; Setup only reads them }
+    // the user's own process creates the log and exit files; Setup only reads them. It runs in the app folder,
+    // which only Setup can write to, never in the users-writable folder it writes into.
     Log('Step ' + IntToStr(StepCounter) + ' (' + Title + '): ' + Text);
-    Launched := ExecAsOriginalUser(ExpandConstant('{cmd}'), '/D /S /C "chcp 65001 >nul & ' + Text + '"', Dir,
-      SW_HIDE, ewNoWait, ResultCode);
+    Launched := ExecAsOriginalUser(ExpandConstant('{cmd}'), '/D /S /C "' + ChcpUtf8 + ' & ' + Text + '"',
+      ExpandConstant('{app}'), SW_HIDE, ewNoWait, ResultCode);
   end else begin
     SetArrayLength(Script, 3);
     Script[0] := '@echo off';
-    Script[1] := 'chcp 65001 >nul';
+    Script[1] := ChcpUtf8;
     Script[2] := Text;
     SaveStringsToUTF8FileWithoutBOM(Batch, Script, False);
     SaveStringToFile(LogFile, '', False);
@@ -1040,9 +1069,9 @@ var
   Code: Integer;
 begin
   if ParamOn('NOUSERSTEPS', False) then exit;
-  Py := Q(ExpandConstant('{app}\runtime\Scripts\python.exe')) + ' -m dictator.cli.installer' + HomeArg;
-  Status := UserWorkDir + '\user-status.txt';
-  DeleteFile(Status);
+  { -P: the working folder is not put in front of sys.path (python -m would put it there) }
+  Py := Q(ExpandConstant('{app}\runtime\Scripts\python.exe')) + ' -P -m dictator.cli.installer' + HomeArg;
+  Status := UserWorkDir + '\user-status-' + UserRunTag + '.txt';     { a new name: nothing stale to delete }
   FetchCmd := Py + ' fetch --status ' + Q(Status);
   if IsUpgrade then
     Configure := ''
@@ -1069,7 +1098,7 @@ begin
   Body := Body + FetchCmd + ' >> "%LOG%" 2>&1 && (> "%EXIT%" echo 0) || (> "%EXIT%" echo 1)';
   Code := RunStep(CustomMessage('StepUser'), Body, Status, True, 750, 1000, 600, Failures);
   if Code <> 0 then begin
-    Failures := FmtMessage(CustomMessage('UserStepsFailed'), [Failures, UserWorkDir + '\step' + IntToStr(StepCounter) + '.log']);
+    Failures := FmtMessage(CustomMessage('UserStepsFailed'), [Failures, StepFile(True, '.log')]);
     Warnings := Warnings + Failures + #13#10;
   end;
 end;
@@ -1155,7 +1184,7 @@ begin
     { before the files go: undo what belongs to the user (login item; with consent, the data) }
     Py := ExpandConstant('{app}\runtime\Scripts\python.exe');
     if FileExists(Py) then begin
-      Params := '-m dictator.cli.installer';
+      Params := '-P -m dictator.cli.installer';
       if LoadStringFromFile(ExpandConstant('{app}\datadir.txt'), DataDir) and (Trim(String(DataDir)) <> '') then
         Params := Params + ' --home ' + Q(Trim(String(DataDir)));
       Params := Params + ' uninstall';

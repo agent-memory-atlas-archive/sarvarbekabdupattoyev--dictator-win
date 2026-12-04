@@ -25,6 +25,10 @@ PATHS: dict[str, str] = {
     "more": '<g fill="currentColor"><circle cx="12" cy="5.5" r="1.8"/><circle cx="12" cy="12" r="1.8"/>'
             '<circle cx="12" cy="18.5" r="1.8"/></g>',
     "back": f'<path {_S} d="M20 12H5M11 5l-7 7 7 7"/>',
+    "forward": f'<path {_S} d="M4 12h15M13 5l7 7-7 7"/>',
+    "unpin": f'<path {_S} d="M14.5 3.5l6 6-3 1.5-3.5 3.5.5 4.5-1.5 1.5-4-4-5 5M3 3l18 18"/>',
+    "graph": f'<circle {_S} cx="6" cy="7" r="2.5"/><circle {_S} cx="18" cy="6" r="2.5"/><circle {_S} cx="12" '
+             f'cy="18" r="2.5"/><path {_S} d="M8.3 8.2 10.8 16M15.8 7.4 13.1 15.8M8.5 6.8l7-.6"/>',
     "close": f'<path {_S} d="M6 6l12 12M18 6 6 18"/>',
     "check": f'<path {_S} d="M5 12.5l4.5 4.5L19 7.5"/>',
     "checks": f'<path {_S} d="M2.5 12.5 7 17l9.5-9.5M12.5 16l1 1L23 7.5"/>',
@@ -124,7 +128,20 @@ def icon(name: str, color: str, size: int = 24) -> QIcon:
 
 
 def paint(p: QPainter, name: str, color: str, rect: QRectF) -> None:
-    QSvgRenderer(QByteArray(svg(name, color))).render(p, rect)
+    """Draw an icon into rect. Delegates and avatars call this on every repaint (each row while the list scrolls),
+    so it blits a cached pixmap at the device's pixel ratio instead of parsing the SVG again. A scaled painter
+    (zoom) still gets the vector drawing, so it stays sharp."""
+    device = p.device()
+    dpr = float(device.devicePixelRatio()) if device is not None else 1.0
+    px = rect.width() * dpr
+    if p.worldTransform().isScaling() or rect.width() != rect.height() or abs(px - round(px)) > 0.01:
+        QSvgRenderer(QByteArray(svg(name, color))).render(p, rect)   # a pixmap would be stretched: blurry
+        return
+    pm = pixmap(name, color, max(1, round(rect.width())), round(dpr, 2))
+    p.save()
+    p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+    p.drawPixmap(rect, pm, QRectF(pm.rect()))
+    p.restore()
 
 
 def control_file(kind: str, **colors: str) -> str:

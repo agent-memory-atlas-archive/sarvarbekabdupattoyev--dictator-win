@@ -146,8 +146,20 @@ def cmd_secret(args) -> int:
         if not value:
             print("no key on stdin", file=sys.stderr)
             return 2
-        store.set("llm", value)
-        print("model key saved")
+        # the configured provider's own key; the shared `llm` only when there is no key-using provider yet
+        # (the proxy then gives it to the provider it is set up for, never to another vendor or a custom endpoint)
+        from ..core.config import ConfigStore
+        from ..proxy.providers import PROVIDERS, key_account, provider
+
+        try:
+            p = provider(ConfigStore(Paths.default()).load().provider)
+        except Exception:  # noqa: BLE001 - no config yet
+            p = None
+        name = "llm"
+        if p is not None and p.id in PROVIDERS and not (p.sign_in or p.is_local or p.is_custom):
+            name = key_account(p.id)
+        store.set(name, value)
+        print(f"model key saved for {p.title if name != 'llm' and p is not None else 'the next provider set up'}")
         return 0
     if args.kind == "env":
         if args.name == "list":

@@ -92,9 +92,12 @@ def facts_from(obj: dict[str, Any]) -> list[DeepFact]:
         scores = item.get("scores") if isinstance(item.get("scores"), dict) else {}
         score = scores.get("reranker", scores.get("final"))
         entities = []
-        for entry in item.get("entities") or []:
-            if isinstance(entry, str):
-                entities.append(entry)
+        raw = item.get("entities") or []
+        if isinstance(raw, str):                       # /memories/list: "Alice, Google"
+            raw = [part.strip() for part in raw.split(",")]
+        for entry in raw:
+            if isinstance(entry, str) and entry.strip():
+                entities.append(entry.strip())
             elif isinstance(entry, dict) and entry.get("canonical_name"):
                 entities.append(str(entry["canonical_name"]))
         out.append(DeepFact(text=text, type=str(item.get("type") or "world"),
@@ -352,6 +355,33 @@ class DeepMemory:
         obj = await self.request("GET", self.bank_path(f"/memories/list?type=observation&limit={limit}"), timeout=8)
         return facts_from({"results": [{**i, "type": i.get("fact_type", "observation")}
                                        for i in obj.get("items") or [] if isinstance(i, dict)]})
+
+    async def entities(self, limit: int = 200) -> list[tuple[str, int]]:
+        """People, places and things deep memory found in conversations, most mentioned first."""
+        obj = await self.request("GET", self.bank_path(f"/entities?limit={limit}"), timeout=8)
+        out = []
+        for item in obj.get("items") or []:
+            if isinstance(item, dict) and str(item.get("canonical_name") or "").strip():
+                out.append((str(item["canonical_name"]).strip(), int(item.get("mention_count") or 0)))
+        return out
+
+    async def entity_graph(self, limit: int = 400) -> list[tuple[str, str, int]]:
+        """Pairs of entities that came up together in conversations, with how often."""
+        obj = await self.request("GET", self.bank_path(f"/entities/graph?limit={limit}&min_count=1"), timeout=8)
+        names = {}
+        for node in obj.get("nodes") or []:
+            data = node.get("data") if isinstance(node, dict) else None
+            if isinstance(data, dict) and data.get("id") and str(data.get("label") or "").strip():
+                names[str(data["id"])] = str(data["label"]).strip()
+        out = []
+        for edge in obj.get("edges") or []:
+            data = edge.get("data") if isinstance(edge, dict) else None
+            if not isinstance(data, dict):
+                continue
+            a, b = names.get(str(data.get("source"))), names.get(str(data.get("target")))
+            if a and b and a != b:
+                out.append((a, b, int(data.get("weight") or 1)))
+        return out
 
     async def status(self, memory: UserMemory) -> dict[str, Any]:
         through = self.state.turnsThrough if self.state.turnsThrough is not None else float("-inf")

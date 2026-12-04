@@ -700,9 +700,9 @@ class Seals:
 
         resolved, verified = self.state.resolve(edited, path, rewrite)
         if resolved != edited and verified is False:
-            # Key unreadable: use the strictest merge in memory only (never write).
-            for k, v in resolved.changes().items():
-                setattr(store.config, k, v)
+            # Key unreadable: use the strictest merge in memory only. Held, not just set on the object: a later
+            # save of an unrelated setting writes config.json's own values for these fields, never these.
+            store.hold(**resolved.changes())
         try:
             self._config_mtime = path.stat().st_mtime
         except OSError:
@@ -711,10 +711,16 @@ class Seals:
 
     def save_config(self, **changes: Any) -> Any:
         """App-side config change: writes config.json and re-seals the guarded part."""
+        store = self.harness.config_store
         if any(k in ConfigGuards.FIELDS for k in changes):
             self.state.refuse_while_locked(self.harness.paths.config)
-        config = self.harness.config_store.set(**changes)
-        self.state.did_write(ConfigGuards.from_config(config), self.harness.paths.config)
+            if getattr(store, "held", False):
+                # the key is readable again: drop the strictest values held in memory and check the file anew
+                self.check_config(force=True)
+        config = store.set(**changes)
+        if not getattr(store, "held", False):
+            # (key still unreadable: memory holds the strictest values and the file its own; seal neither)
+            self.state.did_write(ConfigGuards.from_config(config), self.harness.paths.config)
         try:
             self._config_mtime = self.harness.paths.config.stat().st_mtime
         except OSError:

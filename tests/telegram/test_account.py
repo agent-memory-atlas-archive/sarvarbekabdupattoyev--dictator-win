@@ -26,18 +26,46 @@ class LoginClient:
         self.codes: list[str] = []
         self.logged_out = False
         self.qr_ready = asyncio.Event()
+        self.fail: list[BaseException] = []        # raised by the next requests, in order
+        self.fail_connect: list[BaseException] = []
+        self.hang_connect = False
 
     def is_connected(self):
         return self.connected
 
     async def connect(self):
+        if self.hang_connect:
+            await asyncio.Event().wait()
+        if self.fail_connect:
+            raise self.fail_connect.pop(0)
         self.connected = True
+
+    async def __call__(self, request):
+        name = type(request).__name__
+        if self.fail:
+            raise self.fail.pop(0)
+        if name == "GetUsersRequest":
+            if not self.authorized:
+                raise errors.AuthKeyUnregisteredError(request=None)
+            return [ME]
+        if name == "LogOutRequest":
+            if not self.authorized:
+                raise errors.AuthKeyUnregisteredError(request=None)
+            self.logged_out, self.authorized = True, False
+            return True
+        raise AssertionError(f"unexpected request {name}")
 
     async def disconnect(self):
         self.connected = False
 
-    async def is_user_authorized(self):
-        return self.authorized
+    async def is_user_authorized(self):  # what Telethon does: any RPC error at all reads as "not signed in"
+        from telethon.tl import functions, types
+
+        try:
+            await self(functions.users.GetUsersRequest([types.InputUserSelf()]))
+            return True
+        except errors.RPCError:
+            return False
 
     async def send_code_request(self, phone):
         if phone.endswith("000"):
@@ -211,3 +239,140 @@ async def test_start_with_revoked_session(env):
 def test_mask_phone():
     assert mask_phone("+998901234567") == "+998•••••••67"
     assert mask_phone("") == ""
+
+
+@pytest.fixture
+def quick_retries(monkeypatch):
+    from dictator.telegram import account as account_module
+
+    monkeypatch.setattr(account_module, "RETRY_DELAYS", (0.01, 0.01, 0.01))
+    monkeypatch.setattr(account_module, "FIRST_TRY", 0.2)
+    monkeypatch.setattr(account_module, "RETRY_TRY", 0.2)
+
+
+async def wait_for_state(account, state, timeout=3.0):
+    async def poll():
+        while account.state != state:
+            await asyncio.sleep(0.01)
+
+    await asyncio.wait_for(poll(), timeout)
+
+
+@pytest.mark.parametrize(
+    "problem",
+    [
+        errors.FloodWaitError(request=None, capture=30),       # Telethon's is_user_authorized() said False on these
+        errors.RpcCallFailError(request=None),                   # Telegram's 500
+        ConnectionError("network is down"),
+    ],
+)
+async def test_a_server_or_network_problem_keeps_the_session_and_retries(env, quick_retries, problem):
+    harness, account, made, options, ready = env
+    account.set_api(12345, API_HASH)
+    harness.secrets.set(SESSION_SECRET, SESSION)
+    options["authorized"] = True
+    original = account.client_factory
+
+    def factory(session, api_id, api_hash):
+        client = original(session, api_id, api_hash)
+        if len(made) == 1:                      # the first client fails, the retry's client works
+            client.fail = [problem]
+        return client
+
+    account.client_factory = factory
+    s = await account.start()
+    assert s["state"] == "signed_out" and s["error"] == type(problem).__name__
+    assert harness.secrets.get(SESSION_SECRET) == SESSION              # not deleted
+    assert SESSION not in json.dumps(s)
+    await wait_for_state(account, "ready")                             # the background retry connected
+    assert ready == [account] and harness.secrets.get(SESSION_SECRET) == SESSION
+    await account.stop()
+
+
+async def test_a_hanging_connect_doesnt_hold_up_startup(env, quick_retries):
+    harness, account, made, options, ready = env
+    account.set_api(12345, API_HASH)
+    harness.secrets.set(SESSION_SECRET, SESSION)
+    options["authorized"] = True
+    original = account.client_factory
+
+    def factory(session, api_id, api_hash):
+        client = original(session, api_id, api_hash)
+        client.hang_connect = len(made) == 1
+        return client
+
+    account.client_factory = factory
+    s = await asyncio.wait_for(account.start(), 2)                     # bounded by FIRST_TRY
+    assert s["state"] == "signed_out" and harness.secrets.get(SESSION_SECRET) == SESSION
+    await wait_for_state(account, "ready")
+    await account.stop()
+
+
+async def test_only_telegrams_own_answer_ends_the_session(env, quick_retries):
+    harness, account, made, options, ready = env
+    account.set_api(12345, API_HASH)
+    for gone in (errors.SessionRevokedError(request=None), errors.UserDeactivatedError(request=None),
+                 errors.AuthKeyDuplicatedError(request=None)):
+        harness.secrets.set(SESSION_SECRET, SESSION)
+        options["authorized"] = True
+        original = account.client_factory
+
+        def factory(session, api_id, api_hash, gone=gone, original=original):
+            client = original(session, api_id, api_hash)
+            client.fail = [gone]
+            return client
+
+        account.client_factory = factory
+        s = await account.start()
+        assert s["state"] == "signed_out" and harness.secrets.get(SESSION_SECRET) is None, gone
+        assert account._retry_task is None
+        account.client_factory = original
+
+
+async def test_stop_ends_the_retries(env, quick_retries, monkeypatch):
+    from dictator.telegram import account as account_module
+
+    monkeypatch.setattr(account_module, "RETRY_DELAYS", (30.0,))
+    harness, account, made, options, ready = env
+    account.set_api(12345, API_HASH)
+    harness.secrets.set(SESSION_SECRET, SESSION)
+    options["authorized"] = True
+    original = account.client_factory
+
+    def factory(session, api_id, api_hash):
+        client = original(session, api_id, api_hash)
+        client.fail_connect = [OSError("unreachable")]
+        return client
+
+    account.client_factory = factory
+    await account.start()
+    task = account._retry_task
+    assert task is not None and not task.done()
+    await account.stop()
+    await asyncio.sleep(0)
+    assert task.cancelled() and harness.secrets.get(SESSION_SECRET) == SESSION
+
+
+async def test_logout_keeps_the_session_when_telegram_cant_be_reached(env):
+    harness, account, made, options, ready = env
+    account.set_api(12345, API_HASH)
+    await account.begin_login("+998901234567")
+    await account.submit_code("12345")
+    made[0].fail = [errors.RpcCallFailError(request=None)]
+    s = await account.logout()
+    assert s["state"] == "ready" and s["error"] == "login.logout_failed" and not made[0].logged_out
+    assert harness.secrets.get(SESSION_SECRET) == SESSION and account.client is made[0]
+    s = await account.logout()                                          # tried again, it works
+    assert s["state"] == "signed_out" and made[0].logged_out and harness.secrets.get(SESSION_SECRET) is None
+
+
+async def test_logout_of_a_session_telegram_already_ended(env):
+    harness, account, made, options, ready = env
+    signed_out: list = []
+    account.on_signed_out = signed_out.append
+    account.set_api(12345, API_HASH)
+    await account.begin_login("+998901234567")
+    await account.submit_code("12345")
+    made[0].fail = [errors.AuthKeyUnregisteredError(request=None)]
+    s = await account.logout()
+    assert s["state"] == "signed_out" and harness.secrets.get(SESSION_SECRET) is None and signed_out == [account]

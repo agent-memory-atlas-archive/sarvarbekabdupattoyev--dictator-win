@@ -9,6 +9,7 @@ import sys
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
+from ..contracts import browser_download_dir
 from . import l10n, login, toast
 from .backends import WindowsScriptBackend
 from .desktop import AppGate, DesktopControl
@@ -56,7 +57,7 @@ class _UnavailableDriver:
         from .desktop import DesktopError
         raise DesktopError("desktop control needs Windows")
 
-    def run(self, command: str, parsed: Any, stdin: str | None) -> dict[str, Any]:
+    def run(self, command: str, parsed: Any, stdin: str | None, target: Any = None) -> dict[str, Any]:
         from .desktop import DesktopError
         raise DesktopError("desktop control needs Windows")
 
@@ -86,7 +87,8 @@ def install(harness: Harness) -> WinCtl:
         driver = _UnavailableDriver()
     desktop = DesktopControl(driver=driver, permissions=store.load, confirm=confirm, log=log, remember=gate.remember)
     servers = MCPServers(harness.paths.state_file("mcp.json"), confirm=confirm, secret=harness.secrets.get, log=log,
-                         remember=gate.remember, remembered_forget=harness.approvals.remembered.forget)
+                         remember=gate.remember, remembered_forget=harness.approvals.remembered.forget,
+                         remember_downloads=lambda text: gate.remember(text, within=str(browser_download_dir())))
     mac = MacService(broker=broker, powershell=powershell, desktop=desktop, files=gate, confirm=confirm, log=log)
     macmcp = MacMCPService(servers=servers, files=gate, confirm=confirm, log=log)
     harness.register_service(mac)

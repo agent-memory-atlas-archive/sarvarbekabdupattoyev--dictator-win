@@ -7,7 +7,16 @@ import time
 from collections.abc import Callable
 
 from PySide6.QtCore import QEasingCurve, QPropertyAnimation, QRectF, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QFontMetrics, QKeyEvent, QPainter, QPainterPath, QPaintEvent, QTextDocument
+from PySide6.QtGui import (
+    QColor,
+    QFontMetrics,
+    QKeyEvent,
+    QPainter,
+    QPainterPath,
+    QPaintEvent,
+    QPixmap,
+    QTextDocument,
+)
 from PySide6.QtWidgets import (
     QApplication,
     QFrame,
@@ -27,6 +36,7 @@ from .i18n import tr
 
 BUBBLE_MAX = 560
 GROUP_SECONDS = 300
+MAX_BUBBLES = 300          # live bubbles in one view; older ones are dropped while the reader is at the bottom
 
 
 def _discard(w: QWidget | None) -> None:
@@ -68,14 +78,43 @@ def recolor(button: QToolButton, color: str | None = None) -> None:
 
 
 class Wallpaper(QWidget):
+    """The chat background. The messages scroll over it on a transparent viewport, so every scroll step repaints
+    the part they uncover: it is drawn once per size and theme into a pixmap, and each repaint only copies the
+    damaged part (no gradients and a thousand dots per frame)."""
+
     def __init__(self) -> None:
         super().__init__()
         self.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent)
-        theme.signals.changed.connect(lambda _c: self.update())
+        self._cache: QPixmap | None = None
+        self._key: tuple = ()
+        theme.on_change(self, lambda _c: self._drop())
 
-    def paintEvent(self, _e: QPaintEvent) -> None:  # noqa: N802
+    def _drop(self) -> None:
+        self._cache = None
+        self.update()
+
+    def hideEvent(self, e) -> None:  # noqa: N802 - a window-sized picture per chat adds up: keep the shown one only
+        super().hideEvent(e)
+        self._cache = None
+
+    def _pixmap(self) -> QPixmap:
+        dpr = self.devicePixelRatioF() or 1.0
+        key = (self.width(), self.height(), dpr, theme.current().night)
+        if self._cache is None or self._key != key:
+            pm = QPixmap(max(1, round(self.width() * dpr)), max(1, round(self.height() * dpr)))
+            pm.setDevicePixelRatio(dpr)
+            p = QPainter(pm)
+            theme.paint_wallpaper(p, QRectF(0, 0, self.width(), self.height()))
+            p.end()
+            self._cache, self._key = pm, key
+        return self._cache
+
+    def paintEvent(self, e: QPaintEvent) -> None:  # noqa: N802
+        pm = self._pixmap()
+        r = QRectF(e.rect())
+        dpr = pm.devicePixelRatio()
         p = QPainter(self)
-        theme.paint_wallpaper(p, QRectF(self.rect()))
+        p.drawPixmap(r, pm, QRectF(r.x() * dpr, r.y() * dpr, r.width() * dpr, r.height() * dpr))
         p.end()
 
 
@@ -86,7 +125,7 @@ class Pill(QLabel):
         super().__init__(text)
         self.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.restyle()
-        theme.signals.changed.connect(lambda _c: self.restyle())
+        theme.on_change(self, lambda _c: self.restyle())
 
     def restyle(self) -> None:
         self.setStyleSheet(f"background: {theme.current().service_bg}; color: white; border-radius: 11px;"
@@ -116,28 +155,54 @@ class Bubble(QWidget):
         lay.addWidget(self.meta)
         self.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.customContextMenuRequested.connect(self._menu)
-        self.set_text(text)
+        self._doc: QTextDocument | None = None
+        self._doc_key: tuple = ()
+        self._natural = 0.0
+        self._fitted: tuple = ()
+        self._meta_width = 0
+        self.raw = text
+        self.label.setText(text or " ")
         self.restyle()
-        theme.signals.changed.connect(lambda _c: self.restyle())
+        theme.on_change(self, lambda _c: self.restyle())
 
     def set_text(self, text: str) -> None:
+        if text == self.raw and self._fitted:
+            return
         self.raw = text
         self.label.setText(text or " ")
         self.fit()
+
+    def _layout(self) -> QTextDocument:
+        """The Markdown is parsed once per text and font, not on every resize of the window."""
+        key = (self.raw, self.label.font().key())
+        if self._doc is None or self._doc_key != key:
+            doc = QTextDocument()
+            doc.setDefaultFont(self.label.font())
+            doc.setDocumentMargin(0)
+            doc.setMarkdown(self.raw or " ")
+            doc.setTextWidth(-1)
+            self._natural = doc.idealWidth()        # the longest line, unwrapped
+            self._doc, self._doc_key = doc, key
+        return self._doc
 
     def fit(self, max_width: int | None = None) -> None:
         """Shrink-wrap: as wide as the longest line (and the time), at most max_width."""
         if max_width is not None:
             self.max_width = max_width
         limit = getattr(self, "max_width", BUBBLE_MAX) - 24
-        doc = QTextDocument()
-        doc.setDefaultFont(self.label.font())
-        doc.setDocumentMargin(0)
-        doc.setMarkdown(self.raw or " ")
-        doc.setTextWidth(limit)
-        meta = QFontMetrics(self.meta.font()).horizontalAdvance("00:00 ✓✓") + 8
-        width = min(limit, max(int(doc.idealWidth()) + 4, meta))
-        self.label.setFixedWidth(width)
+        doc = self._layout()
+        key = (self._doc_key, limit, self._meta_width)
+        if key == self._fitted:                    # same text, font and room: nothing moves
+            return
+        self._fitted = key
+        if self._natural + 4 <= limit:             # fits on its lines: no wrapping to lay out
+            ideal = self._natural
+        else:
+            doc.setTextWidth(limit)
+            ideal = doc.idealWidth()
+        width = min(limit, max(int(ideal) + 4, self._meta_width))
+        if self.label.width() != width or self.label.minimumWidth() != width:
+            self.label.setFixedWidth(width)
         self.label.setMinimumHeight(self.label.heightForWidth(width))
 
     def set_tail(self, tail: bool) -> None:
@@ -150,6 +215,7 @@ class Bubble(QWidget):
         self.label.setStyleSheet(f"color: {fg}; background: transparent;")
         self.label.setFont(theme.font(10.5))
         self.meta.setFont(theme.font(8.5))
+        self._meta_width = QFontMetrics(self.meta.font()).horizontalAdvance("00:00 ✓✓") + 8
         tc = c.time_out if self.outgoing else c.time_in
         checks = ""
         if self.outgoing:
@@ -218,7 +284,7 @@ class EmptyCard(QLabel):
         self.setFixedWidth(280)
         self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Maximum)
         self.restyle()
-        theme.signals.changed.connect(lambda _c: self.restyle())
+        theme.on_change(self, lambda _c: self.restyle())
 
     def restyle(self) -> None:
         self.setText(f"<div style='font-size:11pt; font-weight:600'>{tr('chat.empty.title')}</div>"
@@ -292,7 +358,7 @@ class MessageView(QWidget):
         self.down.hide()
         self.down.clicked.connect(lambda: self.scroll_to_bottom(animated=True))
         self._restyle_down()
-        theme.signals.changed.connect(lambda _c: self._restyle_down())
+        theme.on_change(self, lambda _c: self._restyle_down())
         bar = self.scroll.verticalScrollBar()
         bar.valueChanged.connect(self._scrolled)
         bar.rangeChanged.connect(self._range_changed)
@@ -351,7 +417,32 @@ class MessageView(QWidget):
         self._fit(bubble)
         if scroll:
             self._stick = self._stick or role == "out"
+        self._trim()
         return bubble
+
+    def _trim(self) -> None:
+        """Drop the oldest bubbles above MAX_BUBBLES (a chat open for days kept thousands, each re-fitted on every
+        resize). Only while the reader is at the bottom: removing rows above them would move what they read."""
+        extra = sum(1 for _r, _w, b in self.rows if b is not None) - MAX_BUBBLES
+        if extra <= 0 or not self._stick:
+            return
+        while extra > 0 and self.rows:
+            _role, row, bubble = self.rows.pop(0)
+            while self.lay.count() > 1:                       # the row and the spacing in front of it
+                w = self.lay.takeAt(1).widget()
+                if w is not None:
+                    _discard(w)
+                    if w is row:
+                        break
+            if bubble is not None:
+                extra -= 1
+        first = self.rows[0][2] if self.rows else None
+        if first is not None:                                 # the oldest day left keeps its chip
+            chip = _Row(Pill(_day_label(first.at or time.time())), False, center=True)
+            self.lay.insertSpacing(1, 8)
+            self.lay.insertWidget(2, chip)
+            self.lay.insertSpacing(3, 8)
+            self.rows.insert(0, ("chip", chip, None))
 
     def set_live(self, text: str | None) -> None:
         """None removes the streaming bubble; "" shows the typing dots; text shows a growing reply."""
@@ -418,7 +509,7 @@ class MessageView(QWidget):
         self._stick = True
         if animated and not theme.reduced_motion():
             self._anim = QPropertyAnimation(bar, b"value", self)
-            self._anim.setDuration(220)
+            self._anim.setDuration(200)
             self._anim.setEasingCurve(QEasingCurve.Type.OutCubic)
             self._anim.setEndValue(bar.maximum())
             self._anim.start()
@@ -487,7 +578,7 @@ class AttachStrip(QWidget):
         self.close.clicked.connect(self.cleared.emit)
         lay.addWidget(self.close)
         self.hide()
-        theme.signals.changed.connect(lambda _c: self._icons())
+        theme.on_change(self, lambda _c: self._icons())
         self._icons()
 
     def _icons(self) -> None:
@@ -523,16 +614,30 @@ class InputBar(QWidget):
         lay.addWidget(self.input, 1, Qt.AlignmentFlag.AlignBottom)
         lay.addWidget(self.send_btn, 0, Qt.AlignmentFlag.AlignBottom)
         self.busy = False
-        self.input.textChanged.connect(self.refresh)
-        theme.signals.changed.connect(lambda _c: self.refresh())
+        self._look: tuple = ()
+        self.input.textChanged.connect(self._typed)
+        theme.on_change(self, lambda _c: self.refresh(force=True))
         self.refresh()
 
     def set_busy(self, busy: bool) -> None:
         self.busy = busy
         self.refresh()
 
-    def refresh(self) -> None:
+    def _typed(self) -> None:
+        """Every key press lands here: only an empty <-> non-empty change recolours the send button."""
+        if self.busy:
+            return
+        has_text = bool(self.input.toPlainText().strip())
+        if self._look and self._look[1] == has_text:
+            return
+        self.refresh()
+
+    def refresh(self, force: bool = False) -> None:
         c = theme.current()
+        look = (self.busy, bool(self.input.toPlainText().strip()), c.night)
+        if look == self._look and not force:
+            return
+        self._look = look
         recolor(self.attach)
         if self.busy:
             self.send_btn.setProperty("glyph", "stop")

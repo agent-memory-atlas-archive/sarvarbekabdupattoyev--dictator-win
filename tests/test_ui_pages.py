@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import time
 
 import pytest
 
@@ -24,6 +25,17 @@ PAGES = {
 def qapp():
     app = QApplication.instance() or QApplication([])
     yield app
+
+
+@pytest.fixture(autouse=True)
+def _delete_later(qapp):
+    """Outside an event loop deleteLater() never runs: without this every test's windows pile up and the later
+    tests build theirs next to thousands of old widgets."""
+    yield
+    from PySide6.QtCore import QCoreApplication, QEvent
+
+    qapp.processEvents()
+    QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
 
 
 @pytest.fixture
@@ -123,10 +135,51 @@ def test_memory_page_lists_items(harness, bridge, qapp):
 
     memory = harness.components["memory"]
     memory.remember("Likes green tea", "preference", "test")
+    memory.remember("[[Anna]] is their sister", "person", "test")
+    memory.remember("Anna lives in Berlin", "person", "test")
     page = MemoryPage(harness, bridge, memory)
-    texts = [page.tree.topLevelItem(i).text(0) for i in range(page.tree.topLevelItemCount())]
+    texts = [page.notes.list.item(i).text() for i in range(page.notes.list.count())]
     assert "Likes green tea" in texts
+    assert any(t.startswith("Anna") for t in texts)                       # the page made by [[Anna]]
+    page.notes.show_node("p:anna")
+    html = page.notes.reader.toHtml()
+    assert "Anna lives in Berlin" in html and "link:3:anna" in html          # unlinked mention, one click to link
+    assert page.graph.view.nodes and any(e[2] == "mention" for e in page.graph.view.edges)
+    page.notes.follow("link:3:anna")                                        # no harness loop here: an error note
     page.deleteLater()
+    qapp.processEvents()
+
+
+def test_graph_view_settles_and_stops(qapp):
+    from PySide6.QtCore import QPointF
+
+    from dictator.app.graph_view import GraphView
+
+    view = GraphView()
+    view.resize(500, 400)
+    nodes = [{"id": f"n:{i}", "type": "note", "kind": "fact", "label": f"note {i}"} for i in range(30)]
+    nodes.append({"id": "p:x", "type": "page", "kind": "page", "label": "X"})
+    edges = [{"source": f"n:{i}", "target": "p:x", "type": "link"} for i in range(30)]
+    view.set_data(nodes, edges)
+    view.show()
+    for _ in range(400):
+        if not view.sim.moving:
+            break
+        view._frame()
+    assert not view.sim.moving                                          # cools down by itself: no idle CPU
+    xs, ys = view.sim.positions()
+    hub = view.index["p:x"]
+    pos = view.to_screen(xs[hub], ys[hub])
+    assert view.node_at(QPointF(pos)) == hub
+    picked = []
+    view.selected.connect(picked.append)
+    view.select("p:x", center=False)
+    assert view.chosen == hub
+    view.set_data(nodes[:10] + nodes[-1:], edges[:10])                   # reload keeps known positions
+    assert abs(view.sim.positions()[0][view.index["p:x"]] - xs[hub]) < 1e-6
+    view.grab()                                                          # paints without errors
+    view.close()
+    view.deleteLater()
     qapp.processEvents()
 
 
@@ -266,7 +319,22 @@ def test_drawer_closes_on_escape_and_keeps_tab_inside(harness, bridge, qapp):
     assert win.drawer.focusNextPrevChild(True)            # Tab is handled by the drawer, not the page behind
     QApplication.sendEvent(win.drawer, QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_Escape,
                                                  Qt.KeyboardModifier.NoModifier))
-    assert not win.drawer.isVisible()
+    assert win.drawer.closing or not win.drawer.isVisible()            # it slides out (150 ms), then hides
+    QApplication.sendEvent(win.drawer, QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_Escape,
+                                                 Qt.KeyboardModifier.NoModifier))   # a second Esc changes nothing
+    deadline = time.monotonic() + 2
+    while win.drawer.isVisible() and time.monotonic() < deadline:
+        qapp.processEvents()
+    assert not win.drawer.isVisible() and not win.drawer.closing
+    win.open_drawer()                                                   # reopens from closed, fully shaded
+    qapp.processEvents()
+    assert win.drawer.isVisible() and not win.drawer.closing
+    win.drawer.close_drawer()
+    win.open_drawer()                                                   # reopened while sliding out: stays open
+    deadline = time.monotonic() + 2
+    while win.drawer._anim.state() == win.drawer._anim.State.Running and time.monotonic() < deadline:
+        qapp.processEvents()
+    assert win.drawer.isVisible() and win.drawer._shade == 1.0
     win.hide()
     win.deleteLater()
     qapp.processEvents()
@@ -288,6 +356,126 @@ def test_deleting_another_chat_keeps_the_open_page(harness, bridge, qapp, monkey
     assert win.stack.currentWidget() is win.holders["local-1"]
     win.hide()
     win.deleteLater()
+    qapp.processEvents()
+
+
+def test_graph_view_drag_survives_reloads_and_hiding(qapp):
+    from PySide6.QtCore import QEvent, QPointF, Qt
+    from PySide6.QtGui import QMouseEvent
+
+    from dictator.app.graph_view import GraphView
+
+    def mouse(kind, pos, buttons=Qt.MouseButton.LeftButton):
+        return QMouseEvent(kind, QPointF(pos), QPointF(pos), Qt.MouseButton.LeftButton, buttons,
+                           Qt.KeyboardModifier.NoModifier)
+
+    view = GraphView()
+    view.resize(500, 400)
+    nodes = [{"id": f"n:{i}", "type": "note", "kind": "fact", "label": f"note {i}"} for i in range(25)]
+    edges = [{"source": f"n:{i}", "target": "n:0", "type": "link"} for i in range(1, 25)]
+    view.set_data(nodes, edges)
+    view.show()
+    view._settle(2.0)
+    xs, ys = view.sim.positions()
+    last = view.index["n:24"]
+    at = view.to_screen(xs[last], ys[last])
+    view.mousePressEvent(mouse(QEvent.Type.MouseButtonPress, at))
+    view.mouseMoveEvent(mouse(QEvent.Type.MouseMove, at + QPointF(30, 30)))
+    assert view._drag == last and view.sim.target > 0
+    view.set_data(nodes[:10], edges[:9])                     # memory changed mid-drag: the drag ends cleanly
+    assert view._drag == -1 and view.sim.target == 0
+    view.mouseMoveEvent(mouse(QEvent.Type.MouseMove, at + QPointF(40, 40)))
+    view.grab()                                              # no stale index while painting
+    sig = view._sig
+    sim = view.sim
+    view.set_data(nodes[:10], edges[:9])                     # the same data again changes nothing
+    assert view.sim is sim and view._sig == sig
+
+    xs, ys = view.sim.positions()
+    at = view.to_screen(xs[1], ys[1])
+    view.mousePressEvent(mouse(QEvent.Type.MouseButtonPress, at))
+    view.mouseMoveEvent(mouse(QEvent.Type.MouseMove, at + QPointF(30, 30)))
+    assert view._drag == 1
+    view.hide()                                              # hidden mid-drag: the release never comes
+    assert view._drag == -1 and view.sim.target == 0
+    view.show()
+    for _ in range(2000):
+        if not view.sim.moving:
+            break
+        view._frame()
+    assert not view.sim.moving                               # cools down: no endless 60 fps
+    view.mousePressEvent(mouse(QEvent.Type.MouseButtonPress, at))
+    view.mouseMoveEvent(mouse(QEvent.Type.MouseMove, at + QPointF(20, 0), Qt.MouseButton.NoButton))
+    assert view._press is None                               # a release that went elsewhere doesn't keep dragging
+    view.close()
+    view.deleteLater()
+    qapp.processEvents()
+
+
+def test_newest_chat_is_the_latest_message_even_under_a_pin(harness, bridge, qapp):
+    import time as _time
+
+    from dictator.app.window import MainWindow
+
+    hist = harness.components["history"]
+    hist.append("local-1", "user", "Eski")
+    _time.sleep(0.01)
+    hist.append("local-2", "user", "Yangi")
+    win = MainWindow(harness, bridge)
+    win.pin_chat("local-1")
+    assert win.chat_ids()[0] == "local-1"
+    assert win._newest_chat() == "local-2"
+    win.hide()
+    win.deleteLater()
+    qapp.processEvents()
+
+
+def test_any_chat_can_be_pinned_on_top(harness, bridge, qapp):
+    import json
+    import time as _time
+
+    from dictator.app.i18n import tr
+    from dictator.app.window import ROW, MainWindow
+
+    hist = harness.components["history"]
+    for chat in ("local-1", "local-2", "local-3"):
+        hist.append(chat, "user", f"Salom {chat}")
+        _time.sleep(0.01)
+    win = MainWindow(harness, bridge)
+    assert win.chat_ids() == ["local-3", "local-2", "local-1"]
+    win.show_page("chat:local-2")
+    win.pin_chat("local-1")
+    assert win.chat_ids() == ["local-1", "local-3", "local-2"]
+    assert win.keys[len(win.PINNED)] == "chat:local-1"
+    assert win.keys[win.nav.currentRow()] == "chat:local-2"           # the open chat stays selected
+    assert win.nav.item(len(win.PINNED)).data(ROW)["pinned"]
+    assert not win.nav.item(len(win.PINNED) + 1).data(ROW)["pinned"]
+    win._chat_activity("local-3")                                       # activity never lifts above a pin
+    win._chat_activity("local-1")
+    assert win.chat_ids()[0] == "local-1"
+    win.new_chat()                                                      # a new chat goes under the pins
+    assert win.chat_ids()[0] == "local-1" and win.chat_ids()[1].startswith("local-")
+    saved = json.loads(harness.paths.state_file("pinned-chats.json").read_text(encoding="utf-8"))
+    assert saved == ["local-1"]
+    win.toggle_pin("local-3")                                           # the newest pin goes first
+    assert win.pins == ["local-3", "local-1"]
+    assert win.chat_ids()[:2] == ["local-3", "local-1"]
+    win.pin_chat("local-1", False)                                      # back among the others by its last message
+    assert win.chat_ids()[0] == "local-3" and win.chat_ids()[-1] == "local-1"
+    page = win._page("local-3")
+    page._pin_look()
+    assert page.pin_action.isVisible() and page.pin_action.text() == tr("chat.unpin")
+    win.hide()
+    win.deleteLater()
+    qapp.processEvents()
+
+    again = MainWindow(harness, bridge)                                 # pins survive a restart
+    assert again.pins == ["local-3"] and again.chat_ids()[0] == "local-3"
+    again.delete_chat("local-3", ask=False)                             # deleting a chat drops its pin
+    assert again.pins == []
+    assert json.loads(harness.paths.state_file("pinned-chats.json").read_text(encoding="utf-8")) == []
+    again.hide()
+    again.deleteLater()
     qapp.processEvents()
 
 

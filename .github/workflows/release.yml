@@ -99,6 +99,8 @@ jobs:
           Remove-Item dist/signed -Recurse -Force
 
       - name: Sign the checksums for the in-app updater
+        # release tags only: "Run workflow" on any branch must never get a signature installed copies trust
+        if: startsWith(github.ref, 'refs/tags/v')
         shell: pwsh
         env:
           UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}

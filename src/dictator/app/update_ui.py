@@ -148,7 +148,8 @@ class UpdateDialog(QDialog):
         self._say(tr("update.downloading", p=0), 0.0)
 
         def progress(fraction: float) -> None:
-            self.bridge.ui(lambda: self._say(tr("update.downloading", p=round(fraction * 100)), fraction))
+            self.bridge.ui(lambda: self._closed or self._say(tr("update.downloading", p=round(fraction * 100)),
+                                                             fraction))
 
         def downloaded(result: Any) -> None:
             if self._closed:                       # "Later" during the download: keep the file, install nothing
@@ -185,7 +186,9 @@ def open_update_dialog(parent: QWidget | None, h: Harness, bridge: Bridge) -> No
     updater = h.components.get("updater")
     if updater is None or not updater.status().get("available"):
         return
-    UpdateDialog(parent, h, bridge).exec()
+    dlg = UpdateDialog(parent, h, bridge)
+    dlg.exec()
+    dlg.deleteLater()                              # a parented dialog would otherwise live as long as the window
 
 
 class UpdatesCard(QWidget):

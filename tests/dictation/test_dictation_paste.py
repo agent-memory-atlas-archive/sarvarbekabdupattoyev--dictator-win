@@ -246,3 +246,100 @@ def test_insert_reports_through_the_callback_on_the_paste_thread():
     assert finished.wait(5)
     assert results[0].kind == "copied" and notices == ["Copied — press Ctrl+V"]
     p.close()
+
+
+# --- review fixes: the focus is checked again right before the keystrokes; an unanswered probe means copy ---------
+
+class MovingPlatform(FakePlatform):
+    """The focus changes after the route was chosen: `moves` is what target() answers from the given call on."""
+
+    def __init__(self, target=None, *, after=2, moved=None):
+        super().__init__(target)
+        self.calls, self.after, self.moved = 0, after, moved
+
+    def target(self):
+        self.calls += 1
+        return self.moved if self.calls > self.after else self.current
+
+
+def keystrokes(fake):
+    return [e for e in fake.events if isinstance(e, tuple) and e[0] in ("ctrl+v", "type")]
+
+
+@pytest.mark.parametrize("moved", [
+    Target(CHROME, 22, 200),                                   # another window came to the front
+    Target(NOTEPAD, 12, 100),                                  # same app, another child window has the focus
+    Target(NOTEPAD, 11, 100, element_id=(42, 7)),              # same window, another element (a search box)
+    Target(NOTEPAD, 11, 100, secure=True),                     # the focus moved into a password field
+    Target(NOTEPAD, 11, 100, unknown=True),                    # UI Automation stopped answering
+])
+def test_a_focus_change_right_before_the_paste_copies_instead(moved):
+    fake = MovingPlatform(after=2, moved=moved)                 # 1: press, 2: route; 3: just before Ctrl+V
+    p = paster(fake)
+    p.snapshot()
+    out = p.insert_now("meet at noon")
+    assert out.kind == "copied" and out.user_message == "The focus moved — copied, press Ctrl+V"
+    assert keystrokes(fake) == [] and fake.events[-1] == ("write", "meet at noon", False)
+    assert not fake.timers                                     # the clipboard isn't put back over the text
+
+
+def test_a_focus_change_right_before_typing_copies_instead():
+    fake = MovingPlatform(after=2, moved=Target(CHROME, 22, 200))
+    p = paster(fake, app_rules={"notepad.exe": "type"})
+    p.snapshot()
+    assert p.insert_now("typed text").kind == "copied" and keystrokes(fake) == []
+
+
+def test_an_unchanged_focus_still_pastes():
+    fake = MovingPlatform(after=99)
+    p = paster(fake)
+    p.snapshot()
+    assert p.insert_now("hello").kind == "pasted" and fake.calls == 3
+
+
+@pytest.mark.parametrize("when", ["press", "paste"])
+def test_an_unanswered_focus_probe_copies_and_never_presses(when):
+    unknown = Target(NOTEPAD, 11, 100, unknown=True)
+    fake = FakePlatform(unknown if when == "press" else None)
+    p = paster(fake)
+    p.snapshot()
+    fake.current = Target(NOTEPAD, 11, 100) if when == "press" else unknown
+    out = p.insert_now("maybe a password")
+    assert out.kind == "copied" and out.user_message == "The focused app didn't answer — copied, press Ctrl+V"
+    assert keystrokes(fake) == []
+
+
+def test_a_failing_focus_read_counts_as_unknown():
+    class Broken(FakePlatform):
+        def target(self):
+            raise OSError("access denied")
+    fake = Broken()
+    out = paster(fake).insert_now("text")
+    assert out.kind == "copied" and keystrokes(fake) == []
+
+
+def test_reactivating_the_press_window_pastes_only_if_it_really_came_back():
+    dictator = PasteApp(999, "dictator.exe", hwnd=9, is_dictator=True)
+    fake = FakePlatform()
+    p = paster(fake)
+    p.snapshot()                                               # pressed in Notepad
+    fake.current = Target(dictator, 99, 999)                   # Dictator's window is in front at paste time
+    assert p.insert_now("back to notepad").kind == "pasted"
+    assert ("activate", "notepad.exe") in fake.events and ("ctrl+v", "notepad.exe") in fake.events
+
+    class WrongWindow(FakePlatform):
+        def reactivate(self, app):
+            self.events.append(("activate", app.exe))
+            self.current = Target(CHROME, 22, 200)             # something else took the front instead
+            return True
+    fake = WrongWindow()
+    p = paster(fake)
+    p.snapshot()
+    fake.current = Target(dictator, 99, 999)
+    out = p.insert_now("back to notepad")
+    assert out.kind == "copied" and keystrokes(fake) == []
+
+
+def test_focus_messages_have_three_languages():
+    for key in ("paste.focusChanged", "paste.focusUnknown"):
+        assert set(l10n.STRINGS[key]) >= {"uz", "en", "ru"}

@@ -101,12 +101,14 @@ class FakeDriver:
     def __init__(self, target=None):
         self._target = target
         self.ran = []
+        self.pinned = []
 
     def target(self, command, parsed):
         return self._target
 
-    def run(self, command, parsed, stdin):
+    def run(self, command, parsed, stdin, target=None):
         self.ran.append((command, parsed.positional, stdin))
+        self.pinned.append(target)
         return {"done": command, "path": r"C:\Users\me\Desktop\shot.png"}
 
     def running(self, exe):
@@ -123,6 +125,7 @@ def control(target=NOTEPAD, perms=None, confirm=None, **kw):
     perms = perms or WindowsPermissions()
     driver = FakeDriver(target)
     remembered = []
+    kw.setdefault("locked", lambda: False)       # never the real session state: the tests pass on a locked PC too
     dc = DesktopControl(driver=driver, permissions=lambda: perms, confirm=confirm or FakeConfirm(), own_pid=1,
                         self_elevated=lambda: False, secure_desktop=lambda: False, remember=remembered.append, **kw)
     return dc, driver, remembered
@@ -146,7 +149,7 @@ async def test_operate_asks_once_per_app_session():
     assert len(confirm.requests) == 1
     req = confirm.requests[0]
     assert req.kind == "desktop" and req.title == "See and use Notepad" and req.remote_ok
-    assert "set-value @sabcdef12:e3 (+ 5 characters of text)" in req.text and "hello" not in req.text
+    assert "set-value @sabcdef12:e3\ntext (5 characters): hello" in req.text     # the typed text is shown
     assert req.remember_key() == "desktop\x1fnotepad.exe"
     assert [r[0] for r in driver.ran] == ["set-value", "click"]
 

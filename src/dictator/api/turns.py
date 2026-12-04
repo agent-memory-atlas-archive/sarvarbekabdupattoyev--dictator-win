@@ -15,7 +15,7 @@ from typing import Any, AsyncIterator
 
 from ..agent.link import AgentError, HermesLink, SessionGone
 from ..agent.sessions import AgentSessions, chat_session_key
-from ..contracts import AgentEvent, TurnLine
+from ..contracts import AgentEvent, TurnLine, begin_plan_turn, end_plan_turn
 from ..core.harness import Harness
 from .history import ChatHistory
 from .uploads import FileUploadStore, UploadLimit
@@ -199,10 +199,31 @@ class Turns:
             yield {"started": True}
             body = (PLAN_WRAPPER if plan else "") + text
             chat_model = self._chat_model(chat)
-            async for line in self._run(chat, key, body, temporary=temporary, user_text=own or text, agent=agent,
-                                        model=chat_model or "hermes-agent",
-                                        provider=HERMES_PROVIDER if chat_model else None):
-                yield line
+            if plan:  # tool calls of this turn get ToolContext.plan, so Telegram refuses changes (study 06 §5.5)
+                begin_plan_turn(key)
+            try:
+                async for line in self._run(chat, key, body, temporary=temporary, user_text=own or text,
+                                            agent=agent, model=chat_model or "hermes-agent",
+                                            provider=HERMES_PROVIDER if chat_model else None):
+                    yield line
+            finally:
+                if plan:
+                    end_plan_turn(key)
+
+    async def _save_session(self, key: str, session_id: str) -> None:
+        """Remember the Hermes session for this key: unchanged ids and one-run keys never touch the disk, and the
+        file write (fsync) runs off the event loop."""
+        if self.sessions.get(key) == session_id:
+            return
+        if self.sessions.persistent(key):
+            await asyncio.to_thread(self.sessions.set, key, session_id)
+        else:
+            self.sessions.set(key, session_id)
+
+    async def _drop_session(self, key: str) -> str | None:
+        if self.sessions.persistent(key) and self.sessions.get(key) is not None:
+            return await asyncio.to_thread(self.sessions.drop, key)
+        return self.sessions.drop(key)
 
     def _proxy_sessions(self):
         """The proxy's run registry (ProxySessions): tool calls are attributed to the running session through it."""
@@ -210,13 +231,13 @@ class Turns:
 
     async def _run(self, chat: str, key: str, text: str, *, temporary: bool, model: str = "hermes-agent",
                    record: bool = True, user_text: str | None = None, agent: str | None = None,
-                   provider: str | None = None) -> AsyncIterator[TurnLine]:
+                   provider: str | None = None, memory_key: str | None = None) -> AsyncIterator[TurnLine]:
         for attempt in (1, 2):
             session_id = self.sessions.get(key)
             new_session = session_id is None
             if new_session:
                 session_id = self.sessions.new_id()
-            memory_parts = await self._memory_parts(chat, text, new_session, temporary)
+            memory_parts = await self._memory_parts(memory_key or chat, text, new_session, temporary)
             prompt = self._prompt(chat, text, new_session=new_session, temporary=temporary,
                                   memory_parts=memory_parts, seed=self.history.seed(chat) if new_session else "")
             out: list[str] = []
@@ -229,7 +250,7 @@ class Turns:
                                                  **extra):
                     line = self._line(key, ev, out)
                     if ev.type == "session_id" and ev.text:
-                        self.sessions.set(key, ev.text)
+                        await self._save_session(key, ev.text)
                         if runs is not None:
                             runs.bind(ev.text, key)
                     if line is not None:
@@ -237,9 +258,9 @@ class Turns:
                     if ev.type == "error":
                         return
                 if new_session and self.sessions.get(key) is None:
-                    self.sessions.set(key, session_id)
+                    await self._save_session(key, session_id)
             except SessionGone:
-                self.sessions.drop(key)
+                await self._drop_session(key)
                 if attempt == 1:
                     continue
                 yield {"error": "The agent lost this conversation; please send it again."}
@@ -309,7 +330,7 @@ class Turns:
     async def reset(self, chat: str, agent: str | None = None) -> None:
         key = chat_session_key(chat, agent)
         await self.cancel(chat, agent)
-        old = self.sessions.drop(key)
+        old = await self._drop_session(key)
         if old:
             await self.link.delete_session(old)
         self.history.clear(chat)
@@ -438,8 +459,10 @@ class Turns:
     async def run_detached(self, session_key: str, text: str, *, model: str = "hermes-agent",
                            chat: str | None = None) -> str:
         reply = ""
+        # memory gets the session key, not the report chat: a hook, watch or scheduled run is known by it and gets
+        # no memory context (memory.unattended), however its prompt is worded
         async for line in self._run(chat or session_key, session_key, text, temporary=True, model=model,
-                                    record=False):
+                                    record=False, memory_key=session_key):
             if "reply" in line:
                 reply = line["reply"]
             elif "error" in line:

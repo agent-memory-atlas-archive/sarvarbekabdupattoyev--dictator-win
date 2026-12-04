@@ -607,6 +607,73 @@ def vm_reads_private(tool: str, arguments: dict[str, Any]) -> bool:
 
 # --- Windows (native mode) path privacy ---
 
+_DEVICE_PREFIX =re.compile(r"^(?:\\\\[?.]\\|\\\?\?\\)(?=[A-Za-z]:(?:\\|$)|UNC\\)", re.IGNORECASE)
+_ADMIN_SHARE = re.compile(r"^\\\\([^\\]+)\\([A-Za-z])\$(?=\\|$)")
+
+
+def plain_path(path: str) -> str:
+    r"""One spelling for one local path: `\\?\C:\x`, `\\.\C:\x` and `\??\C:\x` are `C:\x`, `\\?\UNC\srv\share` is
+    `\\srv\share`, and this PC's admin shares (`\\localhost\c$\x`) are `C:\x`. Backslashes only."""
+    match = _DEVICE_PREFIX.match(path)
+    if match:
+        rest = path[match.end():]
+        path = "\\\\" + rest[4:] if rest[:4].upper() == "UNC\\" else rest
+    share = _ADMIN_SHARE.match(path)
+    if share and share.group(1).lower() in ("localhost", "127.0.0.1",
+                                            (os.environ.get("COMPUTERNAME") or "localhost").lower()):
+        path = share.group(2) + ":" + (path[share.end():] or "\\")
+    return path
+
+
+_get_long_path_name: Any = None
+
+
+def _long_name(path: str) -> str | None:
+    """GetLongPathNameW: the path with every 8.3 short name spelled out; None when it doesn't exist."""
+    global _get_long_path_name
+    if os.name != "nt":
+        return None
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        if _get_long_path_name is None:
+            fn = ctypes.WinDLL("kernel32", use_last_error=True).GetLongPathNameW
+            fn.argtypes = [wintypes.LPCWSTR, wintypes.LPWSTR, wintypes.DWORD]
+            fn.restype = wintypes.DWORD
+            _get_long_path_name = fn
+        size = 260
+        for _ in range(3):
+            buffer = ctypes.create_unicode_buffer(size)
+            needed = _get_long_path_name(path, buffer, size)
+            if needed == 0:
+                return None
+            if needed < size:
+                return buffer.value
+            size = needed + 1
+    except Exception:  # noqa: BLE001 - no ctypes, odd path: keep the path as given
+        return None
+    return None
+
+
+def long_path(path: str) -> str:
+    r"""8.3 short names (`DICTAT~1`) spelled out, for the longest leading part of `path` that exists (Windows only;
+    a short name only exists for an existing file or folder, so the rest is kept as written). Drive paths only: a
+    lookup of `\\host\share\...` would make Windows connect to that host (and offer it the user's credentials)."""
+    if "~" not in path or os.name != "nt" or not re.match(r"^[A-Za-z]:\\", path):
+        return path
+    head, tail = path, ""
+    while True:
+        found = _long_name(head)
+        if found is not None:
+            return found.rstrip("\\") + tail if tail else found
+        parent, name = ntpath.split(head)
+        if not name or parent == head or "~" not in parent:
+            return path
+        tail = "\\" + name + tail
+        head = parent
+
+
 @dataclass
 class WindowsPlaces:
     """Folders that matter on the real PC (native mode)."""
@@ -625,7 +692,7 @@ class WindowsPlaces:
         return cls(home, dictator, ntpath.join(dictator, "hermes"), local, roaming)
 
     def _n(self, p: str) -> str:
-        return ntpath.normcase(ntpath.normpath(p))
+        return ntpath.normcase(long_path(ntpath.normpath(plain_path(p))))
 
     def normalize(self, raw: str, base: str | None = None) -> str:
         path = raw.strip().strip('"').strip("'")
@@ -640,7 +707,7 @@ class WindowsPlaces:
                 break
         if path == "~" or path.startswith(("~/", "~\\")):
             path = self.home + path[1:]
-        path = path.replace("/", "\\")
+        path = plain_path(path.replace("/", "\\"))
         if not ntpath.isabs(path) and not re.match(r"^[A-Za-z]:", path):
             path = ntpath.join(base or self.home, path)
         return self._n(path)

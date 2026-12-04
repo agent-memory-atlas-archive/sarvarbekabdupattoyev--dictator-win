@@ -692,7 +692,7 @@ async def my_profile_photos(x: X, p: P) -> Any:
 @action("import_chat")
 async def import_chat(x: X, p: P) -> Any:
     entity = await x.chat(p.need("chat"))
-    data, name = p.file()
+    data, name = await p.read_file()
     head = "\n".join(data.decode("utf-8", errors="replace").splitlines()[:100])
     parsed = await x.call(tl("messages.CheckHistoryImportRequest")(import_head=head))
     if not (parsed.pm or parsed.group):
@@ -1108,7 +1108,7 @@ async def notification_sounds(x: X, p: P) -> Any:
 
     added = None
     if "data" in p or "path" in p:
-        data, name = p.file()
+        data, name = await p.read_file()
         if len(data) > 300 * 1024:
             raise TelegramActionError("Notification sounds are limited to 300 KB and 5 seconds.")
         mime = mimetypes.guess_type(name)[0] or "audio/mpeg"
@@ -1142,7 +1142,7 @@ async def my_sticker_sets(x: X, p: P) -> Any:
             "my_sticker_sets",
             {"data": item.get("data"), "path": item.get("path"), "name": item.get("name") or f"sticker{i}.webp"},
         )
-        data, name = sub.file()
+        data, name = await sub.read_file()
         media = await upload_media(x, data, name)
         uploaded = await x.call(tl("messages.UploadMediaRequest")(peer=await self_peer(), media=media))
         document = utils.get_input_document(uploaded.document)
@@ -1604,7 +1604,7 @@ async def read_stories(x: X, p: P) -> Any:
 
 @action("post_story")
 async def post_story(x: X, p: P) -> Any:
-    data, name = p.file()
+    data, name = await p.read_file()
     caption, entities = markdown(p.str("caption") or "")
     period = p.int("period")
     media = await upload_media(x, data, name)
@@ -1635,7 +1635,7 @@ async def edit_story(x: X, p: P) -> Any:
     if "caption" in p:
         kwargs["caption"], kwargs["entities"] = markdown(p.str("caption") or "")
     if "data" in p or "path" in p:
-        data, name = p.file()
+        data, name = await p.read_file()
         kwargs["media"] = await upload_media(x, data, name)
     await x.write()
     await x.call(tl("stories.EditStoryRequest")(peer=await self_peer(), id=p.int("story_id", required=True), **kwargs))

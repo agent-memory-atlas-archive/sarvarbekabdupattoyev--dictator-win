@@ -40,6 +40,17 @@ class Target:
     keyboard_pid: int | None = None
     secure: bool = False
     element_id: tuple = ()
+    unknown: bool = False          # the focused element couldn't be read (UI Automation timed out): maybe a password
+
+    @property
+    def place(self) -> tuple:
+        """Where keystrokes would land: window, process, focused child window and element."""
+        app = self.app
+        return (app.pid if app else None, app.hwnd if app else None, self.focus_hwnd, self.keyboard_pid,
+                tuple(self.element_id))
+
+
+UNREADABLE = Target(None, unknown=True)
 
 
 class PastePlatform(Protocol):
@@ -86,14 +97,10 @@ class Paster:
     def snapshot(self) -> None:
         """At press (only while no jobs are pending): who has the keyboard, and the clipboard pre-captured so the
         paste doesn't have to read slow delay-rendered formats later."""
-        try:
-            target = self.platform.target()
-        except Exception as e:  # noqa: BLE001
-            self.log(f"dictation couldn't read the focused app: {e}")
-            target = Target(None)
+        target = self._read_target("at press")
         with self._lock:
             self.press = target
-        if target.secure:
+        if target.secure or target.unknown:
             return
         try:
             count = self.platform.clipboard_sequence()
@@ -122,11 +129,7 @@ class Paster:
         options = self.options()
         with self._lock:
             press = self.press
-        try:
-            now = p.target()
-        except Exception as e:  # noqa: BLE001
-            self.log(f"dictation couldn't read the focused app at paste time: {e}")
-            now = Target(None)
+        now = self._read_target("at paste time")
         if press is None or standalone:
             press = now
         mode = "copyOnly" if options.copy_only else "standalone" if standalone else "continue"
@@ -138,6 +141,9 @@ class Paster:
                          keyboard_moved=moved, app_rules=options.app_rules)
         if decision.kind == "secureField":
             return PasteOutcome("secureField")
+        if decision.kind != "copy" and (press.unknown or now.unknown):
+            # UI Automation didn't answer: the field may be a password one, so the text goes to the clipboard only
+            decision = Route("copy", l10n.tr("paste.focusUnknown"))
         revision = p.input_revision()
         previous = None
         if decision.kind in ("paste", "type", "reactivate") and not resets_continuation(press.app, now.app):
@@ -148,12 +154,19 @@ class Paster:
             final = joined_after_caret(p.preceding_text(), text)
         else:
             final = text
+        expected = now
         if decision.kind == "reactivate":
             if decision.app is not None and p.reactivate(decision.app):
-                decision = Route("paste")
+                # the window brought back must be the one from the press, with no password field focused
+                expected = self._read_target("after reactivating")
+                if (expected.app is not None and expected.app.hwnd == decision.app.hwnd
+                        and expected.app.pid == decision.app.pid and not expected.secure and not expected.unknown):
+                    decision = Route("paste")
+                else:
+                    decision = Route("copy", l10n.tr("paste.focusChanged"))
             else:
                 decision = Route("copy", l10n.tr("paste.copied"))
-        outcome = self._execute(decision, final, text, options, now.app)
+        outcome = self._execute(decision, final, text, options, expected)
         if outcome.kind in ("pasted", "typed"):
             self.continuation = Continuation(p.input_revision(), final if previous is None else previous + final)
             self.last_text = text
@@ -163,7 +176,7 @@ class Paster:
         return outcome
 
     def _execute(self, decision: Route, final: str, plain: str, options: PasteOptions,
-                 app: PasteApp | None) -> PasteOutcome:
+                 expected: Target) -> PasteOutcome:
         p = self.platform
         if decision.kind == "copy":
             return self._copy(plain, decision.message)
@@ -171,13 +184,31 @@ class Paster:
             # Alt held turns Ctrl+V into AltGr+V; Win held turns it into Win+V (clipboard history).
             return self._copy(plain, l10n.tr("paste.copied"))
         if decision.kind == "type":
+            if not self._still_at(expected):
+                return self._copy(plain, l10n.tr("paste.focusChanged"))
             try:
                 p.type_text(final)
                 return PasteOutcome("typed")
             except Exception as e:  # noqa: BLE001
                 self.log(f"dictation typing failed: {e}")
                 return self._copy(plain, l10n.tr("paste.copied"))
-        return self._paste(final, options, app)
+        return self._paste(final, plain, options, expected)
+
+    def _read_target(self, when: str) -> Target:
+        try:
+            return self.platform.target()
+        except Exception as e:  # noqa: BLE001
+            self.log(f"dictation couldn't read the focused app {when}: {type(e).__name__}")
+            return UNREADABLE
+
+    def _still_at(self, expected: Target) -> bool:
+        """Right before the keystrokes: the same window, process and focused element as when the route was chosen,
+        and readable and not a password field. Otherwise the text is only copied."""
+        now = self._read_target("before pasting")
+        if now.place != expected.place or now.secure or now.unknown:
+            self.log("dictation focus moved before pasting; copied instead")
+            return False
+        return True
 
     def _copy(self, text: str, message: str) -> PasteOutcome:
         try:
@@ -188,8 +219,9 @@ class Paster:
             self.log(f"dictation copy failed: {e}")
             return PasteOutcome("failed", l10n.tr("paste.clipboardBusy"))
 
-    def _paste(self, text: str, options: PasteOptions, app: PasteApp | None) -> PasteOutcome:
+    def _paste(self, text: str, plain: str, options: PasteOptions, expected: Target) -> PasteOutcome:
         p = self.platform
+        app = expected.app
         try:
             snapshot, before = snapshot_for_paste(self.prepared, p.clipboard_sequence, p.capture_clipboard)
         except ClipboardChanged:
@@ -217,6 +249,8 @@ class Paster:
         def schedule_restore() -> None:
             if generation is not None:
                 p.schedule(RESTORE_DELAY, lambda: self._restore(generation))
+        if not self._still_at(expected):
+            return self._copy(plain, l10n.tr("paste.focusChanged"))      # drops the pending restore, keeps the text
         try:
             complete(lambda: p.press_paste(app), schedule_restore, p.sleep)
         except Exception as e:  # noqa: BLE001
@@ -267,7 +301,7 @@ class WindowsPastePlatform:
         t = self.focus.target()
         element = t.element
         return Target(t.app, t.focus_hwnd, t.keyboard_pid, bool(element and element.is_password),
-                      element.runtime_id if element else ())
+                      element.runtime_id if element else (), unknown=t.unknown)
 
     def self_elevated(self) -> bool:
         return self._self_elevated

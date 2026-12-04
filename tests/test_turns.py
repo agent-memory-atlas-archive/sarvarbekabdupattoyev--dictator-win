@@ -25,12 +25,15 @@ class FakeHermes:
         self.sessions = {}
         self.stopped = set()
         self.reply = "Salom!"
+        self.on_request = None           # called with each request while its turn runs (a tool call arriving)
 
     async def chat(self, request):
         assert request.headers["Authorization"] == "Bearer k" * 1
         body = await request.json()
         sid = request.headers.get("X-Hermes-Session-Id")
         self.requests.append({"headers": dict(request.headers), "body": body})
+        if self.on_request is not None:
+            self.on_request(request)
         if sid == "gone":
             return web.Response(status=404)
         resp = web.StreamResponse(headers={"Content-Type": "text/event-stream",
@@ -179,6 +182,23 @@ async def test_run_detached(setup):
     assert turns.history.messages("background-task-1") == []
 
 
+async def test_a_detached_run_that_reports_to_a_chat_asks_memory_with_its_own_key(setup):
+    h, turns, fake = setup
+    asked = []
+
+    class Mem:
+        def card(self):
+            return ""
+
+        async def context(self, chat, text, *, deadline=1.5):
+            asked.append(chat)
+            return ""
+
+    h.components["memory"] = Mem()
+    await turns.run_detached("hook-7-1800000000", "Ali yozdi: ...", chat="c")
+    assert asked == ["hook-7-1800000000"]             # memory knows a hook run by its key, not by the chat
+
+
 def test_parse_sse_variants():
     assert parse_sse(["data: [DONE]"]).type == "done"
     assert parse_sse(["event: hermes.status", 'data: {"text": "retrying", "kind": "retry"}']).text == "retrying"
@@ -234,3 +254,87 @@ async def test_model_command_picks_shows_and_resets(setup):
     await turns.command("/model default", "local-1")
     assert h.chat_settings.model_for("local-1", "openrouter") == ""
     assert h.chat_settings.model_for("local-2", "openrouter") == ""
+
+
+async def test_plan_turn_tool_calls_get_a_plan_context(setup):
+    """A /plan turn's tool calls carry ToolContext.plan (built by the proxy from the session), so the Telegram gate
+    refuses changes during it; the next turn is back to normal."""
+    from types import SimpleNamespace
+
+    from dictator.api.turns import PLAN_WRAPPER
+    from dictator.contracts import ToolContext
+    from dictator.proxy.guard import InjectionGuard
+    from dictator.proxy.tools import ProxySessions, ToolRouter
+    from dictator.telegram.permissions import CallInfo, TelegramPermissions, decide
+
+    h, turns, fake = setup
+    guard = InjectionGuard()
+    sessions = ProxySessions(guard)
+    h.components["proxy"] = SimpleNamespace(sessions=sessions)
+    router = ToolRouter(h, guard, sessions)
+    seen = []
+    fake.on_request = lambda request: seen.append(
+        router.context({"X-Harness-Session": request.headers.get("X-Hermes-Session-Id")}, "telegram"))
+
+    lines = await collect(turns.message("c", "/plan book a table for Friday"))
+    assert lines[-1] == {"reply": "Salom!"}
+    assert PLAN_WRAPPER.strip() in fake.requests[-1]["body"]["messages"][0]["content"]
+    ctx = seen[-1]
+    assert ctx.session_key == "telegram-chat-c" and ctx.plan is True
+    refused = decide(TelegramPermissions(), CallInfo(action="send_message", chat="c", plan=ctx.plan))
+    assert refused.verdict == "deny" and "planning turn" in refused.reason
+
+    await collect(turns.message("c", "go ahead"))
+    assert seen[-1].session_key == "telegram-chat-c" and seen[-1].plan is False
+    assert ToolContext(session_key="telegram-chat-c").plan is False
+    assert ToolContext(session_key="x", plan=True).plan is True
+
+
+async def test_one_run_sessions_stay_off_disk_and_writes_leave_the_loop(setup, monkeypatch):
+    import threading
+
+    from dictator.core import jsonstore
+
+    h, turns, fake = setup
+    writes = []
+    real = jsonstore.atomic_write_json
+
+    def counting(path, value, **kw):
+        writes.append((path.name, threading.current_thread()))
+        return real(path, value, **kw)
+    monkeypatch.setattr(jsonstore, "atomic_write_json", counting)
+    one_run = ["hook-3-1700000000", "mission-2-1700000001", "automation-4-7", "memory-review-1700000002",
+               "custom-agent-2-1700000000-hook-5-1700000003"]
+    for key in one_run:
+        await turns.run_detached(key, "ish")
+        assert turns.sessions.get(key)                     # still known while Dictator runs
+    assert not [w for w in writes if w[0] == "sessions.json"]
+    for key in ("automation-4", "telegram-chat-c", "custom-agent-2-1700000000", "background-task-9-1700000004"):
+        await turns.run_detached(key, "ish")               # these sessions continue later: kept on disk
+    on_disk = json.loads(turns.sessions.store.path.read_text("utf-8"))["sessions"]
+    assert set(on_disk) == {"automation-4", "telegram-chat-c", "custom-agent-2-1700000000",
+                            "background-task-9-1700000004"}
+    session_writes = [w for w in writes if w[0] == "sessions.json"]
+    assert session_writes and all(t is not threading.current_thread() for _, t in session_writes)  # off the loop
+    before = len(session_writes)
+    await collect(turns.message("c", "yana"))              # same session id again: nothing to write
+    assert len([w for w in writes if w[0] == "sessions.json"]) == before
+
+
+def test_old_session_files_are_pruned_on_the_next_write(tmp_path):
+    from dictator.agent.sessions import MAX_TASK_SESSIONS, AgentSessions
+
+    path = tmp_path / "sessions.json"
+    old = {f"hook-1-{1700000000 + i}": f"s{i}" for i in range(300)}
+    old.update({f"background-task-{i}-{1700000000 + i}": f"t{i}" for i in range(1, 151)})
+    old["telegram-chat-c"] = "chat"
+    path.write_text(json.dumps({"generation": "g", "sessions": old}), "utf-8")
+    sessions = AgentSessions(path)
+    assert sessions.get("hook-1-1700000000") is None      # a one-run key is never continued
+    sessions.set("telegram-chat-d", "new")
+    kept = json.loads(path.read_text("utf-8"))["sessions"]
+    tasks = sorted(int(k.split("-")[2]) for k in kept if k.startswith("background-task-"))
+    assert not [k for k in kept if k.startswith("hook-")]
+    assert len(tasks) == MAX_TASK_SESSIONS and tasks[0] == 151 - MAX_TASK_SESSIONS   # the newest are kept
+    assert kept["telegram-chat-c"] == "chat" and kept["telegram-chat-d"] == "new"
+    assert sessions.drop("telegram-chat-c") == "chat" and sessions.get("telegram-chat-c") is None

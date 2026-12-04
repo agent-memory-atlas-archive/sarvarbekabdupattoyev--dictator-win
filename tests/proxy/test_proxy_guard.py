@@ -63,6 +63,75 @@ def test_windows_private_and_protected_paths():
     assert not p.touches_protected({"path": "C:\\Users\\u\\AppData\\Local\\Dictator\\hermes\\work\\a.txt"})
 
 
+def test_windows_paths_in_another_spelling_are_still_private_or_protected():
+    r"""\\?\, \\.\, \??\ and this PC's admin shares name the same file: they were neither private nor protected."""
+    guard, _ = make(native=True)
+    p = guard.places
+    for spelled in (r"\\?\C:\Users\u\.ssh\id_rsa", r"\\.\C:\Users\u\.ssh\id_rsa", r"\??\C:\Users\u\.ssh\id_rsa",
+                    "//?/C:/Users/u/.ssh/id_rsa", r"\\localhost\c$\Users\u\.ssh\id_rsa",
+                    r"\\127.0.0.1\C$\Users\u\.ssh\id_rsa"):
+        assert p.normalize(spelled) == "c:\\users\\u\\.ssh\\id_rsa", spelled
+        assert p.reads_private("read_file", {"path": spelled}), spelled
+    config = r"\\?\C:\Users\u\AppData\Local\Dictator\config.json"
+    assert p.is_protected(p.normalize(config)) and p.touches_protected({"path": config})
+    assert p.touches_protected({"command": r"del \\.\C:\Users\u\AppData\Local\Dictator\seals\state-seal.json"})
+    assert p.reads_private("terminal", {"command": r"type \\?\C:\Users\u\AppData\Local\Dictator\secrets\x.bin"})
+    assert not p.touches_protected({"path": r"\\?\C:\Users\u\AppData\Local\Dictator\hermes\work\a.txt"})
+    assert g.plain_path(r"\\?\UNC\server\share\x") == r"\\server\share\x"
+    assert g.plain_path(r"\\.\UNC\server\share") == r"\\server\share"
+    assert g.plain_path(r"\\localhost\d$") == "d:\\"
+    assert g.plain_path(r"\\server\c$\x") == r"\\server\c$\x"                 # another PC: left alone
+    assert g.plain_path(r"\\?\Volume{0}\x") == r"\\?\Volume{0}\x"             # not a drive path: left alone
+
+
+@pytest.mark.skipif(__import__("os").name != "nt", reason="8.3 short names are a Windows file system feature")
+def test_windows_short_names_are_spelled_out(tmp_path):
+    import ctypes
+
+    home = tmp_path / "Home Folder"
+    dictator = home / "AppData" / "Local" / "Dictator Program Data"
+    (dictator / "seals").mkdir(parents=True)
+    (dictator / "config.json").write_text("{}")
+    buffer = ctypes.create_unicode_buffer(1024)
+    if not ctypes.windll.kernel32.GetShortPathNameW(str(dictator), buffer, 1024) or "~" not in buffer.value:
+        pytest.skip("this volume makes no 8.3 short names")
+    short = buffer.value
+    places = WindowsPlaces(str(home), str(dictator), str(dictator / "hermes"), str(home / "AppData" / "Local"),
+                           str(home / "AppData" / "Roaming"))
+    assert places.normalize(short + "\\config.json") == places.normalize(str(dictator / "config.json"))
+    assert places.is_protected(places.normalize(short + "\\config.json"))
+    assert places.is_protected(places.normalize(short + "\\seals\\new-file.json"))      # need not exist yet
+    assert places.reads_private("read_file", {"path": short + "\\not-there\\x.txt"})
+    assert places.touches_protected({"command": f"del {short}\\config.json"})
+    assert g.long_path("C:\\NO~SUCH\\X~1") == "C:\\NO~SUCH\\X~1"                       # nothing exists: as written
+
+
+def test_short_name_lookup_never_touches_another_host(monkeypatch):
+    looked_up = []
+    monkeypatch.setattr(g, "_long_name", lambda path: looked_up.append(path))
+    assert g.long_path("\\\\evil.example\\share\\A~1\\x") == "\\\\evil.example\\share\\A~1\\x"
+    assert looked_up == []
+
+
+@pytest.mark.skipif(__import__("os").name != "nt", reason="8.3 short names are a Windows file system feature")
+def test_windows_short_name_of_an_existing_parent_is_spelled_out():
+    """Volumes that make no new 8.3 names still have old ones (C:\\PROGRA~1): the existing part is expanded."""
+    import ctypes
+    import os
+
+    program_files = os.environ.get("ProgramFiles") or "C:\\Program Files"
+    buffer = ctypes.create_unicode_buffer(1024)
+    if not ctypes.windll.kernel32.GetShortPathNameW(program_files, buffer, 1024) or "~" not in buffer.value:
+        pytest.skip("Program Files has no 8.3 short name here")
+    short = buffer.value
+    root = program_files + "\\Dictator Guard Test (not created)"
+    places = WindowsPlaces("C:\\Users\\u", root, root + "\\hermes", "C:\\Users\\u\\AppData\\Local",
+                           "C:\\Users\\u\\AppData\\Roaming")
+    spelled = short + "\\Dictator Guard Test (not created)\\config.json"
+    assert places.normalize(spelled) == places.normalize(root + "\\config.json")
+    assert places.touches_protected({"path": spelled}) and places.reads_private("read_file", {"path": spelled})
+
+
 async def test_builtin_untainted_allowed_and_persist_asks_when_tainted():
     guard, asker = make()
     assert await guard.builtin("s", "terminal", {"command": "ls"}) is None

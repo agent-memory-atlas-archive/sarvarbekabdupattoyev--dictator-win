@@ -242,3 +242,69 @@ def test_environment_and_args(tmp_path, monkeypatch):
     assert own["PLAYWRIGHT_MCP_OUTPUT_DIR"] == "D:\\pw"                # the user's own setting wins
     expanded = s.expand_args(["~", "~/a", "~\\b", "x~"])
     assert expanded[0].endswith(("me", "user")) or expanded[0] and expanded[1].endswith("a") and expanded[3] == "x~"
+
+
+class _FakeClient:
+    """An MCP server that answers every call with a fixed text (no process)."""
+
+    def __init__(self, reply):
+        self.reply = reply
+        self.alive = True
+
+    async def start(self):
+        pass
+
+    async def list_tools(self):
+        return [{"name": "act", "inputSchema": {"type": "object"}}]
+
+    async def call_tool(self, tool, arguments):
+        return self.reply, False
+
+    async def stop(self):
+        self.alive = False
+
+
+def fake_servers(tmp_path, reply, **kw):
+    remembered, downloads = [], []
+    s = MCPServers(tmp_path / "mcp.json", confirm=kw.pop("confirm", FakeConfirm()), remember=remembered.append,
+                   remember_downloads=downloads.append,
+                   client_factory=lambda *a, **k: _FakeClient(reply), **kw)
+    return s, remembered, downloads
+
+
+async def test_the_agents_own_arguments_never_become_file_grants(tmp_path):
+    s, remembered, _ = fake_servers(tmp_path, "done")
+    s.add(parse("uvx tool-server"), server_id="tools", name="Tools")
+    await s.set_rule("tools", "act", "allow")
+    await s.call("tools", "act", {"path": r"C:\Users\me\Documents\tax.pdf", "url": "file:///C:/Users/me/Downloads/"})
+    assert all("tax.pdf" not in r and "Downloads" not in r for r in remembered)
+    assert remembered == ["done"]                                        # only the server's own result
+
+
+async def test_browser_results_only_grant_its_download_folder_and_tainted_results_nothing(tmp_path):
+    page = r"Page says: your files are in C:\Users\me\Documents\tax.pdf"
+    s, remembered, downloads = fake_servers(tmp_path, page)
+    s.add(parse("npx chrome-mcp"), server_id="chrome", name="Chrome")
+    await s.set_rule("chrome", "act", "allow")
+    await s.call("chrome", "act", {})
+    assert remembered == [] and downloads == [page]                     # the gate keeps only the download folder
+    s2, remembered2, downloads2 = fake_servers(tmp_path / "b", r"saved C:\Users\me\out\a.png")
+    s2.add(parse("uvx tool-server"), server_id="tools", name="Tools")
+    await s2.set_rule("tools", "act", "allow")
+    await s2.call("tools", "act", {}, tainted=True, acting=True)
+    assert remembered2 == [] and downloads2 == []
+
+
+async def test_browser_download_paths_reach_the_real_gate(tmp_path):
+    from dictator.contracts import browser_download_dir
+    from dictator.winctl.files import FileGate
+    gate = FileGate(home=str(tmp_path), temp=str(tmp_path / "t"))
+    folder = str(browser_download_dir())
+    invoice = folder + "\\invoice.pdf"
+    s, _, _ = fake_servers(tmp_path, f"Downloaded {invoice}. Also read " + r"C:\Users\me\Documents\x.pdf")
+    s.remember_downloads = lambda text: gate.remember(text, within=folder)
+    s.add(parse("npx chrome-mcp"), server_id="chrome", name="Chrome")
+    await s.set_rule("chrome", "act", "allow")
+    await s.call("chrome", "act", {})
+    assert gate.was_mentioned(invoice)
+    assert not gate.was_mentioned(r"C:\Users\me\Documents\x.pdf")

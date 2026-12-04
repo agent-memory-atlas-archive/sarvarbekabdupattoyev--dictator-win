@@ -4,6 +4,7 @@
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import secrets
 from collections.abc import Awaitable, Callable
@@ -11,10 +12,9 @@ from dataclasses import dataclass
 from typing import Any
 
 from ..contracts import ConfirmRequest, ConfirmResult, ToolContext, ToolResult
-from . import l10n
 from .desktop import DesktopControl
 from .desktop import tools as desktop_tools
-from .files import FileGate, FileGateError, TextPreview, path_key
+from .files import FileGate, FileGateError, TextPreview
 from .mcp_client import MCPError
 from .mcp_servers import MCPServers
 from .powershell import TOOL as POWERSHELL_TOOL
@@ -87,7 +87,8 @@ class MacService:
             except PowerShellError as e:
                 self.log(f"run_powershell ← {e}")
                 return ToolResult(ok=False, error=str(e))
-            self.files.remember(json.dumps(result, ensure_ascii=False))
+            if not ctx.tainted:     # a session that read others' text doesn't hand out file grants
+                self.files.remember(json.dumps(result, ensure_ascii=False))
             return ToolResult(ok=True, result=result, fence=_fence())
         if action in ("get_windows_guide", "inspect_windows_apps", "operate_windows_apps"):
             text, is_error = await self.desktop.call(action, args, chat=ctx.chat, tainted=ctx.tainted)
@@ -107,15 +108,11 @@ class MacService:
 
     async def _read_file(self, args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
         raw = args.get("path")
-        p = self.files.check(raw if isinstance(raw, str) else "")
-        if not self.files.was_mentioned(str(p)) and not self.files.was_mentioned(str(raw)):
-            result = await self.confirm(ConfirmRequest(kind="macfile", title=l10n.tr("file.give"), text=str(p),
-                                                       key=f"macfile\x1f{path_key(str(p))}", remote_ok=True,
-                                                       chat=ctx.chat))
-            if result.answer != "approved":
-                raise FileGateError(f"the user declined sharing {p}")
+        p = await asyncio.to_thread(self.files.check, raw if isinstance(raw, str) else "")
+        if self.files.needs_approval(p, raw, tainted=ctx.tainted):
+            await self.files.ask(p, self.confirm, chat=ctx.chat, tainted=ctx.tainted)
         self.log(f"read {p.name} for the agent")
-        return TextPreview().read(p)
+        return await asyncio.to_thread(TextPreview().read, p)
 
 
 @dataclass
@@ -186,7 +183,8 @@ class MacMCPService:
             return ToolResult(ok=True, result=text, fence=_fence())
         if action == "get_mac_file":
             try:
-                payload = await self.files.fetch(str(args.get("path") or ""), self.confirm, chat=ctx.chat, log=self.log)
+                payload = await self.files.fetch(str(args.get("path") or ""), self.confirm, chat=ctx.chat,
+                                                 tainted=ctx.tainted, log=self.log)
             except FileGateError as e:
                 return ToolResult(ok=False, error=str(e))
             return ToolResult(ok=True, result=payload)

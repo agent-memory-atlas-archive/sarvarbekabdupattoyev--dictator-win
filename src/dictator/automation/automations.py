@@ -377,7 +377,7 @@ class Automations:
             if instructions is not None:
                 item.instructions = instructions.strip()
             if chat is not None:
-                item.chat, item.lastSeen = chat.strip(), None
+                item.chat, item.lastSeen, item.retried = chat.strip(), None, None
             if every_minutes is not None:
                 if item.kind == "watch":
                     item.everyMinutes = max(MINIMUM_WATCH_MINUTES, min(24 * 60, every_minutes))
@@ -399,16 +399,41 @@ class Automations:
         with self.store.lock:
             due = [a for a in self.store.items if not a.paused and a.next_at <= date and a.id not in self._busy]
             self._busy.update(a.id for a in due)
-        for item in due:
+            # Each run works from a copy of the record as it was when it started: an edit during the run
+            # (update_automation: a new time, another chat) changes the stored record, and comparing the two when
+            # the run ends tells whether it was rescheduled or moved while it ran.
+            started = [replace(a) for a in due]
+        for item in started:
             task = asyncio.ensure_future(self._perform(item, date))
             self._tasks.add(task)
             task.add_done_callback(self._tasks.discard)
+
+    async def stop(self) -> None:
+        """Cancel the runs in progress (Dictator is exiting). Nothing of theirs is saved, so each runs again after
+        the restart; an acting watch's run has saved its retry mark first (_mark_underway)."""
+        tasks = list(self._tasks)
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+
+    def _mark_underway(self, item: Automation) -> None:
+        """Save, before an acting watch's run starts, that it is underway: `retried` = the lastSeen its batch starts
+        from. If Dictator stops mid-run (exit, update, crash), the next run of these messages is then the one more
+        try, told that an earlier attempt was interrupted so it first checks what was already done."""
+        with self.store.lock:
+            stored = self.store.find(item.id)
+            if stored is None or stored.chat != item.chat or stored.lastSeen != item.lastSeen:
+                return
+            if stored.retried != item.lastSeen:
+                stored.retried = item.lastSeen
+                self.store.save()
 
     async def _execute(self, item: Automation, key: str, prompt: str, scope: ActingScope | None = None) -> str:
         if scope is not None:
             if self._acting is None:
                 self._acting = asyncio.Lock()
             async with self._acting:
+                self._mark_underway(item)
                 self._running_scopes[item.id] = replace(scope, started=time.time())
                 try:
                     return await self._execute_now(item, key, prompt)
@@ -440,6 +465,7 @@ class Automations:
             self._busy.discard(item.id)
 
     async def _perform_inner(self, item: Automation, date: dt.datetime) -> None:
+        """`item` is the record as it was when this run started (a copy, see tick); the store may change meanwhile."""
         last_seen = item.lastSeen
         retried = item.retried
         result: str | None = None
@@ -504,7 +530,7 @@ class Automations:
         with self.store.lock:
             stored = self.store.find(item.id)
             if stored is not None:
-                if stored.chat == item.chat:
+                if stored.chat == item.chat:  # a watch moved to another chat starts over there (update cleared it)
                     stored.lastSeen = last_seen
                     stored.retried = retried
                 stored.lastRun, stored.lastResult = iso(date), result

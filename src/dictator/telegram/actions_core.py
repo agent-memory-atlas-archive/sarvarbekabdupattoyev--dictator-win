@@ -6,8 +6,11 @@ import asyncio
 import base64
 import io
 import os
+import re
+import unicodedata
 from pathlib import Path
 from typing import Any
+from urllib.parse import parse_qsl, quote, urlencode, urlsplit, urlunsplit
 
 from ..contracts import TelegramActionError
 from .executor import (
@@ -931,7 +934,58 @@ REFUSED_LINK_WORDS = (
 )
 
 
+LINK_HOSTS = frozenset({"t.me", "telegram.me", "telegram.dog"})
+# tg:// links the agent may open: chats, posts, invites, sticker/emoji sets, folders, boosts and the share sheet.
+# Every other kind (login, passport, proxy, settings, ...) is refused, whatever its spelling.
+TG_LINKS = frozenset({"resolve", "privatepost", "join", "user", "addstickers", "addemoji", "addlist", "boost",
+                      "msg_url", "share"})
+TG_CHAT_LINKS = frozenset({"resolve", "privatepost", "join", "user", "boost"})   # must name a chat, which is checked
+LINK_SEGMENT = re.compile(r"[A-Za-z0-9_+\-.$]+")
+NOT_A_LINK = (
+    "Only tg:// links and https://t.me/… links open in Telegram Desktop (no spaces, backslashes, '..' or other "
+    "addresses)."
+)
+
+
+def canonical_link(raw: str) -> str:
+    """The link rebuilt from its parsed parts (scheme, exact host, checked path, re-encoded query), so only a real
+    tg:// or https://t.me/… address ever reaches os.startfile; a bare "t.me/…" gets https://. Anything that could be
+    read as a file path or another address raises."""
+    text = str(raw or "").strip()
+    if not text or "\\" in text or any(c.isspace() or unicodedata.category(c)[0] == "C" for c in text):
+        raise TelegramActionError(NOT_A_LINK)
+    if "://" not in text and text.lower().startswith(tuple(h + "/" for h in LINK_HOSTS)):
+        text = "https://" + text
+    try:
+        parts = urlsplit(text)
+        pairs = parse_qsl(parts.query, keep_blank_values=True)
+    except ValueError:
+        raise TelegramActionError(NOT_A_LINK) from None
+    query = urlencode(pairs, quote_via=quote)
+    scheme, host = parts.scheme.lower(), parts.netloc.lower()
+    if scheme == "tg":
+        if host not in TG_LINKS or parts.path not in ("", "/"):
+            raise TelegramActionError(
+                "Telegram Desktop links the agent may open: tg://resolve, privatepost, join, user, addstickers, "
+                "addemoji, addlist, boost, msg_url and share (or https://t.me/… links)."
+            )
+        return f"tg://{host}" + (f"?{query}" if query else "")
+    if scheme != "https" or host not in LINK_HOSTS or not parts.path.startswith("/"):
+        raise TelegramActionError(NOT_A_LINK)
+    path = parts.path[1:].removesuffix("/")
+    segments = path.split("/") if path else []
+    if not segments or any(s in (".", "..") or not LINK_SEGMENT.fullmatch(s) for s in segments):
+        raise TelegramActionError(NOT_A_LINK)
+    return urlunsplit(("https", host, "/" + "/".join(segments), query, ""))
+
+
+def openable(url: str) -> bool:
+    return url.startswith(("tg://", "https://")) and not any(c.isspace() or c == "\\" for c in url)
+
+
 def open_url(x: X, url: str) -> None:
+    if not openable(url):  # every caller passes a link it built or canonical_link rebuilt; never a path
+        raise TelegramActionError(NOT_A_LINK)
     opener = getattr(x.executor, "open_url", None)
     if opener is not None:
         opener(url)
@@ -968,19 +1022,38 @@ async def open_profile(x: X, p: P) -> Any:
     return {"opened": url, "chat": chat_json(entity), "note": "Opened in Telegram Desktop."}
 
 
+def checked_link(raw: str) -> str:
+    """canonical_link, refusing login, privacy, payment and proxy screens (asked before and after rebuilding, so an
+    encoded spelling doesn't slip through). The gate runs it before asking, so the approval shows the exact link."""
+
+    def refuse_screens(text: str) -> None:
+        if any(word in text.lower() for word in REFUSED_LINK_WORDS):
+            raise TelegramActionError(
+                "That link opens a login, privacy, payment or proxy screen, which the agent never "
+                "opens. The user can open it themselves."
+            )
+
+    refuse_screens(str(raw or ""))
+    link = canonical_link(raw)
+    refuse_screens(link)
+    return link
+
+
 @action("open_in_app")
 async def open_in_app(x: X, p: P) -> Any:
-    link = (p.str("link", required=True) or "").strip()
-    low = link.lower()
-    if not (low.startswith("tg://") or parse_link(link) is not None):
-        raise TelegramActionError("Only tg:// and t.me links open in Telegram Desktop.")
-    if any(word in low for word in REFUSED_LINK_WORDS):
-        raise TelegramActionError(
-            "That link opens a login, privacy, payment or proxy screen, which the agent never "
-            "opens. The user can open it themselves."
-        )
+    link = checked_link(p.str("link", required=True) or "")
     target = parse_link(link)
-    if target is not None and (target.username or target.channel_id):
-        x.resolver.guard(await x.chat(link))
+    names_chat = target is not None and any(
+        (target.username, target.phone, target.channel_id, target.user_id, target.invite)
+    )
+    if link.startswith("tg://") and urlsplit(link).netloc in TG_CHAT_LINKS and not names_chat:
+        raise TelegramActionError("That link doesn't name a chat Dictator can check; use a t.me link or open_chat.")
+    if target is not None and target.invite:
+        # a chat the user is in gets the hard rules; one they aren't in only shows Telegram's own join preview
+        check = await x.call(tl("messages.CheckChatInviteRequest")(hash=target.invite))
+        if getattr(check, "chat", None) is not None:
+            x.resolver.guard(check.chat)
+    elif target is not None and (target.username or target.channel_id or target.phone or target.user_id):
+        await x.chat(link)  # resolves it and applies the hard rules (secret chats, 777000, blocked chats)
     open_url(x, link)
     return {"opened": link}

@@ -6,6 +6,8 @@
 - The user types the phone, code and password in Dictator's own window; they never go through the agent.
 
 States: no_api → signed_out → code_sent → (password_needed →) ready; qr_waiting is the QR alternative.
+The stored session is deleted only when Telegram says it is over (401 / AUTH_KEY_DUPLICATED); a network, flood-wait or
+server problem keeps it, shows "retrying" in signed_out, and reconnects in the background.
 All methods return `status()` (a dict for the UI) and put a localized message in `status()["message"]`.
 """
 
@@ -21,8 +23,35 @@ from .i18n import tr, ui_lang
 
 API_SECRET = "telegram-api"
 SESSION_SECRET = "telethon-session"
+FIRST_TRY = 15.0                               # the connect at app start; the other startup hooks wait for it
+RETRY_TRY = 60.0                               # each later attempt
+RETRY_DELAYS = (5.0, 15.0, 30.0, 60.0, 120.0, 300.0)   # then every 300 s until it connects
 
 ClientFactory = Callable[[str, int, str], Any]
+
+
+def session_gone(error: BaseException) -> bool:
+    """Telegram itself says this session can't be used any more (signed out elsewhere, revoked, account deleted),
+    as opposed to a network, flood-wait or server problem, after which the session is still good."""
+    from telethon import errors
+
+    return isinstance(error, (errors.UnauthorizedError, errors.AuthKeyDuplicatedError))
+
+
+async def signed_in_user(client: Any) -> Any:
+    """The account the session belongs to, or None when Telegram says the session is over. Raises on anything else
+    (no connection, flood wait, Telegram's 500/503): unlike Telethon's is_user_authorized(), that isn't "signed out"."""
+    from telethon.tl import functions, types
+
+    try:
+        users = await client(functions.users.GetUsersRequest([types.InputUserSelf()]))
+    except Exception as e:
+        if session_gone(e):
+            return None
+        raise
+    if not users:
+        raise RuntimeError("Telegram returned no user for this session")
+    return users[0]
 
 
 def default_client_factory(session: str, api_id: int, api_hash: str) -> Any:
@@ -84,6 +113,7 @@ class TelegramAccount:
         self._phone_code_hash = ""
         self._qr: Any = None
         self._qr_task: asyncio.Task[Any] | None = None
+        self._retry_task: asyncio.Task[Any] | None = None
         self._lock = asyncio.Lock()
         if self.api() is not None:
             self.state = "signed_out"
@@ -185,23 +215,79 @@ class TelegramAccount:
         return self.client
 
     async def start(self) -> dict[str, Any]:
-        """At app start: connect with the stored session, if any."""
+        """At app start: connect with the stored session, if any. The session is forgotten only when Telegram says it
+        is over; when Telegram can't be reached (or asks to wait, or fails), it is kept and the connect is retried in
+        the background, and start() returns within FIRST_TRY so the other startup hooks don't wait on it."""
         if self.api() is None:
             return self._set("no_api")
         if not self._session():
             return self._set("signed_out")
         try:
-            client = await self._client()
-            if await client.is_user_authorized():
-                await self._became_ready()
-            else:
+            settled = await self._connect_saved(FIRST_TRY, RETRY_DELAYS[0])
+        except Exception as e:  # noqa: BLE001 - e.g. the signed-in session couldn't be stored
+            self._log(f"start failed: {type(e).__name__}")
+            return self._fail("login.failed", error=type(e).__name__)
+        if not settled:
+            self._stop_retrying()
+            self._retry_task = asyncio.ensure_future(self._keep_trying())
+        return self.status()
+
+    async def _connect_saved(self, timeout: float, next_delay: float) -> bool:
+        """One attempt with the stored session. True when it's settled (ready, or the session is over); False after a
+        problem that leaves the session good (the message says when the next attempt is)."""
+        async with self._lock:
+            if self.state != "signed_out" or not self._session() or self.api() is None:
+                return True  # signed in meanwhile, signing in by hand, or nothing to connect with
+            try:
+                me = await asyncio.wait_for(self._connect_and_check(), timeout)
+            except Exception as e:  # noqa: BLE001 - every other failure keeps the session
+                await self._drop_client()
+                name = type(e).__name__
+                wait = max(next_delay, float(getattr(e, "seconds", 0) or 0))
+                self.error = name
+                self.message = tr("login.reconnecting", self.lang, error=name, seconds=int(wait))
+                self._log(f"connect failed ({name}); the session is kept, trying again in {int(wait)} s")
+                return False
+            if me is None:
+                await self._drop_client()
                 self.secrets.delete(SESSION_SECRET)
                 self._set("signed_out", "login.session_ended")
-        except Exception as e:
-            self.error = type(e).__name__
-            self.message = tr("login.failed", self.lang, error=type(e).__name__)
-            self._log(f"connect failed: {type(e).__name__}")
-        return self.status()
+                self._log("Telegram ended the saved session; the user signs in again")
+                return True
+            await self._became_ready(me)
+            return True
+
+    async def _connect_and_check(self) -> Any:
+        client = await self._client()
+        return await signed_in_user(client)
+
+    async def _keep_trying(self) -> None:
+        attempt = 0
+        while True:
+            delay = RETRY_DELAYS[min(attempt, len(RETRY_DELAYS) - 1)]
+            await asyncio.sleep(delay)
+            attempt += 1
+            following = RETRY_DELAYS[min(attempt, len(RETRY_DELAYS) - 1)]
+            try:
+                if await self._connect_saved(RETRY_TRY, following):
+                    return
+            except Exception as e:  # noqa: BLE001
+                self._log(f"reconnect failed: {type(e).__name__}")
+                return
+
+    def _stop_retrying(self) -> None:
+        task, self._retry_task = self._retry_task, None
+        if task is not None and not task.done() and task is not asyncio.current_task():
+            task.cancel()
+
+    async def _drop_client(self) -> None:
+        """Forget a client whose connect failed half-way; the next attempt builds a fresh one."""
+        client, self.client, self.resolver = self.client, None, None
+        if client is not None:
+            try:
+                await client.disconnect()
+            except Exception:  # noqa: BLE001, S110
+                pass
 
     async def ensure_connected(self) -> None:
         if self.state != "ready":
@@ -212,6 +298,7 @@ class TelegramAccount:
             await self.client.connect()
 
     async def stop(self) -> None:
+        self._stop_retrying()
         if self._qr_task is not None:
             self._qr_task.cancel()
         if self.client is not None:
@@ -220,8 +307,9 @@ class TelegramAccount:
             except Exception:
                 pass
 
-    async def _became_ready(self) -> dict[str, Any]:
-        me = await self.client.get_me()
+    async def _became_ready(self, me: Any = None) -> dict[str, Any]:
+        if me is None:
+            me = await self.client.get_me()
         self.key = str(me.id)
         self.display = display_name(me)
         self.username = me.username or ""
@@ -238,6 +326,7 @@ class TelegramAccount:
     async def begin_login(self, phone: str) -> dict[str, Any]:
         from telethon import errors
 
+        self._stop_retrying()  # the user signs in by hand now
         async with self._lock:
             if self.api() is None:
                 return self._fail("login.no_api")
@@ -304,6 +393,7 @@ class TelegramAccount:
         """Show `status()["qr_url"]` as a QR code; the result arrives by itself (poll `status()`)."""
         from telethon import errors
 
+        self._stop_retrying()
         async with self._lock:
             if self.api() is None:
                 return self._fail("login.no_api")
@@ -365,19 +455,25 @@ class TelegramAccount:
         return self._set("signed_out" if self.api() else "no_api")
 
     async def logout(self) -> dict[str, Any]:
-        """End this session at Telegram and forget it here."""
-        if self.client is not None:
-            try:
-                if await self.client.is_user_authorized():
-                    await self.client.log_out()
-            except Exception as e:
-                self._log(f"log_out failed: {type(e).__name__}")
-            try:
-                await self.client.disconnect()
-            except Exception:
-                pass
-        self.client = None
-        self.resolver = None
+        """End this session at Telegram and forget it here. When Telegram can't be reached (or fails), nothing is
+        forgotten, so the session doesn't stay alive at Telegram with no way to end it from here; a session Telegram
+        already ended counts as logged out."""
+        from telethon.tl import functions
+
+        self._stop_retrying()
+        async with self._lock:
+            if self._session() or self.client is not None:
+                try:
+                    client = await asyncio.wait_for(self._client(), FIRST_TRY)
+                    if client is not None:
+                        await client(functions.auth.LogOutRequest())
+                except Exception as e:  # noqa: BLE001
+                    if not session_gone(e):
+                        self._log(f"log_out failed ({type(e).__name__}); the session is kept")
+                        if self.state == "signed_out" and self._session():  # it was still reconnecting: go on
+                            self._retry_task = asyncio.ensure_future(self._keep_trying())
+                        return self._fail("login.logout_failed", error=type(e).__name__)
+            await self._drop_client()
         self.secrets.delete(SESSION_SECRET)
         old = self.key
         self.key = self.display = self.username = ""

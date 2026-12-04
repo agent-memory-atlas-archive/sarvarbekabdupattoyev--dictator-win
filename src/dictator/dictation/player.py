@@ -8,6 +8,7 @@ from collections.abc import Callable
 
 import numpy as np
 
+from . import audio
 from . import tones as tone_bank
 from .tones import SAMPLE_RATE, TonePolicy
 
@@ -59,16 +60,23 @@ class TonePlayer:
                 stream.close()
             except Exception as e:  # noqa: BLE001
                 self.log(f"dictation tone stream close failed: {e}")
+            finally:
+                audio.stream_closed(stream)
 
     def _ensure_stream(self) -> None:
-        with self._lock:
+        # PortAudio's lock first (audio.PORTAUDIO): a re-initialization never runs while this stream is half made
+        with audio.PORTAUDIO, self._lock:
             if self._stream is not None:
                 return
-            import sounddevice as sd
-            stream = sd.OutputStream(samplerate=SAMPLE_RATE, channels=1, dtype="float32", latency="low",
-                                     callback=self._callback)
-            stream.start()
+            stream = audio._sd().OutputStream(samplerate=SAMPLE_RATE, channels=1, dtype="float32", latency="low",
+                                              callback=self._callback)
+            try:
+                stream.start()
+            except Exception:
+                stream.close()
+                raise
             self._stream = stream
+            audio.stream_opened(stream, release=self.close)     # only tones: may be cut to look for a new mic
         self._schedule_release()
 
     def _schedule_release(self) -> None:

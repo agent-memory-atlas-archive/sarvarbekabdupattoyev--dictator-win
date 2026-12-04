@@ -1,6 +1,27 @@
 # Changelog
 
-## Unreleased
+## 0.5.0 — 2026-12-04
+
+- **Linked memory, like an Obsidian vault** (`memory/graph.py`). A person, place or project that comes up again is
+  written as a `[[link]]` (also `[[Name|shown text]]`), by the user, the agent (its tools and the daily review are
+  told to) or one click on an unlinked mention. Every name has a page: the notes that link to it, the notes that only
+  name it (Uzbek and Russian endings count: "Jasurning", "Olimga", "Анной"; "Olimjon" is someone else), the names
+  that come up with it, and what deep memory learned about it. Recall follows the links one step, so a note about
+  the same person can come along without sharing a word with the message (`LINKED_LINES`, only in the room the
+  direct hits leave). The agent can open a page (`memory_page`).
+- **Memory graph and "How it works"** (`app/graph_view.py`, `app/pages/memory.py`). Notes, pages, tags and
+  deep-memory findings on one force-directed map: zoom, pan, drag, search, hide tags/related/deep/lone notes, double
+  click to open, a window of its own. It settles and stops (no timer at rest) and ticks in slices with reduced
+  motion. "How it works": the path chats → notes → index → deep memory → recall with live numbers, and a feed of
+  what was recalled for which message, saved, synced or forgotten. The ☰ drawer has a Memory row.
+- **Pin any chat** (`pinned-chats.json`). Right-click a chat or its header's ⋯ menu → "Pin to top"; pinned chats stay
+  above the others in pin order, new activity doesn't move them, unpinning puts a chat back by its last message.
+- **Focus rings only from the keyboard** (`app/focus.py`). A click no longer leaves a border on buttons, rows and
+  tabs; Tab, Shift+Tab and the arrows show it (`focusVisible`), as browsers do with `:focus-visible`.
+- **Smoother interface.** The drawer slides (200 ms out, 150 ms in, nothing with reduced motion). Chat bubbles keep
+  their laid-out text, the wallpaper is drawn once per size and only the damaged part is painted, icons are cached
+  at the screen's scale (sharp at 125 % and 150 %), and the memory page builds the graph off the UI thread and only
+  when it changed. Theme listeners go away with their widgets (`theme.on_change`).
 
 - **Settings of each chat** (`core.chat_settings`, `chat-settings.json`). The header of every desktop chat has a
   model pill and a ⚡ button:
@@ -48,6 +69,35 @@
   - `get_mac_file` (copy into the agent) keeps its 40 MB limit; its description and error now point to `send_file`
     with the Windows path. Downloading from Telegram into the agent (`download_media`) and the user's attachments are
     unchanged (40 MB).
+
+- **Fixes from a review of the whole codebase** (each with a regression test):
+  - Security: `open_in_app`/`open_url` accept only rebuilt `tg://` and `https://t.me|telegram.me|telegram.dog`
+    links (a crafted `t.me/s/..\..\x.js` ran a local file); nested `stickers[].path` go through the PC file gate
+    and file reads are capped per action and run off the loop; chat names resolve exact title → username → contact,
+    writes refuse a partial match, and approvals show and key "Always" on the resolved peer id; comma-separated ids
+    count toward the mass-action guard; winctl's file gate no longer grants folders from mere mentions (no `~` or
+    `%VAR%` expansion, tainted sessions always ask); Windows-key chords, the Run dialog, terminals and shells are
+    refused as desktop targets and `launch` never starts shells; the target window is pinned and re-checked before
+    every input batch; `clipboard-get` honours the password-manager marker; the ChatGPT path is redacted; the
+    shared `llm` key is moved to the provider it was saved for and never sent elsewhere (setup and the CLI save
+    `llm-<provider>`); the installer's per-user step runs from `{app}` with `python -P` and `{sys}\chcp.com`;
+    `\\?\` and 8.3 path forms are normalized by the guard; update signing runs for release tags only; SOUL and the
+    handbook say plainly in native mode that commands run on the real PC; unattended runs (hooks, watches,
+    schedules, missions, the review) get no memory context, and the daily review sees transcripts as untrusted
+    data with removals capped.
+  - Reliability: Telegram keeps its session on transient errors and reconnects with backoff (only Telegram's own
+    401/AUTH_KEY_DUPLICATED ends it); the vector index is a compact `memory-vectors.bin` written off the loop, query
+    vectors are never saved, similarity is sliced; a new note is never the eviction victim (least recently used
+    goes); review operations save once; automations rescheduled while running keep the new time/chat and an
+    interrupted acting run is retried as interrupted; one hook batch at a time per chat; one-run session keys stay
+    off disk; plan turns set `ToolContext.plan`; dictation re-checks the paste target right before pasting and
+    copies on any doubt, skips clean-up unless the field is known not to be a password, submits to Whisper off the
+    loop, and no longer leaves other apps muted; agent input carries a marker dictation ignores.
+  - App: a chat that goes on in the bot adds the new bubbles instead of rebuilding the view (was ~0.8 s and a scroll
+    jump per message); a view keeps at most 300 bubbles; deleted chat pages drop their bridge connection; dialogs are
+    freed after use (a typed secret no longer stays in a hidden field); a cancelled approval closes its dialog;
+    deleting a busy chat waits for the stopped turn; the Claude Code status shows on the Model page again; the setup
+    doctor sees a paired bot.
 
 ## 0.4.0 — 2026-12-04
 

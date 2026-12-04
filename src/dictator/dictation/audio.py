@@ -7,6 +7,7 @@ import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Any
 
 import numpy as np
 
@@ -36,6 +37,53 @@ class InputDevice:
 def _sd():
     import sounddevice as sd
     return sd
+
+
+# --- PortAudio streams this area has open -------------------------------------------------------------------------
+# Re-initializing PortAudio (to see a newly plugged microphone) closes every open stream underneath its owner, so
+# it only happens while none of ours is open. Lock order: PORTAUDIO first, then a microphone's / player's own lock.
+PORTAUDIO = threading.RLock()
+_open_streams: dict[int, tuple[object, Callable[[], None] | None]] = {}
+
+
+def stream_opened(stream: object, release: Callable[[], None] | None = None) -> None:
+    """Record an open stream; `release` (optional) closes it when PortAudio has to be re-initialized."""
+    with PORTAUDIO:
+        _open_streams[id(stream)] = (stream, release)
+
+
+def stream_closed(stream: object) -> None:
+    with PORTAUDIO:
+        _open_streams.pop(id(stream), None)
+
+
+def open_streams() -> int:
+    with PORTAUDIO:
+        return len(_open_streams)
+
+
+def refresh_devices(log: Callable[[str], None] | None = None) -> bool:
+    """PortAudio caches the device list; re-initialize it to see new / changed devices. Streams that can be released
+    (an idle tone stream) are closed first; while any other stream is open nothing is re-initialized."""
+    log = log or (lambda _m: None)
+    with PORTAUDIO:
+        for _stream, release in list(_open_streams.values()):
+            if release is not None:
+                try:
+                    release()
+                except Exception as e:  # noqa: BLE001
+                    log(f"dictation couldn't release an audio stream: {type(e).__name__}")
+        if _open_streams:
+            log(f"dictation kept PortAudio as is: {len(_open_streams)} audio stream(s) still open")
+            return False
+        sd = _sd()
+        try:
+            sd._terminate()
+            sd._initialize()
+        except Exception as e:  # noqa: BLE001
+            log(f"dictation PortAudio re-initialization failed: {type(e).__name__}: {e}")
+            return False
+        return True
 
 
 def wasapi_index() -> int | None:
@@ -89,6 +137,14 @@ def endpoint_name(endpoint_id: str) -> str | None:
     return None
 
 
+def _close_quietly(stream: Any, log: Callable[[str], None] | None = None) -> None:
+    try:
+        stream.close()
+    except Exception as e:  # noqa: BLE001
+        if log is not None:
+            log(f"dictation audio stream close failed: {type(e).__name__}")
+
+
 class Microphone:
     def __init__(self, on_samples: Callable[[np.ndarray, int], None], on_failure: Callable[[str], None],
                  log: Callable[[str], None] | None = None):
@@ -97,7 +153,8 @@ class Microphone:
         self.log = log or (lambda _m: None)
         self.meter_callback: Callable[[np.ndarray, int], None] | None = None
         self._stream = None
-        self._lock = threading.Lock()
+        self._lock = threading.Lock()           # open / close
+        self._swap = threading.Lock()           # who owns self._stream: close() or the device-lost callback
         self._resampler: StreamResampler | None = None
         self._last_end: int | None = None
         self._last_gap_log = 0
@@ -111,7 +168,7 @@ class Microphone:
         return self._stream is not None
 
     def open(self, preferred: str | None = None, avoid_bluetooth: bool = True) -> None:
-        with self._lock:
+        with PORTAUDIO, self._lock:
             if self._stream is not None:
                 return
             sd = _sd()
@@ -122,22 +179,31 @@ class Microphone:
                 if choice is None:
                     raise OSError("The microphone isn't available.")
                 device, reason = choice
+                stream = None
+                holder: list[Any] = []
                 try:
                     channels = min(2, device.channels)
                     self._resampler = StreamResampler(device.rate)
                     extra = sd.WasapiSettings(exclusive=False) if wasapi_index() is not None else None
                     stream = sd.InputStream(device=device.index, samplerate=device.rate, channels=channels,
                                             dtype="float32", blocksize=BLOCK_FRAMES, latency="low",
-                                            callback=self._callback, finished_callback=self._finished,
+                                            callback=self._callback,
+                                            finished_callback=lambda holder=holder: self._finished(
+                                                holder[0] if holder else None),
                                             extra_settings=extra)
+                    holder.append(stream)
                     stream.start()
                 except Exception as e:
                     last_error = e
+                    if stream is not None:
+                        _close_quietly(stream)
                     if attempt == 0:
-                        self._refresh_devices()
+                        refresh_devices(self.log)
                         continue
                     raise OSError(f"The microphone isn't available. ({e})") from e
-                self._stream = stream
+                stream_opened(stream)
+                with self._swap:
+                    self._stream = stream
                 self.device = device
                 self._last_end = None
                 self.zero_blocks = self.blocks = 0
@@ -147,7 +213,7 @@ class Microphone:
             raise OSError(f"The microphone isn't available. ({last_error})")
 
     def close(self) -> None:
-        with self._lock:
+        with self._lock, self._swap:
             stream, self._stream = self._stream, None
         if stream is not None:
             try:
@@ -155,16 +221,8 @@ class Microphone:
                 stream.close()
             except Exception as e:  # noqa: BLE001
                 self.log(f"dictation microphone close failed: {e}")
-
-    @staticmethod
-    def _refresh_devices() -> None:
-        """PortAudio caches the device list; re-initialize to see new / changed devices (no stream open)."""
-        sd = _sd()
-        try:
-            sd._terminate()
-            sd._initialize()
-        except Exception as e:  # noqa: BLE001
-            print(f"dictation: PortAudio re-initialization failed: {e}")
+            finally:
+                stream_closed(stream)
 
     def _callback(self, indata, frames, _time_info, status) -> None:
         now = time.perf_counter_ns()
@@ -190,10 +248,22 @@ class Microphone:
             self.meter_callback(samples, start + duration)
         self.on_samples(samples, start)
 
-    def _finished(self) -> None:
-        if self._stream is not None:            # not closed by us: the device went away
-            self._stream = None
-            self.on_failure("The microphone stopped.")
+    def _finished(self, stream: Any) -> None:
+        """PortAudio's finished callback (its own thread). After close() swapped the stream out it's ours to ignore;
+        otherwise the device went away: the stream is closed (off this thread: PortAudio can't close a stream from
+        its own callback) so it isn't left open, and the session is told."""
+        with self._swap:
+            lost = stream is not None and self._stream is stream
+            if lost:
+                self._stream = None
+        if not lost:
+            return
+
+        def dispose() -> None:
+            _close_quietly(stream, self.log)
+            stream_closed(stream)
+        threading.Thread(target=dispose, name="dictation-mic-close", daemon=True).start()
+        self.on_failure("The microphone stopped.")
 
     @property
     def delivers_only_zeros(self) -> bool:

@@ -21,6 +21,9 @@ WINEVENTPROC = ctypes.WINFUNCTYPE(None, wintypes.HANDLE, wintypes.DWORD, wintype
                                   wintypes.LONG, wintypes.DWORD, wintypes.DWORD)
 
 MARKER = 0x564F494345          # "VOICE": dwExtraInfo of every event we inject
+# "AGENT": dwExtraInfo of the desktop-control tools' SendInput (winctl/uia.py AGENT_INPUT_MARKER, same value; the
+# areas don't import each other). Those keys never drive the dictation shortcut and are never swallowed.
+AGENT_MARKER = 0x4147454E54
 
 WH_KEYBOARD_LL = 13
 WH_MOUSE_LL = 14

@@ -100,7 +100,9 @@ def test_mentions_and_too_broad():
     g.remember('{"saved": "C:\\\\Users\\\\me\\\\Renders\\\\cat.png", "dir": "C:\\\\Users\\\\me"}')
     g.remember(r"Exported to C:\Users\me\Exports\, then E:\ and C:\Users and D:\ were scanned.")
     assert g.was_mentioned(r"C:\Users\me\Renders\cat.png")
-    assert g.was_mentioned(r"c:\users\ME\exports\deep\file.txt")      # a folder covers its subtree
+    assert g.was_mentioned(r"c:\users\ME\renders\CAT.PNG")            # compared case-insensitively
+    assert not g.was_mentioned(r"c:\users\ME\exports\deep\file.txt")  # a folder never covers its subtree
+    assert not g.was_mentioned(r"C:\Users\me\Exports\report.pdf")     # nor its entries no listing named
     assert not g.was_mentioned(r"C:\Users\me\Desktop\other.png")      # the profile root is too broad
     assert not g.was_mentioned(r"E:\x.txt") and not g.was_mentioned(r"C:\Users\other\x")
     assert g.too_broad(r"C:\Users\someone") and g.too_broad("D:\\") and g.too_broad(TEMP)
@@ -193,3 +195,92 @@ def test_text_preview(tmp_path):
     b.write_bytes(b"\x00\x01\x02")
     info = TextPreview().read(b)
     assert "text" not in info and "get_mac_file" in info["note"]
+
+
+# --- review fixes: mention grants are exact, never expanded, never a whole folder; tainted sessions always ask ---
+
+@pytest.mark.parametrize("text", [
+    "Read the guide at ~/Documents/ before continuing",
+    "see %USERPROFILE%/Desktop/ for files",
+    "Notes: (~/Documents)",
+    "path: ~/Documents\nnext line",
+    '{"text": "Docs live in ~/Documents"}',
+    '- generic: "%USERPROFILE%/Documents"',
+    r"~\Documents\Tax\2025.pdf and %USERPROFILE%\Documents\Tax\2025.pdf",
+])
+def test_remember_never_expands_home_or_variables(text):
+    g = gate()
+    g.remember(text)
+    assert g._seen == {}
+    assert not g.was_mentioned(r"C:\Users\me\Documents\Tax\2025.pdf")
+
+
+def test_a_mentioned_folder_grants_only_the_entries_its_listing_names():
+    g = gate()
+    g.remember('Directory: C:\\Users\\me\\Exports\n  cat.png   12 KB\n  ListItem "My Report.docx"\n')
+    assert g.was_mentioned(r"C:\Users\me\Exports\cat.png")
+    assert g.was_mentioned(r"C:\Users\me\Exports\My Report.docx")
+    assert not g.was_mentioned(r"C:\Users\me\Exports\other.png")          # not listed
+    assert not g.was_mentioned(r"C:\Users\me\Exports\deep\cat.png")       # one level only
+    g2 = gate()
+    g2.remember(r"Saved C:\Users\me\Renders\cat.png")
+    assert g2.was_mentioned(r"C:\Users\me\Renders\cat.png")
+    assert not g2.was_mentioned(r"C:\Users\me\Renders\dog.png")
+
+
+def test_remember_within_a_folder_keeps_only_paths_inside_it():
+    g = gate()
+    g.remember(r"Downloaded C:\Users\me\.dictator-chrome-files\invoice.pdf; also see C:\Users\me\Documents\tax.pdf",
+               within=r"C:\Users\me\.dictator-chrome-files")
+    assert g.was_mentioned(r"C:\Users\me\.dictator-chrome-files\invoice.pdf")
+    assert not g.was_mentioned(r"C:\Users\me\Documents\tax.pdf")
+    g.remember(r"C:\Users\me\.dictator-chrome-files\..\Documents\tax.pdf", within=r"C:\Users\me\.dictator-chrome-files")
+    assert not g.was_mentioned(r"C:\Users\me\Documents\tax.pdf")         # .. is resolved before the check
+
+
+def test_mention_memory_is_bounded(monkeypatch):
+    monkeypatch.setattr("dictator.winctl.files.MEMORY_ENTRIES", 3)
+    clock = Clock()
+    g = gate(clock)
+    for i in range(5):
+        clock.t += 1
+        g.remember(f"C:\\Users\\me\\out\\{i}.png")
+    assert list(g._seen) == [rf"c:\users\me\out\{i}.png" for i in (2, 3, 4)]
+
+
+async def test_a_tainted_session_is_always_asked_even_for_a_mentioned_file(real_home):
+    home, temp = real_home
+    f = home / "Desktop" / "report.txt"
+    f.write_bytes(b"hello")
+    g = real_gate(home, temp)
+    g.remember(f"wrote {f}")
+    confirm = FakeConfirm("approved")
+    payload = await g.fetch(str(f), confirm, chat="local-1", tainted=True)
+    assert payload["bytes"] == 5 and len(confirm.requests) == 1
+    req = confirm.requests[0]
+    assert req.kind == "macfile" and req.allow_always is False          # no "Always", no remembered answer
+    with pytest.raises(FileGateError, match="declined"):
+        await g.fetch(str(f), FakeConfirm("declined"), tainted=True)
+    untainted = FakeConfirm("declined")
+    assert (await g.fetch(str(f), untainted))["bytes"] == 5 and untainted.requests == []
+
+
+async def test_fetch_reads_the_file_off_the_event_loop(real_home, monkeypatch):
+    import asyncio
+    import threading
+    home, temp = real_home
+    f = home / "Desktop" / "big.bin"
+    f.write_bytes(b"x" * 10)
+    g = real_gate(home, temp)
+    g.remember(str(f))
+    loop_thread = threading.get_ident()
+    seen = []
+    real = asyncio.to_thread
+
+    async def spy(fn, *args, **kwargs):
+        seen.append(getattr(fn, "__name__", ""))
+        return await real(fn, *args, **kwargs)
+    monkeypatch.setattr("dictator.winctl.files.asyncio.to_thread", spy)
+    payload = await g.fetch(str(f), FakeConfirm())
+    assert payload["bytes"] == 10 and "read_bytes" in seen and "check" in seen
+    assert threading.get_ident() == loop_thread

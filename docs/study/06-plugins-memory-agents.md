@@ -302,6 +302,7 @@ Constants: `maxItems 400` (evict non-profile item with lowest (uses, updated)), 
 ### 4.2 `memory-vectors.json` + embeddings (MemoryIndex.swift)
 
 `{"model": "<embedding model>", "vectors": {"<sha256(text)[:12 bytes] hex>": [floats]}}` — keys are hashes of the *prefixed* document text. Changing model resets vectors.
+- **Windows port (since 0.5.0):** stored as `memory-vectors.bin` (b"DMV1", uint32 header length, JSON header `{model, dims, keys}`, then unit-length float32 vectors), written from a snapshot on a worker thread; query vectors are never saved (in-memory LRU of 64); vectors are dropped as soon as their notes/turns are. The old `memory-vectors.json` is migrated once. Details: `src/dictator/memory/index.py` docstring.
 - Embedder = OpenAI-compatible `POST <llmBaseURL>/embeddings {model, input[]}`, timeout 15 s, provider headers. Default model by provider: openrouter `nvidia/nemotron-3.5-embed-8b:free`, openai `text-embedding-3-small`, ollama `nomic-embed-text`; config `embeddingModel` `""`=default, `"off"`=disabled.
 - Prefixes: qwen3-embedding → query `Instruct: Given a question about the user, retrieve notes and past conversations that answer it\nQuery: `; nomic → `search_query: ` / `search_document: `; nemotron/e5 → `query: ` / `passage: `.
 - `batchSize 32`, `maxPerSearch 128` new embeddings per search, warm-up up to 2000 in background, failure cooldown 60 s (falls back to keywords), prune vectors not in current items+turns at startup, save debounce 2 s.

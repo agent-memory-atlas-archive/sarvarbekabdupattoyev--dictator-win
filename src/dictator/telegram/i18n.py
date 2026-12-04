@@ -94,6 +94,21 @@ STRINGS: dict[str, dict[str, str]] = {
         "en": "The Telegram session ended. Sign in again.",
         "ru": "Сеанс Telegram завершён. Войдите снова.",
     },
+    "login.reconnecting": {
+        "uz": "Telegram'ga ulanib bo'lmadi ({error}). Saqlangan seans o'chirilmadi; {seconds} soniyadan keyin yana "
+        "urinib ko'riladi.",
+        "en": "Couldn't reach Telegram ({error}). The saved session is kept; trying again in {seconds} s.",
+        "ru": "Не удалось подключиться к Telegram ({error}). Сохранённый сеанс сохранён; новая попытка через "
+        "{seconds} с.",
+    },
+    "login.logout_failed": {
+        "uz": "Telegram'dagi seansni yopib bo'lmadi ({error}). Hech narsa o'chirilmadi; keyinroq qayta urinib ko'ring "
+        "yoki seansni Telegram › Sozlamalar › Qurilmalar bo'limida yoping.",
+        "en": "Couldn't end the session at Telegram ({error}). Nothing was removed; try again later, or end it in "
+        "Telegram › Settings › Devices.",
+        "ru": "Не удалось завершить сеанс в Telegram ({error}). Ничего не удалено; попробуйте позже или завершите "
+        "его в Telegram › Настройки › Устройства.",
+    },
     # --- approvals ---
     "confirm.title": {
         "uz": "Telegram › {action} — agent ruxsat so'rayapti",
@@ -119,6 +134,16 @@ STRINGS: dict[str, dict[str, str]] = {
         "uz": "Bir vaqtda {count} ta element.",
         "en": "{count} items at once.",
         "ru": "Сразу {count} элементов.",
+    },
+    "confirm.resolved": {
+        "uz": "Chat: «{title}» ({kind}, id {id})",
+        "en": "Chat: “{title}” ({kind}, id {id})",
+        "ru": "Чат: «{title}» ({kind}, id {id})",
+    },
+    "confirm.pc_files": {
+        "uz": "Kompyuteringizdan olinadigan fayllar ({count}):",
+        "en": "Files taken from your PC ({count}):",
+        "ru": "Файлы с вашего компьютера ({count}):",
     },
     "confirm.pc_file": {
         "uz": "Fayl kompyuteringizdan olinadi ({size}).",

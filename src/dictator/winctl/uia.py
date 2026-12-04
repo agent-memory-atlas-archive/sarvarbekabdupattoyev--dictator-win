@@ -3,6 +3,10 @@
 Everything runs on one dedicated COM thread (UIA elements are tied to the apartment that created them).
 Snapshots fetch the whole ControlView subtree in one cross-process call (CacheRequest + BuildUpdatedCache), so a
 snapshot of a normal window takes tens of milliseconds.
+
+target() pins the windows a command matched (handle + owning process); run() acts on exactly those and checks
+before every SendInput batch that the pinned window is still in front. Keys the agent sends carry
+AGENT_INPUT_MARKER in dwExtraInfo, so dictation's keyboard hook never mistakes them for the user's.
 """
 from __future__ import annotations
 
@@ -20,13 +24,21 @@ from ctypes import wintypes
 from pathlib import Path
 from typing import Any
 
-from .desktop import DesktopError, Parsed, Target
+from .desktop import DesktopError, Parsed, Target, launch_refusal
 from .winutil import process_elevated, process_path
 
 VERSION = "1.0"
 MAX_SNAPSHOTS = 6
 SCREENSHOT_DIR = "Dictator-screenshots"
 _ELEMENT_GONE = -2147220991   # UIA_E_ELEMENTNOTAVAILABLE
+# dwExtraInfo of every key the agent sends ("AGENT"). Dictation's hook (dictation/win/api.py AGENT_MARKER, same
+# value) passes these through, so the agent pressing the dictation shortcut never starts the microphone.
+AGENT_INPUT_MARKER = 0x4147454E54
+# Clipboard formats password managers add to hide a copied secret from clipboard readers (the dictation area
+# honours the first one too); clipboard-get doesn't read such a clipboard.
+CONCEALED_CLIPBOARD_FORMATS = ("ExcludeClipboardContentFromMonitorProcessing", "Clipboard Viewer Ignore")
+CHANGED = ("that window closed or changed while the action waited (for approval); look again and retry")
+FRONT_CHANGED = "the window in front changed, so the rest of the keys weren't sent; snapshot and try again"
 
 # ControlType ids we look for by number
 CT_MENUBAR, CT_MENU, CT_COMBOBOX, CT_WINDOW = 50010, 50009, 50003, 50032
@@ -47,6 +59,7 @@ class UIADriver:
         self._snapshots: OrderedDict[str, dict[int, Any]] = OrderedDict()
         self._descriptions: dict[str, str] = {}
         self.screenshot_dir = screenshot_dir or Path(tempfile.gettempdir()) / SCREENSHOT_DIR
+        self._pin: Target | None = None      # the target of the command run() is executing (driver thread only)
 
     # ------------------------------------------------------------------ thread
     def _init_thread(self) -> None:
@@ -90,7 +103,6 @@ class UIADriver:
     def windows(self) -> list[dict[str, Any]]:
         import win32con  # type: ignore[import-not-found]
         import win32gui  # type: ignore[import-not-found]
-        import win32process  # type: ignore[import-not-found]
         found: list[dict[str, Any]] = []
 
         def visit(hwnd: int, _: Any) -> bool:
@@ -100,25 +112,33 @@ class UIADriver:
             cls = win32gui.GetClassName(hwnd)
             if not title or cls in _SKIP_CLASSES or self._cloaked(hwnd):
                 return True
-            _, pid = win32process.GetWindowThreadProcessId(hwnd)
-            if cls == "ApplicationFrameWindow":   # packaged app: the real process owns the CoreWindow child
-                children: list[int] = []
-                win32gui.EnumChildWindows(hwnd, lambda h, acc: acc.append(h) or True, children)
-                for child in children:
-                    _, child_pid = win32process.GetWindowThreadProcessId(child)
-                    if child_pid != pid:
-                        pid = child_pid
-                        break
-            path = process_path(pid)
-            rect = win32gui.GetWindowRect(hwnd)
-            found.append({"hwnd": hwnd, "title": title, "pid": pid, "exe": os.path.basename(path).lower() or "?",
-                          "app": self._app_name(path), "class": cls,
-                          "rect": [rect[0], rect[1], rect[2] - rect[0], rect[3] - rect[1]],
-                          "minimized": bool(win32gui.IsIconic(hwnd))})
+            found.append(self._describe(hwnd, title, cls))
             return True
 
         win32gui.EnumWindows(visit, None)
         return found
+
+    def _describe(self, hwnd: int, title: str | None = None, cls: str | None = None) -> dict[str, Any]:
+        import win32gui  # type: ignore[import-not-found]
+        import win32process  # type: ignore[import-not-found]
+        title = win32gui.GetWindowText(hwnd) if title is None else title
+        cls = win32gui.GetClassName(hwnd) if cls is None else cls
+        _, pid = win32process.GetWindowThreadProcessId(hwnd)
+        owner = pid
+        if cls == "ApplicationFrameWindow":   # packaged app: the real process owns the CoreWindow child
+            children: list[int] = []
+            win32gui.EnumChildWindows(hwnd, lambda h, acc: acc.append(h) or True, children)
+            for child in children:
+                _, child_pid = win32process.GetWindowThreadProcessId(child)
+                if child_pid != pid:
+                    pid = child_pid
+                    break
+        path = process_path(pid)
+        rect = win32gui.GetWindowRect(hwnd)
+        return {"hwnd": hwnd, "title": title, "pid": pid, "owner_pid": owner,
+                "exe": os.path.basename(path).lower() or "?", "app": self._app_name(path), "class": cls,
+                "rect": [rect[0], rect[1], rect[2] - rect[0], rect[3] - rect[1]],
+                "minimized": bool(win32gui.IsIconic(hwnd))}
 
     def running(self, exe: str) -> bool:
         import win32process  # type: ignore[import-not-found]
@@ -156,6 +176,9 @@ class UIADriver:
         raise DesktopError("no app window is in front; pass --app", retry="safe")
 
     def _target_windows(self, parsed: Parsed, *, required: bool = True) -> list[dict[str, Any]]:
+        pin = self._pin
+        if pin is not None and pin.hwnds:
+            return self._pinned_windows(pin)
         if parsed.get("window"):
             return [self._window_by_handle(str(parsed.get("window")))]
         if parsed.get("app"):
@@ -167,8 +190,35 @@ class UIADriver:
             return [self._foreground()]
         return []
 
+    def _pinned_windows(self, pin: Target) -> list[dict[str, Any]]:
+        """The windows target() matched, each still open and still owned by the same process (a closed window's
+        handle can be reused by another program)."""
+        out = []
+        for i, hwnd in enumerate(pin.hwnds):
+            owner = pin.owners[i] if i < len(pin.owners) else None
+            if not self._still(hwnd, owner):
+                raise DesktopError(CHANGED, retry="safe")
+            out.append(self._describe(hwnd))
+        return out
+
+    @staticmethod
+    def _still(hwnd: int, owner: int | None) -> bool:
+        """The window still exists and belongs to the same process."""
+        import win32gui  # type: ignore[import-not-found]
+        import win32process  # type: ignore[import-not-found]
+        try:
+            if not win32gui.IsWindow(hwnd):
+                return False
+            return owner is None or win32process.GetWindowThreadProcessId(hwnd)[1] == owner
+        except Exception:  # noqa: BLE001 - a vanished handle
+            return False
+
     @staticmethod
     def _target_of(wins: list[dict[str, Any]]) -> Target:
+        exes = sorted({w["exe"] for w in wins})
+        if len(exes) > 1:
+            raise DesktopError(f"that matches windows of several programs ({', '.join(exes[:6])}); pass the exe "
+                               "name, or --window <hwnd> from list-windows", retry="safe")
         first = wins[0]
         pids = sorted({w["pid"] for w in wins})
         elevated: bool | None = False
@@ -177,7 +227,10 @@ class UIADriver:
             if e is None or e:
                 elevated = e
                 break
-        return Target(app=first["app"], exe=first["exe"], pids=pids, elevated=elevated, title=first["title"])
+        return Target(app=first["app"], exe=first["exe"], pids=pids, elevated=elevated, title=first["title"],
+                      exes=tuple(exes), hwnds=tuple(w["hwnd"] for w in wins),
+                      owners=tuple(w.get("owner_pid", w["pid"]) for w in wins),
+                      classes=tuple(dict.fromkeys(w.get("class", "") for w in wins)))
 
     # ------------------------------------------------------------------ refs
     def _element(self, ref: str) -> Any:
@@ -206,31 +259,88 @@ class UIADriver:
 
     # ------------------------------------------------------------------ target
     def target(self, command: str, parsed: Parsed) -> Target | None:
+        self._pin = None
         if command in ("list-apps", "list-windows", "list-displays", "status", "permissions", "version",
-                       "clipboard-get", "clipboard-set", "clipboard-clear", "launch", "list-notifications",
+                       "clipboard-get", "clipboard-set", "clipboard-clear", "list-notifications",
                        "dismiss-notification", "dismiss-all-notifications", "notification-action"):
             return None
+        if command == "launch":
+            return self._launch_target(parsed)
         if command == "open-system-surface":
-            return Target(app="Taskbar", exe="explorer.exe", pids=[], elevated=False)
+            return self._taskbar_target()
         if command == "wait" and not parsed.get("app") and not parsed.get("window"):
             return None
         refs = parsed.refs
         if refs or parsed.get("root"):
-            ctl = self._wrap(lambda: self._control(refs[0] if refs else str(parsed.get("root"))))
-            pid = self._wrap(lambda: ctl.ProcessId)
-            path = process_path(pid)
-            return Target(app=self._app_name(path), exe=os.path.basename(path).lower() or "?", pids=[pid],
-                          elevated=process_elevated(pid))
+            return self._wrap(lambda: self._ref_target(refs[0] if refs else str(parsed.get("root"))))
         if command in ("list-surfaces", "find") and not (parsed.get("app") or parsed.get("window")):
             raise DesktopError(f"{command} needs --app or --window")
         return self._target_of(self._target_windows(parsed))
 
+    def _ref_target(self, ref: str) -> Target:
+        """An element's program, plus its top-level window (pinned: keys go there, and its class tells a console
+        or the Run dialog)."""
+        import win32gui  # type: ignore[import-not-found]
+        import win32process  # type: ignore[import-not-found]
+        ctl = self._control(ref)
+        pid = ctl.ProcessId
+        path = process_path(pid)
+        exe = os.path.basename(path).lower() or "?"
+        exes, hwnds, owners, classes = [exe], [], [], []
+        try:
+            top = ctl.GetTopLevelControl()
+            hwnd = int(top.NativeWindowHandle or 0) if top is not None else 0
+        except Exception:  # noqa: BLE001 - no top-level window: nothing to pin
+            hwnd = 0
+        if hwnd:
+            owner = win32process.GetWindowThreadProcessId(hwnd)[1]
+            hwnds, owners, classes = [hwnd], [owner], [win32gui.GetClassName(hwnd)]
+            owner_exe = os.path.basename(process_path(owner)).lower()
+            if owner_exe and owner_exe not in exes:
+                exes.append(owner_exe)
+        try:
+            password = bool(ctl.IsPassword)
+        except Exception:  # noqa: BLE001
+            password = False
+        return Target(app=self._app_name(path), exe=exe, pids=[pid], elevated=process_elevated(pid),
+                      exes=tuple(exes), hwnds=tuple(hwnds), owners=tuple(owners), classes=tuple(classes),
+                      password=password)
+
+    def _taskbar_target(self) -> Target:
+        """open-system-surface acts in the taskbar's real process (explorer.exe), and the approval says so."""
+        import win32gui  # type: ignore[import-not-found]
+        import win32process  # type: ignore[import-not-found]
+        hwnd = win32gui.FindWindow("Shell_TrayWnd", None)
+        if not hwnd:
+            raise DesktopError("the taskbar isn't available")
+        pid = win32process.GetWindowThreadProcessId(hwnd)[1]
+        exe = os.path.basename(process_path(pid)).lower() or "explorer.exe"
+        return Target(app="Taskbar", exe=exe, pids=[pid], elevated=process_elevated(pid), exes=(exe,),
+                      classes=("Shell_TrayWnd",))
+
+    def _launch_target(self, parsed: Parsed) -> Target:
+        """What launch will start, resolved now: approvals and "Always" key on this full path, and run() starts
+        exactly this path."""
+        names = list(parsed.positional)
+        if len(names) != 1:
+            raise DesktopError("launch takes one app: a name like notepad, a full .exe path, or "
+                               "shell:AppsFolder\\<AppUserModelId>; no arguments")
+        path = resolve_launch_target(validate_launch_target(names[0]))
+        if path.lower().startswith("shell:appsfolder\\"):
+            return Target(app=path.split("\\", 1)[1].split("!")[0].split("_")[0], exe=path.lower(), pids=[],
+                          path=path)
+        return Target(app=self._app_name(path), exe=os.path.basename(path).lower(), pids=[], path=path)
+
     # ------------------------------------------------------------------ run
-    def run(self, command: str, parsed: Parsed, stdin: str | None) -> dict[str, Any]:
+    def run(self, command: str, parsed: Parsed, stdin: str | None, target: Target | None = None) -> dict[str, Any]:
         handler = getattr(self, "_cmd_" + command.replace("-", "_"), None)
         if handler is None:
             raise DesktopError(f"{command} isn't available on Windows")
-        return self._wrap(lambda: handler(parsed, stdin))
+        self._pin = target
+        try:
+            return self._wrap(lambda: handler(parsed, stdin))
+        finally:
+            self._pin = None
 
     @staticmethod
     def _wrap(fn: Callable[[], Any]) -> Any:
@@ -470,6 +580,7 @@ class UIADriver:
         return {"windows": out, "menu_open": menu_open}
 
     def _cmd_wait(self, parsed: Parsed, stdin: str | None) -> dict[str, Any]:
+        self._pin = None          # waiting looks for windows coming and going: fresh lookups
         if parsed.positional and not (parsed.get("app") or parsed.get("window")):
             try:
                 ms = int(parsed.positional[0])
@@ -553,9 +664,10 @@ class UIADriver:
     def _cmd_right_click(self, parsed: Parsed, stdin: str | None) -> dict[str, Any]:
         ref = self._one_ref(parsed)
         ctl = self._control(ref)
-        self._front(ctl.GetTopLevelControl().NativeWindowHandle)
+        hwnd, owner = self._key_window(ctl=ctl)
+        self._front(hwnd)
         ctl.SetFocus()
-        send_chord("shift+f10")
+        send_chord("shift+f10", guard=self._guard(hwnd, owner))
         return {"ref": ref, "menu": "requested", "input": "keyboard",
                 "next": "snapshot --surface menu to see the context menu"}
 
@@ -594,9 +706,10 @@ class UIADriver:
         if value is not None and not value.IsReadOnly and not ctl.IsPassword:
             value.SetValue((value.Value or "") + text)
             return {"ref": ref, "typed": len(text), "via": "value"}
-        self._front(ctl.GetTopLevelControl().NativeWindowHandle)
+        hwnd, owner = self._key_window(ctl=ctl)
+        self._front(hwnd)
         ctl.SetFocus()
-        send_text(text)
+        send_text(text, guard=self._guard(hwnd, owner))
         return {"ref": ref, "typed": len(text), "via": "keyboard", "input": "keyboard"}
 
     def _cmd_select(self, parsed: Parsed, stdin: str | None) -> dict[str, Any]:
@@ -705,12 +818,48 @@ class UIADriver:
         parse_chord(chord)   # validate before touching the window
         if parsed.refs:
             ctl = self._control(parsed.refs[0])
-            self._front(ctl.GetTopLevelControl().NativeWindowHandle)
+            hwnd, owner = self._key_window(ctl=ctl)
+            self._front(hwnd)
             ctl.SetFocus()
         else:
-            self._front(self._target_windows(parsed)[0]["hwnd"])
-        send_chord(chord)
+            hwnd, owner = self._key_window(parsed=parsed)
+            self._front(hwnd)
+        send_chord(chord, guard=self._guard(hwnd, owner))
         return {"pressed": chord, "input": "keyboard"}
+
+    def _key_window(self, *, ctl: Any = None, parsed: Parsed | None = None) -> tuple[int, int | None]:
+        """The window keys go to: the one target() pinned (still open, same process), else the element's
+        top-level window or the --app/--window/foreground window."""
+        pin = self._pin
+        if pin is not None and pin.hwnds:
+            hwnd = pin.hwnds[0]
+            owner = pin.owners[0] if pin.owners else None
+            if not self._still(hwnd, owner):
+                raise DesktopError(CHANGED, retry="safe")
+            return hwnd, owner
+        if ctl is not None:
+            return int(ctl.GetTopLevelControl().NativeWindowHandle), None
+        return self._target_windows(parsed or Parsed())[0]["hwnd"], None
+
+    @staticmethod
+    def _guard(hwnd: int, owner: int | None) -> Callable[[], None]:
+        """Checked right before every SendInput batch: the pinned window is still the one in front (same handle,
+        same process) and no secure screen came up; otherwise no more keys are sent."""
+        import win32gui  # type: ignore[import-not-found]
+        import win32process  # type: ignore[import-not-found]
+
+        from .winutil import secure_desktop_active
+        if owner is None:
+            owner = win32process.GetWindowThreadProcessId(hwnd)[1]
+
+        def check() -> None:
+            front = win32gui.GetForegroundWindow()
+            if front != hwnd or win32process.GetWindowThreadProcessId(front)[1] != owner:
+                raise DesktopError(FRONT_CHANGED, retry="safe")
+            if secure_desktop_active():
+                raise DesktopError("a secure screen (UAC or the lock screen) came up, so keys weren't sent",
+                                   retry="safe")
+        return check
 
     def _front(self, hwnd: int) -> None:
         from .winutil import session_locked
@@ -739,9 +888,12 @@ class UIADriver:
 
     def _window_cmd(self, parsed: Parsed, action: Callable[[int], Any], name: str) -> dict[str, Any]:
         wins = self._target_windows(parsed)
-        for w in wins[:1] if name != "close-app" else wins:
+        chosen = wins if name == "close-app" else wins[:1]
+        for w in chosen:
+            if not self._still(w["hwnd"], w.get("owner_pid")):     # right before acting on each one
+                raise DesktopError(CHANGED, retry="safe")
             action(w["hwnd"])
-        return {name: True, "windows": [hex(w["hwnd"]) for w in (wins if name == "close-app" else wins[:1])]}
+        return {name: True, "windows": [hex(w["hwnd"]) for w in chosen]}
 
     def _cmd_focus_window(self, parsed: Parsed, stdin: str | None) -> dict[str, Any]:
         return self._window_cmd(parsed, self._front, "focused")
@@ -791,10 +943,12 @@ class UIADriver:
     def _cmd_launch(self, parsed: Parsed, stdin: str | None) -> dict[str, Any]:
         import win32api  # type: ignore[import-not-found]
         names = [p for p in parsed.positional]
-        if len(names) != 1:
-            raise DesktopError("launch takes one app: a name like notepad, a full .exe path, or "
-                               "shell:AppsFolder\\<AppUserModelId>; no arguments")
-        target = validate_launch_target(names[0])
+        pin = self._pin
+        # exactly what the approval showed (resolved in target()), never a fresh lookup of the name
+        target = pin.path if pin is not None and pin.path else self._launch_target(parsed).path
+        refusal = launch_refusal(target)
+        if refusal:
+            raise DesktopError(refusal)
         before = {w["hwnd"] for w in self.windows()}
         system32 = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32")
         win32api.ShellExecute(0, "open", target, None, system32, 1)
@@ -803,13 +957,20 @@ class UIADriver:
         while time.monotonic() < deadline and not new:
             time.sleep(0.3)
             new = [w for w in self.windows() if w["hwnd"] not in before]
-        return {"launched": names[0], "new_windows": [{"hwnd": hex(w["hwnd"]), "app": w["app"], "exe": w["exe"],
-                                                       "title": _short(w["title"], 120)} for w in new]}
+        return {"launched": names[0] if names else target, "path": target,
+                "new_windows": [{"hwnd": hex(w["hwnd"]), "app": w["app"], "exe": w["exe"],
+                                 "title": _short(w["title"], 120)} for w in new]}
 
     def _cmd_clipboard_get(self, parsed: Parsed, stdin: str | None) -> dict[str, Any]:
         import win32clipboard  # type: ignore[import-not-found]
         win32clipboard.OpenClipboard()
         try:
+            if any(win32clipboard.IsClipboardFormatAvailable(win32clipboard.RegisterClipboardFormat(name))
+                   for name in CONCEALED_CLIPBOARD_FORMATS):
+                # a password manager (or Dictator's own paste) marked the copy as private: not read, not counted
+                return {"text": None, "concealed": True,
+                        "note": "the clipboard holds something an app marked as private (a password manager's copy); "
+                                "it isn't read. Ask the user to paste it themselves if it is needed."}
             if not win32clipboard.IsClipboardFormatAvailable(win32clipboard.CF_UNICODETEXT):
                 return {"text": None, "note": "the clipboard holds no text"}
             text = win32clipboard.GetClipboardData(win32clipboard.CF_UNICODETEXT)
@@ -838,8 +999,8 @@ class UIADriver:
         return {"cleared": True}
 
     def _unsupported_notifications(self, parsed: Parsed, stdin: str | None) -> dict[str, Any]:
-        raise DesktopError("Windows lets only packaged apps read or dismiss notifications; open the notification "
-                           "center with press win+n and use snapshot instead")
+        raise DesktopError("Windows lets only packaged apps read or dismiss notifications, and Dictator doesn't send "
+                           "Windows-key chords; ask the user to open the notification center if it is needed")
 
     _cmd_list_notifications = _unsupported_notifications
     _cmd_dismiss_notification = _unsupported_notifications
@@ -1029,14 +1190,56 @@ def validate_launch_target(raw: str) -> str:
     return text
 
 
+def _app_paths(exe: str) -> str | None:
+    """HKCU/HKLM ...\\App Paths\\<exe> (where installers register winword.exe, chrome.exe...)."""
+    try:
+        import winreg
+    except ImportError:
+        return None
+    for hive in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
+        try:
+            with winreg.OpenKey(hive, rf"Software\Microsoft\Windows\CurrentVersion\App Paths\{exe}") as key:
+                value = winreg.QueryValue(key, None)
+        except OSError:
+            continue
+        value = os.path.expandvars(value.strip().strip('"'))
+        if value and os.path.isfile(value):
+            return value
+    return None
+
+
+def resolve_launch_target(target: str, *, which: Callable[..., str | None] | None = None,
+                          app_paths: Callable[[str], str | None] = _app_paths) -> str:
+    """The full path `launch` starts (a validated target in): a name becomes the program it names now (System32,
+    the Windows folder, App Paths, then PATH), so the approval, its "Always" key and the program started are the
+    same file. shell:AppsFolder\\<AUMID> and full paths stay as they are (normalized)."""
+    import shutil
+    if target.lower().startswith("shell:appsfolder\\"):
+        return target
+    if re.match(r"^[A-Za-z]:\\", target):
+        return os.path.normpath(target)
+    which = which or shutil.which
+    exe = target if target.lower().endswith(".exe") else target + ".exe"
+    windir = os.environ.get("SystemRoot") or r"C:\Windows"
+    found = which(exe, path=os.pathsep.join([os.path.join(windir, "System32"), windir])) \
+        or app_paths(exe) or which(exe)
+    if not found or not found.lower().endswith(".exe"):
+        raise DesktopError(f"no app named {target} on this PC; give its full .exe path or "
+                           "shell:AppsFolder\\<AppUserModelId>", retry="safe")
+    return os.path.normpath(found)
+
+
 _VK = {"ctrl": 0x11, "control": 0x11, "shift": 0x10, "alt": 0x12, "win": 0x5B, "cmd": 0x5B, "enter": 0x0D,
        "return": 0x0D, "tab": 0x09, "esc": 0x1B, "escape": 0x1B, "space": 0x20, "backspace": 0x08, "delete": 0x2E,
        "del": 0x2E, "insert": 0x2D, "home": 0x24, "end": 0x23, "pageup": 0x21, "pagedown": 0x22, "up": 0x26,
        "down": 0x28, "left": 0x25, "right": 0x27, "apps": 0x5D, "menu": 0x5D, "printscreen": 0x2C}
 _VK.update({f"f{i}": 0x6F + i for i in range(1, 25)})
 _MODIFIERS = {0x11, 0x10, 0x12, 0x5B}
-# Chords that reach the secure desktop or the shell's lock/sign-out paths: never sent.
-_FORBIDDEN_CHORDS = {frozenset({0x11, 0x12, 0x2E}), frozenset({0x5B, ord("L")})}
+# Chords that reach the secure desktop or the shell's lock/sign-out paths, or open something that starts programs
+# (Start: ctrl+esc; Task Manager: ctrl+shift+esc): never sent. Neither is any chord with the Windows key (win+r is
+# the Run dialog, win+x the power-user menu with Terminal, win+<digit> starts taskbar apps...).
+_WIN = 0x5B
+_FORBIDDEN_CHORDS = {frozenset({0x11, 0x12, 0x2E}), frozenset({0x11, 0x1B}), frozenset({0x11, 0x10, 0x1B})}
 
 
 def parse_chord(chord: str) -> list[int]:
@@ -1053,6 +1256,9 @@ def parse_chord(chord: str) -> list[int]:
             raise DesktopError(f"unknown key {p}")
     if any(c not in _MODIFIERS for c in codes[:-1]) or (len(codes) > 1 and codes[-1] in _MODIFIERS):
         raise DesktopError("put modifiers first and one key last, e.g. ctrl+shift+s")
+    if _WIN in codes:
+        raise DesktopError("Windows-key chords (win+r, win+x, win+e...) aren't sent by Dictator: they open places that "
+                           "start programs. Use launch for apps and run_powershell for commands")
     if frozenset(codes) in _FORBIDDEN_CHORDS:
         raise DesktopError("that key chord isn't sent by Dictator")
     return codes
@@ -1081,36 +1287,58 @@ LOCKED_KEYBOARD = ("the PC is locked, so keyboard input is off (keys would go to
                    "expand, scroll), or Chrome, PowerShell and files")
 
 
-def _send(inputs: list[_INPUT]) -> None:
+SEND_BATCH = 200       # SendInput events per call (a character's events are never split)
+
+
+def _submit(inputs: list[_INPUT]) -> int:
+    arr = (_INPUT * len(inputs))(*inputs)
+    return ctypes.windll.user32.SendInput(len(inputs), arr, ctypes.sizeof(_INPUT))
+
+
+def _send(inputs: list[_INPUT], guard: Callable[[], None] | None = None) -> None:
+    """One SendInput batch, right after the checks: the PC isn't locked and `guard` (the pinned window is still
+    the one in front) passes."""
     from .winutil import session_locked
     if session_locked():   # keys would land in the lock screen's password box
         raise DesktopError(LOCKED_KEYBOARD, retry="safe")
-    arr = (_INPUT * len(inputs))(*inputs)
-    sent = ctypes.windll.user32.SendInput(len(inputs), arr, ctypes.sizeof(_INPUT))
+    if guard is not None:
+        guard()
+    sent = _submit(inputs)
     if sent != len(inputs):
         raise DesktopError("Windows blocked the key input (a higher-privilege window may be in front)", retry="safe")
 
 
 def _key(vk: int = 0, scan: int = 0, flags: int = 0) -> _INPUT:
-    return _INPUT(type=1, u=_INPUTUNION(ki=_KEYBDINPUT(wVk=vk, wScan=scan, dwFlags=flags, time=0, dwExtraInfo=0)))
+    return _INPUT(type=1, u=_INPUTUNION(ki=_KEYBDINPUT(wVk=vk, wScan=scan, dwFlags=flags, time=0,
+                                                       dwExtraInfo=AGENT_INPUT_MARKER)))
 
 
-def send_chord(chord: str) -> None:
+def send_chord(chord: str, guard: Callable[[], None] | None = None) -> None:
     codes = parse_chord(chord)
     keyup = 0x0002
-    _send([_key(vk=c) for c in codes] + [_key(vk=c, flags=keyup) for c in reversed(codes)])
+    _send([_key(vk=c) for c in codes] + [_key(vk=c, flags=keyup) for c in reversed(codes)], guard)
 
 
-def send_text(text: str) -> None:
+def text_batches(text: str, limit: int = SEND_BATCH) -> list[list[_INPUT]]:
+    """Unicode key events for `text`, in batches of at most `limit` events that never split a character (a
+    surrogate pair's four events stay together)."""
     unicode_flag, keyup = 0x0004, 0x0002
-    inputs = []
+    batches: list[list[_INPUT]] = [[]]
     for ch in text.replace("\r\n", "\n"):
         if ch == "\n":
-            inputs += [_key(vk=0x0D), _key(vk=0x0D, flags=keyup)]
-            continue
-        data = ch.encode("utf-16-le")
-        for i in range(0, len(data), 2):
-            unit = int.from_bytes(data[i:i + 2], "little")
-            inputs += [_key(scan=unit, flags=unicode_flag), _key(scan=unit, flags=unicode_flag | keyup)]
-    for start in range(0, len(inputs), 200):
-        _send(inputs[start:start + 200])
+            group = [_key(vk=0x0D), _key(vk=0x0D, flags=keyup)]
+        else:
+            data = ch.encode("utf-16-le")
+            group = []
+            for i in range(0, len(data), 2):
+                unit = int.from_bytes(data[i:i + 2], "little")
+                group += [_key(scan=unit, flags=unicode_flag), _key(scan=unit, flags=unicode_flag | keyup)]
+        if len(batches[-1]) + len(group) > limit:
+            batches.append([])
+        batches[-1].extend(group)
+    return [b for b in batches if b]
+
+
+def send_text(text: str, guard: Callable[[], None] | None = None) -> None:
+    for batch in text_batches(text):
+        _send(batch, guard)         # the guard runs before every batch: focus moving away stops the typing

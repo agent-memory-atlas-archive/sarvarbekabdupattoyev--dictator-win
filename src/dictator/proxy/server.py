@@ -16,6 +16,7 @@ import hmac
 import json
 import re
 import secrets as _random
+import threading
 import time
 from collections.abc import Callable
 from typing import Any
@@ -30,7 +31,17 @@ from .codex import CodexAccount, CodexForwarder, DeviceCode
 from .guard import EgressProcess, InjectionGuard
 from .jobs import VMJobQueue
 from .learning import ToolLearning, TurnRecipes
-from .providers import LOCAL_KEY, EffortStore, Provider, key_account, parse_efforts, pick_model, provider
+from .providers import (
+    LOCAL_KEY,
+    PROVIDERS,
+    EffortStore,
+    Provider,
+    guess_provider,
+    key_account,
+    parse_efforts,
+    pick_model,
+    provider,
+)
 from .redact import Redactor
 from .tools import ProxySessions, ToolRouter
 
@@ -45,6 +56,7 @@ IDLE_TIMEOUT = 300.0
 CHUNK = 1024 * 1024
 CATALOG_FRESH = 600.0
 OPENROUTER_KEY_URL = "https://openrouter.ai/api/v1/key"
+LEGACY_KEY = "llm"          # the shared model key first-run setup and the CLI save (ProxyServer.adopt_legacy_key)
 
 
 def _json(status: int, body: Any, headers: dict[str, str] | None = None) -> web.Response:
@@ -106,6 +118,7 @@ class ProxyServer:
         self.relay_token = ""
         self.root_token = ""
         self.llm_tokens: set[str] = set()     # extra long-lived tokens for /llm/ only (local Hindsight)
+        self._legacy_lock = threading.Lock()
         self.rotate_tokens()
         self._runner: web.AppRunner | None = None
         self._client: aiohttp.ClientSession | None = None
@@ -202,9 +215,16 @@ class ProxyServer:
             values.update(self.harness.secrets.env_values())
         except Exception:
             pass
-        key = self.llm_key()
-        if key and key != LOCAL_KEY:
-            values["llm"] = key
+        if not self.provider().sign_in:      # signed in, llm_key() is the word "chatgpt", not a secret
+            key = self.llm_key()
+            if key and key != LOCAL_KEY:
+                values["llm"] = key
+        try:                                 # a shared key no provider took is never sent, also not as text
+            legacy = self.harness.secrets.get(LEGACY_KEY)
+        except Exception:
+            legacy = None
+        if legacy and legacy != values.get("llm"):
+            values["llm-saved"] = legacy
         return values
 
     async def _ask(self, approval: Any) -> bool | None:
@@ -272,18 +292,60 @@ class ProxyServer:
 
     # --- model lists and usage for the Model page ---
     def key_for(self, p: Provider) -> str | None:
-        """The stored key of provider `p` (the legacy single "llm" key counts only for the configured provider)."""
+        """The stored key of provider `p` (`llm-<provider>`; see adopt_legacy_key for the old shared `llm`)."""
         if p.sign_in:
             return "chatgpt" if self.chatgpt.signed_in else None
-        names = [key_account(p.id)] + (["llm"] if p.id == self.harness.config.provider else [])
-        for name in names:
-            try:
-                value = self.harness.secrets.get(name)
-            except Exception:
-                value = None
-            if value:
-                return value
+        value = self._stored_key(p)
+        if value:
+            return value
         return LOCAL_KEY if p.is_local or p.is_custom else None
+
+    def _stored_key(self, p: Provider) -> str | None:
+        self.adopt_legacy_key()
+        try:
+            return self.harness.secrets.get(key_account(p.id)) or None
+        except Exception:
+            return None
+
+    def adopt_legacy_key(self) -> None:
+        """Give the shared `llm` key to the provider it was saved for, once.
+
+        First-run setup and `agent-harness secret set llm` save the key as `llm`, without saying for which provider.
+        It used to be the fallback for every provider, so after a switch a key saved for one vendor went to another
+        vendor or to a custom endpoint. Now it is moved to `llm-<provider>` of the configured provider, and only
+        when that is a known cloud vendor whose own key is still empty and the key doesn't look like another
+        vendor's (sk-ant-, sk-or-, xai-, sk-). Otherwise it stays where it is and is never sent anywhere; it is
+        not deleted either, so nothing is lost. Custom endpoints, local servers and ChatGPT never get it."""
+        secrets = self.harness.secrets
+        with self._legacy_lock:
+            try:
+                legacy = secrets.get(LEGACY_KEY)
+            except Exception:
+                return
+            if not legacy:
+                return
+            p = self.provider()
+            if p.id not in PROVIDERS or p.sign_in or p.is_local or p.is_custom:
+                return
+            guessed = guess_provider(legacy)
+            if guessed is not None and guessed != p.id:
+                return
+            account = key_account(p.id)
+            error = ""
+            try:
+                own = secrets.get(account)
+                if own and own != legacy:
+                    return                  # this provider has its own key: the shared one belongs to another
+                if not own:
+                    secrets.set(account, legacy)
+                secrets.delete(LEGACY_KEY)
+            except Exception as e:
+                error = e.__class__.__name__
+        if error:
+            self.harness.log("proxy", f"couldn't move the saved model key to {p.title}: {error}")
+            return
+        self.redactor.invalidate()
+        self.harness.log("proxy", f"the saved model key is now {p.title}'s own key")
 
     async def model_catalog(self, provider_id: str, base_url: str = "", key: str | None = None,
                             refresh: bool = False) -> dict[str, Any]:
@@ -407,19 +469,8 @@ class ProxyServer:
         return provider(config.provider, config.llmBaseURL)
 
     def llm_key(self) -> str | None:
-        p = self.provider()
-        if p.sign_in:
-            return "chatgpt" if self.chatgpt.signed_in else None
-        for name in (key_account(p.id), "llm"):
-            try:
-                value = self.harness.secrets.get(name)
-            except Exception:
-                value = None
-            if value:
-                return value
-        if p.is_local or p.is_custom:
-            return LOCAL_KEY
-        return None
+        """The configured provider's own key (never another provider's, never the old shared `llm` as such)."""
+        return self.key_for(self.provider())
 
     def current_policy(self) -> policy.LLMPolicy:
         provider_id = self.provider().id
@@ -708,6 +759,12 @@ class ProxyServer:
             self.harness.log("llm", f"rejected {request.method} {request.path}: {decision.message}")
             return _policy_error(decision.status, decision.message)
         completion = decision.path == "chat/completions" and request.method == "POST"
+        # stored secrets out first: every path below (API key, Responses, the ChatGPT/Codex sign-in) sends this body
+        out_body = decision.body
+        if request.method != "GET" and out_body:
+            out_body, changed = self.redactor.redact_bytes(out_body)
+            if changed:
+                self.harness.log("secrets", "removed secret values from a model request")
         chat: dict[str, Any] = {}
         if completion:
             if policy.is_background_memory_call(body) and not self.memory_calls.allow():
@@ -725,7 +782,7 @@ class ProxyServer:
                 self.harness.log("llm", f"model {decision.rewritten_model or '<none>'} is not allowed, using "
                                         f"{llm.default_model}")
             try:
-                chat = json.loads(decision.body)
+                chat = json.loads(out_body)
             except ValueError:
                 chat = {}
             client = re.sub(r"[^A-Za-z0-9-]", "", request.headers.get(CLIENT_HEADER, ""))[:24]
@@ -736,11 +793,6 @@ class ProxyServer:
             self._maybe_fetch_efforts(p, key, str(chat.get("model") or ""))
         if p.sign_in:
             return await self._forward_chatgpt(request, decision, chat)
-        out_body = decision.body
-        if request.method != "GET" and out_body:
-            out_body, changed = self.redactor.redact_bytes(out_body)
-            if changed:
-                self.harness.log("secrets", "removed secret values from a model request")
         if completion and policy.wants_responses(p.id, str(chat.get("model") or "")):
             return await self._forward_responses(request, p, key, json.loads(out_body))
         return await self._forward(request, p, key, decision.path, out_body, completion)

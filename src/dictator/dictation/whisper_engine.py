@@ -380,7 +380,11 @@ class WhisperTranscriber:
 
     async def transcribe(self, wav: bytes, languages: list[str] | None = None) -> Transcript:
         import asyncio
-        future = self.worker.submit(encoded=wav, languages=languages or self.default_languages())
+
+        # submit() may start the worker process and blocks on the pipe while a long voice note (megabytes) is
+        # written to it: both happen off the event loop
+        future = await asyncio.to_thread(self.worker.submit, encoded=wav,
+                                         languages=languages or self.default_languages())
         reply = await asyncio.wrap_future(future)
         if reply.get("error"):
             raise RuntimeError(reply["error"])

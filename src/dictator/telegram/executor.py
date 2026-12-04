@@ -201,31 +201,39 @@ class P:
             return None
         return parse_date(str(value), self.action, key)
 
-    def file(self) -> tuple[bytes, str]:
-        """(bytes, name) from data (base64) or path (harness_mcp.py turns path into data; a host path also works)."""
-        name = self.str("name") or ""
+    def _inline(self) -> bytes | None:
+        """The inline `data` (base64) decoded, or None when the call has none."""
         data = self.raw.get("data")
-        if isinstance(data, str) and data:
-            try:
-                raw = base64.b64decode(data, validate=False)
-            except (ValueError, TypeError):
-                raise TelegramActionError(f"{self.action}: 'data' is not valid base64") from None
+        if not (isinstance(data, str) and data):
+            return None
+        try:
+            return base64.b64decode(data, validate=False)
+        except (ValueError, TypeError):
+            raise TelegramActionError(f"{self.action}: 'data' is not valid base64") from None
+
+    async def read_file(self) -> tuple[bytes, str]:
+        """(bytes, name) from data (base64) or path, for actions that hold the whole file in memory (photos, stickers,
+        stories, sounds, chat imports). A path is read on this PC (the gate checked it first), in a thread, and only up
+        to the action's limit (`read_limit`), so a huge file can neither fill the memory nor stall the loop."""
+        name = self.str("name") or ""
+        limit = read_limit(self.action)
+        raw = self._inline()
+        if raw is not None:
+            if len(raw) > limit:
+                raise TelegramActionError(too_big(self.action, len(raw), limit))
             return raw, name or "file"
         path = self.raw.get("path")
         if isinstance(path, str) and path:
             file = Path(path)
-            if not file.is_file():
-                raise TelegramActionError(f"{self.action}: no file at {path}")
-            return file.read_bytes(), name or file.name
+            return await asyncio.to_thread(read_capped, file, limit, self.action), name or file.name
         raise TelegramActionError(f"{self.action}: give the file as 'data' (base64) or 'path'")
 
     def file_source(self) -> tuple[bytes | Path, str, int]:
         """(content, name, size) for a file to upload: inline data as bytes; a path on this PC (the gate checked it)
         as the Path itself, so Telethon streams it in parts instead of holding it in memory."""
-        data = self.raw.get("data")
-        if isinstance(data, str) and data:
-            raw, name = self.file()
-            return raw, name, len(raw)
+        raw = self._inline()
+        if raw is not None:
+            return raw, self.str("name") or "file", len(raw)
         path = self.raw.get("path")
         if isinstance(path, str) and path:
             file = Path(path)
@@ -237,6 +245,48 @@ class P:
                 raise TelegramActionError(f"{self.action}: no file at {path}")
             return file, self.str("name") or file.name, size
         raise TelegramActionError(f"{self.action}: give the file as 'data' (base64) or 'path'")
+
+
+MB = 1024 * 1024
+# How much of a file an action may read into memory (send_file streams instead and has Telegram's own 2000 MB cap).
+READ_LIMIT = 50 * MB
+FILE_LIMITS = {
+    "my_sticker_sets": 512 * 1024,       # Telegram: a sticker file is at most 512 KB (each one is read)
+    "notification_sounds": 300 * 1024,   # Telegram: a notification sound is at most 300 KB
+    "set_photo": 10 * MB,                # Telegram: photos up to 10 MB
+    "contact_photo": 10 * MB,
+    "post_story": 100 * MB,
+    "edit_story": 100 * MB,
+    "import_chat": 100 * MB,
+}
+
+
+def read_limit(action: str) -> int:
+    return FILE_LIMITS.get(action, READ_LIMIT)
+
+
+def too_big(action: str, size: int, limit: int) -> str:
+    def text(n: int) -> str:
+        return f"{max(1, round(n / 1024))} KB" if n < MB else f"{n / MB:.1f} MB"
+
+    return f"{action}: the file is {text(size)}; {action} takes files up to {text(limit)}."
+
+
+def read_capped(file: Path, limit: int, action: str) -> bytes:
+    """A file's bytes, refusing one over `limit` without reading it all. Blocking: call it in a thread."""
+    try:
+        if not file.is_file():
+            raise TelegramActionError(f"{action}: no file at {file}")
+        size = file.stat().st_size
+        if size > limit:
+            raise TelegramActionError(too_big(action, size, limit))
+        with open(file, "rb") as handle:
+            data = handle.read(limit + 1)
+    except OSError as e:
+        raise TelegramActionError(f"{action}: can't read {file}: {e.strerror or type(e).__name__}") from None
+    if len(data) > limit:  # it grew since stat()
+        raise TelegramActionError(too_big(action, len(data), limit))
+    return data
 
 
 def parse_date(value: str, action: str = "", key: str = "date") -> dt.datetime:
@@ -580,7 +630,7 @@ def rpc_text(e: Any) -> str:
 # Chat resolution
 
 LINK_RE = re.compile(r"^(?:https?://)?(?:t(?:elegram)?\.me|telegram\.dog)/(.+)$", re.I)
-TG_RE = re.compile(r"^tg://(resolve|privatepost|join)\?(.+)$", re.I)
+TG_RE = re.compile(r"^tg://(resolve|privatepost|join|user|boost)\?(.+)$", re.I)
 
 
 @dataclass
@@ -590,6 +640,7 @@ class LinkTarget:
     channel_id: int | None = None
     post: int | None = None
     phone: str | None = None
+    user_id: int | None = None
 
 
 def parse_link(link: str) -> LinkTarget | None:
@@ -599,13 +650,19 @@ def parse_link(link: str) -> LinkTarget | None:
         from urllib.parse import parse_qs
 
         q = {k: v[0] for k, v in parse_qs(m.group(2)).items()}
-        if m.group(1).lower() == "resolve":
+        kind = m.group(1).lower()
+        if kind == "resolve":
             post = q.get("post")
             return LinkTarget(
                 username=q.get("domain"), phone=q.get("phone"), post=int(post) if post and post.isdigit() else None
             )
-        if m.group(1).lower() == "join":
+        if kind == "join":
             return LinkTarget(invite=q.get("invite"))
+        if kind == "user":
+            uid = q.get("id")
+            return LinkTarget(user_id=int(uid) if uid and uid.isdigit() else None)
+        if kind == "boost" and q.get("domain"):
+            return LinkTarget(username=q.get("domain"))
         channel, post = q.get("channel"), q.get("post")
         return LinkTarget(
             channel_id=int(channel) if channel and channel.isdigit() else None,
@@ -624,6 +681,9 @@ def parse_link(link: str) -> LinkTarget | None:
     if parts[0] == "c" and len(parts) >= 2 and parts[1].isdigit():
         post = parts[-1] if len(parts) >= 3 and parts[-1].isdigit() else None
         return LinkTarget(channel_id=int(parts[1]), post=int(post) if post else None)
+    if parts[0] in ("s", "boost") and len(parts) >= 2 and parts[1]:  # t.me/s/<channel>: its web preview
+        post = parts[2] if len(parts) >= 3 and parts[2].isdigit() else None
+        return LinkTarget(username=parts[1], post=int(post) if post else None)
     if parts[0] in (
         "s",
         "addstickers",
@@ -676,8 +736,12 @@ class ChatResolver:
     def forget(self) -> None:
         self._dialogs = None
 
-    async def resolve(self, chat: Any, *, what: str = "chat") -> Any:
-        entity = await self._find(chat, what)
+    async def resolve(self, chat: Any, *, what: str = "chat", loose: bool = False) -> Any:
+        """The chat `chat` names, with the hard rules applied. A title resolves to the chat with exactly that title,
+        else the contact or username that is exactly it; only `loose` (reads) also accepts the one chat whose title
+        merely contains it. Anything that could be another chat fails with the candidates, so a write never lands in
+        a chat the agent only guessed."""
+        entity = await self._find(chat, what, loose)
         self.guard(entity)
         return entity
 
@@ -698,7 +762,7 @@ class ChatResolver:
         if refusal:
             raise TelegramActionError(refusal)
 
-    async def _find(self, chat: Any, what: str) -> Any:
+    async def _find(self, chat: Any, what: str, loose: bool = False) -> Any:
         if chat is None or (isinstance(chat, str) and not chat.strip()):
             raise TelegramActionError(f'Say which {what}: "me", @username, id, link or its title.')
         if isinstance(chat, bool):
@@ -723,10 +787,12 @@ class ChatResolver:
                 return await self._entity(link.phone)
             if link.channel_id:
                 return await self._entity(int(f"-100{link.channel_id}"))
+            if link.user_id:
+                return await self._entity(link.user_id)
             if link.invite:
                 return await self._invite(link.invite)
             raise TelegramActionError(f"That link isn't a {what}.")
-        return await self._by_title(text, what)
+        return await self._by_title(text, what, loose)
 
     async def _entity(self, ref: Any) -> Any:
         try:
@@ -753,31 +819,69 @@ class ChatResolver:
             " join_chat with the link joins it."
         )
 
-    async def _by_title(self, text: str, what: str) -> Any:
+    async def _by_title(self, text: str, what: str, loose: bool = False) -> Any:
         wanted = fold(text.lstrip("@"))
         dialogs = await self.dialogs()
-        exact = [d.entity for d in dialogs if fold(display_name(d.entity)) == wanted]
-        if not exact:
-            exact = [d.entity for d in dialogs if wanted and wanted in fold(display_name(d.entity))]
-        if not exact:
-            # Contacts not in the dialog list
-            try:
-                result = await flood_guarded(lambda: self.client(tl("contacts.SearchRequest")(q=text, limit=5)))
-                exact = [u for u in getattr(result, "users", []) if fold(display_name(u)) == wanted]
-            except TelegramActionError:
-                exact = []
-        unique: dict[Any, Any] = {}
-        for e in exact:
-            unique.setdefault(peer_id(e), e)
-        if len(unique) == 1:
-            return next(iter(unique.values()))
-        if not unique:
+        # 1. a chat with exactly that title, 2. a chat or contact whose name or username is exactly it
+        found = _unique(d.entity for d in dialogs if fold(display_name(d.entity)) == wanted)
+        if not found:
+            found = _unique(d.entity for d in dialogs if wanted in (fold(u) for u in usernames(d.entity)))
+        if not found:
+            found = await self._contacts(text, wanted)
+        if len(found) == 1:
+            return next(iter(found.values()))
+        if found:
+            raise TelegramActionError(
+                f'Several chats match "{text}": {_names(found)}. Ask the user which one, then use its id.'
+            )
+        # 3. titles that only contain it: a guess, so only for reading, and only when there is just one
+        close = _unique(d.entity for d in dialogs if wanted and wanted in fold(display_name(d.entity)))
+        if not close:
             raise TelegramActionError(
                 f'No {what} called "{text}" among the user\'s chats. Ask the user which one '
                 "they mean, or use search_chats."
             )
-        names = ", ".join(f'"{display_name(e)}" (id {pid})' for pid, e in list(unique.items())[:6])
-        raise TelegramActionError(f'Several chats match "{text}": {names}. Ask the user which one, then use its id.')
+        if loose and len(close) == 1:
+            return next(iter(close.values()))
+        if loose:
+            raise TelegramActionError(
+                f'Several chats match "{text}": {_names(close)}. Ask the user which one, then use its id.'
+            )
+        raise TelegramActionError(
+            f'Which {what}? No chat is called exactly "{text}"; close matches: {_names(close)}. Ask the user which '
+            "one they mean, then use its id."
+        )
+
+    async def _contacts(self, text: str, wanted: str) -> dict[Any, Any]:
+        """The user's own contacts (not strangers from the global search) whose name or username is exactly it."""
+        try:
+            result = await flood_guarded(lambda: self.client(tl("contacts.SearchRequest")(q=text, limit=5)))
+        except TelegramActionError:
+            return {}
+        mine = {peer_of(p) for p in getattr(result, "my_results", None) or []}
+        return _unique(
+            u
+            for u in getattr(result, "users", None) or []
+            if (getattr(u, "contact", False) or getattr(u, "mutual_contact", False) or peer_id(u) in mine)
+            and (fold(display_name(u)) == wanted or wanted in (fold(n) for n in usernames(u)))
+        )
+
+
+def usernames(entity: Any) -> list[str]:
+    names = [getattr(entity, "username", None)]
+    names += [getattr(u, "username", None) for u in getattr(entity, "usernames", None) or []]
+    return [n for n in names if isinstance(n, str) and n]
+
+
+def _unique(entities: Any) -> dict[Any, Any]:
+    out: dict[Any, Any] = {}
+    for e in entities:
+        out.setdefault(peer_id(e), e)
+    return out
+
+
+def _names(found: dict[Any, Any]) -> str:
+    return ", ".join(f'"{display_name(e)}" (id {pid})' for pid, e in list(found.items())[:6])
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -810,11 +914,17 @@ class X:
         top = cap if cap is not None else self.max_messages
         return p.int(key, default, lo=1, hi=max(1, top)) or default
 
+    @property
+    def loose(self) -> bool:
+        """Reads may take the one chat whose title contains the name; writes need an exact match."""
+        tool = CATALOG.get(self.action)
+        return tool is not None and not tool.writes
+
     async def chat(self, ref: Any, what: str = "chat") -> Any:
-        return await self.resolver.resolve(ref, what=what)
+        return await self.resolver.resolve(ref, what=what, loose=self.loose)
 
     async def user(self, ref: Any) -> Any:
-        entity = await self.resolver.resolve(ref, what="person")
+        entity = await self.resolver.resolve(ref, what="person", loose=self.loose)
         if type(entity).__name__ != "User":
             raise TelegramActionError(f"{ref!r} is a chat, not a person.")
         return entity
@@ -897,6 +1007,16 @@ class TelethonExecutor:
             return peer_id(await resolver.resolve(chat))
         except Exception:
             return None
+
+    async def describe(
+        self, chat: Any, *, account: str | None = None, what: str = "chat", loose: bool = False
+    ) -> dict[str, Any]:
+        """{id, title, type[, username]} of the chat `chat` names, resolved exactly as the action will resolve it (the
+        gate shows it in the approval and keys "Always" on its id). Raises TelegramActionError like the action would."""
+        acct = self._account(account)
+        if not acct.connected:
+            await acct.ensure_connected()
+        return chat_json(await acct.resolver.resolve(chat, what=what, loose=loose))
 
     # --- execution ---
     def add_account(self, key: str, account: Any) -> None:

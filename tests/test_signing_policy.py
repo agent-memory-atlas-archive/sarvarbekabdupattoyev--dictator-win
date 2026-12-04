@@ -64,3 +64,21 @@ def test_release_workflow_signs_before_hashing():
     upload = steps[names.index("Upload the unsigned installer for SignPath")]
     assert "vars.SIGNPATH_ORGANIZATION_ID" in upload["if"] and "refs/tags/" in upload["if"]
     assert (ROOT / ".signpath" / "artifact-configuration.xml").is_file()
+
+
+def test_update_signature_is_made_for_release_tags_only():
+    """workflow_dispatch runs on any branch: only a v* tag may get the Ed25519 signature installed copies trust."""
+    workflow = yaml.safe_load(text(".github/workflows/release.yml"))
+    triggers = workflow.get("on", workflow.get(True))            # YAML 1.1 reads the bare key `on` as True
+    assert triggers["push"]["tags"] == ["v*"] and "workflow_dispatch" in triggers
+    steps = workflow["jobs"]["windows-installer"]["steps"]
+    sign = next(s for s in steps if s.get("name") == "Sign the checksums for the in-app updater")
+    assert sign["if"] == "startsWith(github.ref, 'refs/tags/v')"
+    assert sign["env"]["UPDATE_SIGNING_KEY"] == "${{ secrets.UPDATE_SIGNING_KEY }}"
+    assert sign["run"] == "uv run --frozen python scripts/release_sign.py sign dist/SHA256SUMS.txt"
+    # the only steps that touch the signing key or ship the .sig are tag-only
+    for step in steps:
+        if "UPDATE_SIGNING_KEY" in yaml.safe_dump(step) or "release_sign.py sign" in str(step.get("run", "")):
+            assert step is sign
+    publish = next(s for s in steps if s.get("name") == "Publish the release")
+    assert "SHA256SUMS.txt.sig" in publish["with"]["files"] and publish["if"].startswith("startsWith(github.ref, 'refs/tags/")

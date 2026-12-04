@@ -50,7 +50,7 @@ def install(harness: Harness) -> None:
         step("telegram", bool(tg and tg.connected), "Telegram account connected", "user",
              "Sign in on the Telegram page of Dictator (phone + code are typed by the user).")
         bot = h.components.get("bot")
-        step("bot", bool(bot and getattr(bot, "paired", False)), "Telegram bot paired (optional)", "user")
+        step("bot", bool(bot and (bot.identity() or {}).get("paired")), "Telegram bot paired (optional)", "user")
         dictation = h.components.get("dictation")
         step("dictation", bool(dictation), "Dictation available", "user", "Microphone access: Settings → Privacy")
         return steps
@@ -74,7 +74,9 @@ def install(harness: Harness) -> None:
         if pid not in ("ollama", "lmstudio") and len(key) < 8:
             raise ValueError("apiKey missing")
         if key:
-            harness.secrets.set("llm", key)
+            from ..proxy.providers import key_account
+
+            harness.secrets.set(key_account(pid), key)    # the provider's own key, never a shared one
         changes: dict[str, Any] = {"provider": pid, "providerConfigured": True}
         if body.get("model"):
             changes["model"] = str(body["model"])

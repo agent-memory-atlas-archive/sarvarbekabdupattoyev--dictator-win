@@ -24,7 +24,8 @@ async def test_setup_provider_only_once(tmp_path, monkeypatch):
     setup.install(h)
     act = h.components["setup_actions"]
     res = await act["provider"]({"provider": "openrouter", "apiKey": "sk-or-123456789"})
-    assert res["ok"] and h.secrets.get("llm") == "sk-or-123456789" and h.config.providerConfigured
+    assert res["ok"] and h.secrets.get("llm-openrouter") == "sk-or-123456789" and h.config.providerConfigured
+    assert h.secrets.get("llm") is None                 # never a shared key another provider could be sent
     try:
         await act["provider"]({"provider": "openai", "apiKey": "sk-other-12345"})
         raise AssertionError("must refuse")

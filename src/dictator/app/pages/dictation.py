@@ -225,7 +225,7 @@ class DictationPage(QWidget):
         self._unsubscribe = service.on_status(lambda st: bridge.ui(lambda: self.show_status(st) if alive(self)
                                                                     else None))
         self.destroyed.connect(lambda *_, u=self._unsubscribe, svc=service: _cleanup(u, svc))
-        theme.signals.changed.connect(lambda _c: alive(self) and self.show_status(service.status))
+        theme.on_change(self, lambda _c: alive(self) and self.show_status(service.status))
         self.show_status(service.status)
 
     # --- settings ---
