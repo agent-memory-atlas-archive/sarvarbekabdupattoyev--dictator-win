@@ -55,6 +55,25 @@ STRINGS: dict[str, tuple[str, str, str]] = {
               "Added: {pack} ({items} items). Turn on: /skills on {pack} <id>",
               "Добавлено: {pack} ({items} элементов). Включить: /skills on {pack} <id>"),
     "removed": ("O'chirildi: {pack}", "Removed: {pack}", "Удалён: {pack}"),
+    "updated": ("{pack} yangilandi: {commit}", "{pack} updated: {commit}", "{pack} обновлён: {commit}"),
+    "updated.same": ("{pack} allaqachon eng yangi: {commit}", "{pack} is already the newest: {commit}",
+                     "{pack} уже самый новый: {commit}"),
+    "updated.off": ("Yangi matni xavfli chiqqani uchun o'chirildi (qayta yoqsangiz, tasdiq so'raladi): {items}",
+                    "Turned off because their new text looks risky (turning them on again asks first): {items}",
+                    "Выключены, потому что их новый текст выглядит рискованным (повторное включение спросит): "
+                    "{items}"),
+    "approve.update": ("{pack} paketini eng yangi commitga yangilaymi?", "Update the skill pack {pack} to its newest "
+                       "commit?", "Обновить пакет навыков {pack} до последнего коммита?"),
+    "approve.update.text": (
+        "{url}: yoqilgan {n} ta narsa yangi matnga o'tadi. Yangi tekshiruvda xavfli chiqqanlari o'chiriladi.",
+        "{url}: the {n} item(s) that are on will follow the new text. Any the new scan finds risky are turned off.",
+        "{url}: включённые элементы ({n}) перейдут на новый текст. Те, что новая проверка сочтёт рискованными, "
+        "будут выключены."),
+    "lockdown": ("Qat'iy rejim yoqilgan: assistent hozir skill qo'sha olmaydi (siz Sozlamalar → Skillar'da "
+                 "qo'sha olasiz)",
+                 "Lockdown is on: the assistant can't add skills now (you can, in Settings → Skills)",
+                 "Режим блокировки включён: ассистент сейчас не может добавлять навыки (вы можете в Настройки → "
+                 "Навыки)"),
     "audit.head": ("Xavfsizlik tekshiruvi: {high} jiddiy, {medium} e'tibor, {low} ma'lumot ({skills} skill ko'rildi).",
                    "Security check: {high} serious, {medium} to look at, {low} info ({skills} skills scanned).",
                    "Проверка безопасности: серьёзных {high}, обратить внимание {medium}, инфо {low} "

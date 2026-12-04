@@ -24,7 +24,7 @@ async def confirm(h: Any, title: str, text: str, chat: str | None, key: str) -> 
 
 def _lockdown(h: Any, by_agent: bool) -> None:
     if by_agent and getattr(h.config, "lockdown", False):
-        raise PackError("Lockdown is on: the assistant can't add skills now (the user can, in Settings → Skills)")
+        raise PackError(t("lockdown", h))
 
 
 async def ensure_index(mgr: PackManager, pack: str) -> Any:
@@ -74,16 +74,19 @@ async def add(h: Any, mgr: PackManager, text: str, *, chat: str | None = None, b
 
     _lockdown(h, by_agent)
     owner, repo, ref = parse_repo(text)
-    if by_agent:
+    existing = mgr.find_source(owner, repo)
+    commit = ""
+    if by_agent and existing is None:
         commit = await fetch.resolve_commit(owner, repo, ref)
         if not await confirm(h, t("approve.add", h, repo=f"github.com/{owner}/{repo}"),
                               t("approve.add.text", h, commit=commit[:12]), chat, f"skill-pack-add|{owner}/{repo}"):
             return {"added": False, "declined": True}
-    src = await mgr.add_source(f"{owner}/{repo}" + (f"@{ref}" if ref else ""))
+    src = await mgr.add_source(f"{owner}/{repo}" + (f"@{ref}" if ref else ""), commit=commit)  # the approved one
     try:
         idx = await mgr.fetch(src.id)
     except Exception:
-        await mgr.remove_source(src.id)
+        if existing is None:                    # only a pack this call added goes again
+            await mgr.remove_source(src.id)
         raise
     counts: dict[str, int] = {}
     for item in idx.items:

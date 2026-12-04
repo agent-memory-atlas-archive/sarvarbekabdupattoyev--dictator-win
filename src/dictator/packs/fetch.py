@@ -72,6 +72,7 @@ def unpack(archive: Path | bytes, dest: Path) -> dict[str, int]:
     shutil.rmtree(tmp, ignore_errors=True)
     tmp.mkdir(parents=True)
     files = total = skipped = 0
+    seen: set[str] = set()          # Windows folders ignore letter case: a second spelling would overwrite
     try:
         source = tarfile.open(fileobj=io.BytesIO(archive), mode="r:gz") if isinstance(archive, bytes) \
             else tarfile.open(archive, mode="r:gz")
@@ -81,9 +82,10 @@ def unpack(archive: Path | bytes, dest: Path) -> dict[str, int]:
                 if len(parts) < 2 or not member.isreg():        # the top folder "<repo>-<sha>/" and non-files
                     continue
                 rel = "/".join(parts[1:])
-                if not keep(rel) or member.size > MAX_FILE:
+                if not keep(rel) or member.size > MAX_FILE or rel.lower() in seen:
                     skipped += 1
                     continue
+                seen.add(rel.lower())
                 target = tmp.joinpath(*parts[1:])
                 if len(str(dest.joinpath(*parts[1:]))) > MAX_PATH:
                     skipped += 1

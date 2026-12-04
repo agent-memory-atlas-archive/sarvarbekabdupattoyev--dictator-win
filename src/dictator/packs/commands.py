@@ -65,12 +65,18 @@ async def _run(h: Any, mgr: Any, args: list[str], chat: str | None) -> str:
         await mgr.remove_source(args[1])
         return t("removed", h, pack=args[1])
     if sub == "update" and len(args) >= 2:
-        src = await mgr.update_source(args[1])
-        return f"{src.id} @ {src.short}"
+        return update_text(h, await mgr.update_source(args[1]))
     if sub == "audit":
         report = await flows.audit(h)
         return audit_text(h, report)
     return t("usage", h)
+
+
+def update_text(h: Any, result: dict[str, Any]) -> str:
+    line = t("updated" if result.get("updated") else "updated.same", h, pack=result["pack"], commit=result["commit"])
+    if result.get("off"):
+        line += "\n" + t("updated.off", h, items=", ".join(result["off"]))
+    return line
 
 
 def _enable_reply(h: Any, result: dict[str, Any]) -> str:

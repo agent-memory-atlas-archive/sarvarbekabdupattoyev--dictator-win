@@ -13,6 +13,7 @@ from . import flows
 from .fetch import FetchError
 from .index import KINDS
 from .manager import PackError, PackManager
+from .text import t
 
 
 def _tool(name: str, description: str, properties: dict[str, Any] | None = None,
@@ -134,13 +135,12 @@ class PacksService:
 
     async def t_update_source(self, args: dict[str, Any], ctx: ToolContext) -> Any:
         src = self.mgr.source(_str(args, "pack"))
-        if self.mgr.enabled(src.id) and not await flows.confirm(
-                self.h, f"Update the skill pack {src.id} to its newest commit?",
-                f"{src.url}: the {len(self.mgr.enabled(src.id))} item(s) that are on will follow the new text.",
+        on = len(self.mgr.enabled(src.id))
+        if on and not await flows.confirm(
+                self.h, t("approve.update", self.h, pack=src.id), t("approve.update.text", self.h, url=src.url, n=on),
                 self._chat(ctx), f"skill-pack-update|{src.id}"):
             return {"updated": False, "declined": True}
-        src = await self.mgr.update_source(src.id)
-        return {"pack": src.id, "commit": src.short}
+        return await self.mgr.update_source(src.id)
 
     async def t_audit(self, args: dict[str, Any], ctx: ToolContext) -> Any:
         return await flows.audit(self.h)

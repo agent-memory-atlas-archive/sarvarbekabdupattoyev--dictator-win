@@ -298,7 +298,24 @@ window.DICTATOR_I18N = {
     "mem.f5.t": "Агент тоже ею пользуется",
     "mem.f5.p": "Агент сохраняет факты по ходу разговора, записывает имена ссылками и перед ответом может открыть целую страницу — например, всё об одном человеке.",
     "mem.f6.t": "Вы решаете",
-    "mem.f6.p": "Добавляйте, правьте или забывайте любую заметку, очищайте всё, ставьте глубокую память на паузу. Заметки хранятся только на этом ПК; выбранной вами модели уходит лишь текст, нужный для ответа или эмбеддинга."
+    "mem.f6.p": "Добавляйте, правьте или забывайте любую заметку, очищайте всё, ставьте глубокую память на паузу. Заметки хранятся только на этом ПК; выбранной вами модели уходит лишь текст, нужный для ответа или эмбеддинга.",
+    "nav.skills": "Навыки",
+    "sk.eyebrow": "Навыки",
+    "sk.h": "Научите его новым приёмам работы.",
+    "sk.lead": "Пакеты навыков дают агенту готовые способы работы: планирование, разработку через тесты, ревью кода, проверку безопасности, исследования, тексты. ECC (Everything Claude Code, MIT) уже встроен, можно добавить и любой репозиторий навыков с GitHub. Агент ничего не получит, пока вы это не включите: <b>Настройки → Навыки</b> или <code>/skills</code> в чате.",
+    "sk.f1.t": "563 готовых элемента",
+    "sk.f1.p": "В ECC 328 навыков, 99 команд, 72 роли агентов и 22 набора правил для языков программирования, по группам самого ECC. Ищите, читайте текст, включайте один элемент или целую группу.",
+    "sk.f2.t": "Любой репозиторий навыков",
+    "sk.f2.p": "Вставьте адрес на GitHub: owner/repo, ссылку, ветку или тег. Он скачивается один раз, на точном коммите и только текстовыми файлами, и меняется, только когда вы нажмёте «Обновить».",
+    "sk.f3.t": "Проверка до использования",
+    "sk.f3.p": "Каждый элемент проверяется на скрытые инструкции, скачивание и запуск кода, чтение паролей и данных браузера, отправку данных наружу, отключение защиты, скрытые символы и ключи. Заблокированное включить нельзя, рискованное сначала спросит.",
+    "sk.f4.t": "Защитные хуки",
+    "sk.f4.p": "Два хука ECC срабатывают при каждой правке файла: один не даёт агенту ослабить существующие настройки линтера или форматтера, другой предупреждает о забытом в коде console.log. Пока вы их не включите, они выключены.",
+    "sk.f5.t": "Проверка безопасности",
+    "sk.f5.p": "Одно нажатие проверяет всю настройку агента: его навыки (и те, что он сохранил сам), хуки, плагины, MCP-серверы и ваши переключатели разрешений. Только сообщает, ничего не меняет.",
+    "sk.f6.t": "Легко для промпта",
+    "sk.f6.p": "В каждый запрос идут только названия и короткие описания (около 25 токенов на элемент, не больше 150 элементов); полный текст читается, когда он нужен. Агент может и сам смотреть пакеты, но включение всегда спрашивает вас.",
+    "sk.note": "Пакеты навыков работают в стандартном режиме полного управления; изолированный режим Docker пока их не использует."
   },
 
   uz: {
@@ -598,6 +615,23 @@ window.DICTATOR_I18N = {
     "mem.f5.t": "Agent ham undan foydalanadi",
     "mem.f5.p": "Agent suhbat davomida faktlarni saqlaydi, nomlarni havola qilib yozadi va javob berishdan oldin butun bir sahifani — masalan, bitta odam haqidagi hammasini — ochib ko'rishi mumkin.",
     "mem.f6.t": "Hammasi sizning qo'lingizda",
-    "mem.f6.p": "Istalgan eslatmani qo'shing, tahrirlang yoki unuttiring, hammasini tozalang, chuqur xotirani to'xtatib qo'ying. Eslatmalar faqat shu kompyuterda saqlanadi; tanlagan modelingizga faqat javob yoki embedding uchun kerakli matn boradi."
+    "mem.f6.p": "Istalgan eslatmani qo'shing, tahrirlang yoki unuttiring, hammasini tozalang, chuqur xotirani to'xtatib qo'ying. Eslatmalar faqat shu kompyuterda saqlanadi; tanlagan modelingizga faqat javob yoki embedding uchun kerakli matn boradi.",
+    "nav.skills": "Skillar",
+    "sk.eyebrow": "Skillar",
+    "sk.h": "Unga yangi ish usullarini o'rgating.",
+    "sk.lead": "Skill paketlari agentga tayyor ish usullarini beradi: rejalashtirish, testdan boshlab dasturlash, kod tekshiruvi, xavfsizlik tekshiruvi, tadqiqot, matn yozish. ECC (Everything Claude Code, MIT) ichida tayyor turadi, istalgan GitHub skill repozitoriysini ham qo'shish mumkin. Siz yoqmaguningizcha agentga hech narsa yetib bormaydi: <b>Sozlamalar → Skillar</b> yoki chatda <code>/skills</code>.",
+    "sk.f1.t": "563 ta tayyor narsa",
+    "sk.f1.p": "ECC'da 328 ta skill, 99 ta buyruq, 72 ta agent roli va dasturlash tillari uchun 22 ta qoidalar to'plami bor, ECC'ning o'z guruhlari bo'yicha. Qidiring, matnini o'qing, bitta narsani yoki butun guruhni yoqing.",
+    "sk.f2.t": "Istalgan skill repozitoriysi",
+    "sk.f2.p": "GitHub manzilini kiriting: owner/repo, havola, branch yoki teg. U bir marta, aniq commitda va faqat matn fayllari bilan yuklanadi; “Yangilash”ni bosmaguningizcha o'zgarmaydi.",
+    "sk.f3.t": "Ishlatishdan oldin tekshiriladi",
+    "sk.f3.p": "Har bir narsa yashirin ko'rsatmalar, kod yuklab ishga tushirish, parol yoki brauzer ma'lumotini o'qish, ma'lumotni tashqariga yuborish, himoyani o'chirish, yashirin belgilar va kalitlarga tekshiriladi. Bloklanganini yoqib bo'lmaydi, xavflisi avval so'raydi.",
+    "sk.f4.t": "Himoya hook'lari",
+    "sk.f4.p": "ECC'ning ikkita hook'i har bir fayl tahririda ishlaydi: biri agentga mavjud linter yoki formatlash sozlamasini yumshatishga yo'l qo'ymaydi, ikkinchisi kodda qolib ketgan console.log haqida ogohlantiradi. Siz yoqmaguningizcha o'chiq turadi.",
+    "sk.f5.t": "Xavfsizlik tekshiruvi",
+    "sk.f5.p": "Bir bosishda agentning butun sozlamasi ko'rib chiqiladi: skill'lari (o'zi saqlaganlari ham), hook'lar, plaginlar, MCP serverlar va ruxsat sozlamalaringiz. Faqat xabar beradi, hech narsani o'zgartirmaydi.",
+    "sk.f6.t": "Promptga yengil",
+    "sk.f6.p": "Har bir so'rovga faqat nomlar va qisqa tavsiflar qo'shiladi (bir narsaga ~25 token, ko'pi bilan 150 ta); to'liq matn kerak bo'lganda o'qiladi. Agent paketlarni o'zi ham ko'rib chiqa oladi, lekin biror narsani yoqish doim sizdan so'raladi.",
+    "sk.note": "Skill paketlari standart to'liq boshqaruv rejimida ishlaydi; izolyatsiyalangan Docker rejimi hozircha ularni ishlatmaydi."
   }
 };

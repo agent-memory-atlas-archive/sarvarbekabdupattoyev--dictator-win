@@ -1,6 +1,6 @@
 [project]
 name = "dictator-win"
-version = "0.5.0"
+version = "0.6.0"
 description = "Dictator for Windows: an AI agent (Hermes) on your PC or in an isolated Docker container, wired to Telegram, with system-wide dictation."
 requires-python = ">=3.12,<3.13"
 readme = "README.md"

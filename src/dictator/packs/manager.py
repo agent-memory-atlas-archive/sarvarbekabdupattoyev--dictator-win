@@ -80,6 +80,7 @@ class PackManager:
         self.state_path = harness.paths.state_file("packs.json")
         self._indexes: dict[str, PackIndex] = {}
         self._fetching: dict[str, asyncio.Task] = {}
+        self._applying = asyncio.Lock()      # one apply + config update at a time (the page, the agent, a command)
         self.listeners: list[Any] = []
 
     # ------------------------------------------------------------------ state
@@ -127,15 +128,20 @@ class PackManager:
         return sum(len(v) for v in self._state()["enabled"].values() if isinstance(v, list))
 
     # ------------------------------------------------------------------ sources
-    async def add_source(self, text: str) -> PackSource:
+    def find_source(self, owner: str, repo: str) -> PackSource | None:
+        return next((s for s in self.sources()
+                     if (s.owner.lower(), s.repo.lower()) == (owner.lower(), repo.lower())), None)
+
+    async def add_source(self, text: str, commit: str = "") -> PackSource:
+        """Add a repository (an existing one is returned as it is). `commit`: the one the user approved."""
         owner, repo, ref = parse_repo(text)
-        for src in self.sources():
-            if (src.owner.lower(), src.repo.lower()) == (owner.lower(), repo.lower()):
-                return src
+        found = self.find_source(owner, repo)
+        if found is not None:
+            return found
         data = self._state()
         if len(data["sources"]) >= MAX_SOURCES:
             raise PackError(f"at most {MAX_SOURCES} added packs; remove one first")
-        commit = await fetch.resolve_commit(owner, repo, ref)
+        commit = commit or await fetch.resolve_commit(owner, repo, ref)
         taken = {s.id for s in self.sources()} | RESERVED_IDS
         src = PackSource(id=pack_id(owner, repo, taken), owner=owner, repo=repo, commit=commit, ref=ref or "HEAD",
                          title=f"{owner}/{repo}", added=time.strftime("%Y-%m-%dT%H:%M:%S"))
@@ -145,24 +151,39 @@ class PackManager:
         self.h.log("packs", f"added pack {src.id}: {src.url} @ {src.short}")
         return src
 
-    async def update_source(self, pid: str) -> PackSource:
-        """Move an added pack to its branch's newest commit (the built-in one moves with Dictator releases)."""
+    async def update_source(self, pid: str) -> dict[str, Any]:
+        """Move an added pack to its branch's newest commit (the built-in one moves with Dictator releases).
+
+        The items that are on follow the new text, except those the new scan finds risky or blocked: the user
+        said yes to the old text, so those are turned off (listed in "off") and can be turned on again with the
+        usual confirmation. Returns {pack, commit, updated, off, applied}."""
         src = self.source(pid)
         if src.builtin:
             raise PackError(f"{src.title} is pinned by Dictator and updates with Dictator itself")
         commit = await fetch.resolve_commit(src.owner, src.repo, "" if src.ref == "HEAD" else src.ref)
         if commit == src.commit:
-            return src
+            return {"pack": src.id, "commit": src.short, "updated": False, "off": []}
+        new = PackSource.from_json({**src.to_json(), "commit": commit})
+        idx = await self._fetch(new)                        # also removes the old commit's folder
+        on = self.enabled(src.id)
+        off = [k for k in on if (item := idx.item(k)) is None or idx.verdict(item) in ("risky", "blocked")]
         data = self._state()
         for raw in data["sources"]:
             if raw.get("id") == src.id:
                 raw["commit"] = commit
+        if off:
+            keep = [k for k in on if k not in off]
+            if keep:
+                data["enabled"][src.id] = keep
+            else:
+                data["enabled"].pop(src.id, None)
         self._save(data)
-        self._indexes.pop(src.id, None)
-        self.h.log("packs", f"pack {src.id} moved to {commit[:12]}")
-        new = self.source(src.id)
-        await self.fetch(new.id)
-        return new
+        self._indexes[src.id] = idx
+        self.h.log("packs", f"pack {src.id} moved to {commit[:12]}" + (f"; turned off {', '.join(off)}" if off
+                                                                        else ""))
+        report = await self.refresh() if on else {}
+        return {"pack": src.id, "commit": new.short, "updated": True, "off": off,
+                "applied": report.get("applied", False)}
 
     async def remove_source(self, pid: str) -> None:
         src = self.source(pid)
@@ -420,31 +441,39 @@ class PackManager:
         return f'"{python}" "{script}"'
 
     def hermes_settings(self, hermes_home: Path, python: str | None) -> tuple[list[tuple[str, str]], list[str]]:
-        """The config.yaml `hooks:` block for the hooks that are on (set), or ["hooks"] to clear ours (unset)."""
-        hooks = self.hooks_on(hermes_home) if python else []
-        if hooks:
-            block: dict[str, list[dict[str, Any]]] = {}
-            for _src, hook, script in hooks:
-                entry: dict[str, Any] = {"command": self.hook_command(python or "", script), "timeout": hook.timeout}
-                if hook.matcher:
-                    entry["matcher"] = hook.matcher
-                block.setdefault(hook.event, []).append(entry)
+        """config.yaml's `hooks:` block: the hooks that are on, next to any hooks that aren't ours (kept as they
+        are). Returns (set, unset): ["hooks"] in unset when ours go and nothing else is left."""
+        current = self._config_hooks(hermes_home)
+        marker = str(Path(*HOOKS_DIR))
+        theirs: dict[str, list[Any]] = {}
+        had_ours = False
+        for event, entries in current.items():
+            for e in entries if isinstance(entries, list) else []:
+                command = str(e.get("command", "")) if isinstance(e, dict) else str(e)
+                if marker in command:
+                    had_ours = True
+                else:
+                    theirs.setdefault(str(event), []).append(e)
+        block = {k: list(v) for k, v in theirs.items()}
+        for _src, hook, script in self.hooks_on(hermes_home) if python else []:
+            entry: dict[str, Any] = {"command": self.hook_command(python or "", script), "timeout": hook.timeout}
+            if hook.matcher:
+                entry["matcher"] = hook.matcher
+            block.setdefault(hook.event, []).append(entry)
+        if block == theirs and not had_ours:
+            return [], []                                   # none of ours, before or now: leave the block alone
+        if block:
             return [("hooks", json.dumps(block))], []
-        return [], (["hooks"] if self._config_has_our_hooks(hermes_home) else [])
+        return [], ["hooks"]
 
     @staticmethod
-    def _config_has_our_hooks(hermes_home: Path) -> bool:
+    def _config_hooks(hermes_home: Path) -> dict[str, Any]:
         try:
             cfg = yaml.safe_load((hermes_home / "config.yaml").read_text(encoding="utf-8")) or {}
         except (OSError, yaml.YAMLError):
-            return False
+            return {}
         hooks = cfg.get("hooks") if isinstance(cfg, dict) else None
-        if not isinstance(hooks, dict) or not hooks:
-            return False
-        marker = str(Path(*HOOKS_DIR))
-        commands = [e.get("command", "") for v in hooks.values() if isinstance(v, list) for e in v
-                    if isinstance(e, dict)]
-        return bool(commands) and all(marker in c for c in commands)
+        return hooks if isinstance(hooks, dict) else {}
 
     def apply(self, hermes_home: Path, python: str | None = None) -> dict[str, Any]:
         """Write the items that are on into Hermes' skills and hooks folders; remove what this manager wrote
@@ -459,8 +488,11 @@ class PackManager:
                 if manifest.get("managed_by") == "dictator-packs":
                     managed[cat.name] = dict(manifest.get("managed") or {})
         skip = {skills_root / cat / f for cat, folders in managed.items() for f in folders}
-        skip |= {skills_root / pid for pid in sources}          # our categories: names there are ours to decide
         others = materialize.other_skill_names(skills_root, skip)
+        # A category that is already there without our manifest (Hermes' own "research", the agent's) isn't ours:
+        # nothing is written into it.
+        taken = {pid for pid in sources if pid not in managed and (skills_root / pid).is_dir()
+                 and any((skills_root / pid).iterdir())}
         claimed: dict[str, str] = {}
         for pid in sorted(set(managed) | set(sources)):
             src = sources.get(pid)
@@ -480,6 +512,10 @@ class PackManager:
                         files = materialize.skill_files(self.pack_dir(src), src, item)
                     except OSError as e:
                         report["missing"].append(f"{pid}/{key}: {e}")
+                        continue
+                    if pid in taken:
+                        report["conflicts"].append({"pack": pid, "item": key, "name": item.id,
+                                                    "with": f"skills/{pid} (a category that isn't Dictator's)"})
                         continue
                     name = materialize.skill_name(files, item.id)
                     clash = others.get(name)
@@ -568,7 +604,8 @@ class PackManager:
         refresh = getattr(runtime, "refresh_addons", None)
         if refresh is None:
             return {"applied": False, "reason": "skill packs apply to the agent in the native (default) mode"}
-        report = await refresh()
+        async with self._applying:
+            report = await refresh()
         return {"applied": True, **(report or {})}
 
     # ------------------------------------------------------------------ overview

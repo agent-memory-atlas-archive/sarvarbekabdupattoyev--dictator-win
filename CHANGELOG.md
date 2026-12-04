@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.6.0 — 2026-12-04
 
 - **Skill packs** (`dictator.packs`, Settings → Skills, `/skills`, the agent's `packs` tools). A pack is a GitHub
   repository of agent skills, fetched as one tarball at a pinned commit (`codeload`, system certificates), unpacked
@@ -26,8 +26,19 @@
     didn't add, `hooks_auto_accept`, `skills.inline_shell`, outside skill folders, unknown MCP servers and Hermes
     plugins, and every skill on disk (Hermes' own, Dictator's, packs', and the ones the agent saved — those rate
     one level higher). Read-only.
+  - Updating an added pack turns off the items whose new text the scan finds risky or blocked (the user agreed to the
+    old text); a pack id that is already a Hermes skill category (Hermes' own `research`, say) writes nothing into
+    it; turning on a hook keeps the user's own hooks in `hooks:`; applying runs one at a time.
   - The agent may search and read packs freely; turning items on or adding a repository always asks the user and is
     refused under Lockdown. Native mode only for now (docker mode shows a note).
+- **Native mode: `~/.harness` is the agent's own** (`core.paths.agent_home`). Hermes keeps the user's real home for
+  its terminal and file tools, so ASSISTANT.md, PLUGINS.md and secrets.env (empty under Lockdown) are written to
+  that home's `.harness`, where SOUL and the handbook send the agent; `harness_mcp.py` follows `HARNESS_DIR`, and
+  `uninstall --remove-data` removes those files.
+- **Secret file names can't collide on NTFS** (`core.secrets`). Names are lowercase base32 + `.secret`; the old
+  mixed-case base64 names let two secrets (`env:AE`, `env:A_`) share one file on Windows. Old files move on open,
+  safely if interrupted, and a name that lost its value to such a clash is logged (never the value).
+- **Website:** a Skills section in English, Russian and Uzbek.
 
 ## 0.5.0 — 2026-12-04
 

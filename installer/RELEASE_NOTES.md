@@ -6,39 +6,27 @@
 
 ## O'zbekcha
 
-### 0.5.0 da nimalar yangi
+### 0.6.0 da nimalar yangi
 
-- **Bog'langan xotira.** Eslatmalar Obsidian'dagidek bir-biriga `[[havola]]` bilan bog'lanadi. Har bir odam, joy
-  yoki loyihaning o'z sahifasi bor: unga havola qilgan eslatmalar, uni faqat tilga olganlari (o'zbek va rus
-  qo'shimchalari bilan: "Jasurning", "Анной"), u bilan birga uchraydigan nomlar va chuqur xotira o'rgangani.
-  Tilga olishni bir bosishda havolaga aylantirasiz. Eslashda xotira havolalar bo'ylab bir qadam yuradi.
-- **Graf va "Qanday ishlaydi".** Xotira sahifasida barcha eslatmalar, sahifalar, teglar va chuqur xotira topganlari
-  bitta grafda; uni alohida oynada ham ochish mumkin. "Qanday ishlaydi" tabi chatlar → eslatmalar → indeks →
-  chuqur xotira → eslash yo'lini jonli raqamlar va lenta bilan ko'rsatadi. Xotira ☰ menyusida ham bor.
-- **Istalgan chatni tepaga qadash.** Chat ustida o'ng tugma yoki chat sarlavhasidagi ⋯ menyusi → "Tepaga qadash".
-  Qadalgan chatlar ro'yxat tepasida turadi.
-- **Har bir chatning sozlamalari.** Chat sarlavhasida model va bypass tugmasi: shu chat uchun boshqa model yoki
-  o'z bypass holati. Chatda: `/model`, `/bypass`.
-- **Agent sizning Chrome'ingizda.** Playwright Extension o'rnatilgan bo'lsa, agent sizning Chrome'ingizda alohida
-  "Dictator" tab guruhida ishlaydi va boshqa tablaringizga tegmaydi. Bo'lmasa Dictator profili, inkognito oyna
-  yoki Edge ishlatiladi; rejim Windows sahifasida tanlanadi.
-- **Katta fayllar Telegram'ga.** Kompyuterdagi fayl Telegram chegarasigacha (2 GB, Premium bilan 4 GB) yuboriladi.
-  40 MB dan kattasi fonda yuklanadi, tugaganda chatga xabar keladi. Agent ko'rmagan fayl uchun doim ruxsat
-  so'raladi.
-- **Silliqroq interfeys.** Fokus ramkasi endi sichqoncha bosganda chiqmaydi, faqat klaviatura bilan yurganda
-  ko'rinadi. Menyu silliq ochilib-yopiladi; chat, ikonkalar va fon keshlanadi, xotira sahifasi oynani qotirmaydi.
-- **Xavfsizroq.** Butun kod qayta ko'rib chiqildi. Agent endi Telegram havolasi, stiker yoki sahifadagi matn
-  orqali so'ramasdan fayl ocha yoki o'qiy olmaydi. Windows tugmalari va Run oynasi orqali buyruq ishga tushira
-  olmaydi, terminalga yoza olmaydi. Xabar boshqa odamga ketib qolmaydi: ism aniq mos kelmasa, agent qaysi chat
-  ekanini so'raydi, ruxsat oynasi esa topilgan chatni ko'rsatadi. ChatGPT orqali ishlaganda ham kalitlar
-  yashiriladi. O'rnatuvchi umumiy papkadan hech narsa ishga tushirmaydi. Parol maydoniga diktovka qilingan matn
-  modelga yuborilmaydi.
-- **Tuzatishlar.** Tarmoq yoki Telegram serveri xato bersa, Telegram sessiyasi o'chib ketmaydi, o'zi qayta
-  ulanadi. Xotira katta bo'lsa ham ilova qotmaydi (vektorlar fayli 7 baravar kichik). Yangi eslatma darhol
-  o'chib ketmaydi. Bot chati har yangi xabarda qayta chizilmaydi. O'zini qayta rejalashtirgan vazifa
-  o'chmaydi. Native rejimda agent buyruqlar haqiqiy kompyuterda bajarilishini biladi.
-- Ilgari "Doim" deb berilgan Telegram ruxsatlari endi aniq chatga bog'lanadi, shuning uchun bir marta qayta
-  so'raladi.
+- **Skill paketlari.** Agentga tayyor ish usullari: rejalashtirish, testdan boshlab dasturlash, kod tekshiruvi,
+  xavfsizlik, tadqiqot, matn yozish. **ECC** (Everything Claude Code, MIT) ichida tayyor: 328 ta skill, 99 ta
+  buyruq, 72 ta agent roli, 22 ta qoidalar to'plami. Istalgan GitHub skill repozitoriysini ham qo'shish mumkin.
+  Siz yoqmaguningizcha agentga hech narsa yetib bormaydi: **Sozlamalar → Skillar** yoki chatda `/skills`.
+- **Ishlatishdan oldin tekshiruv.** Har bir narsa yashirin ko'rsatmalar, kod yuklab ishga tushirish, parol va
+  brauzer ma'lumotini o'qish, ma'lumotni tashqariga yuborish, yashirin belgilar va kalitlarga tekshiriladi.
+  Bloklanganini yoqib bo'lmaydi, xavflisi avval so'raydi. Paket yangilanganda matni xavfli bo'lib qolgan narsalar
+  o'zi o'chiriladi.
+- **Himoya hook'lari.** ECC'ning ikkita hook'i: agent mavjud linter yoki formatlash sozlamasini yumshata olmaydi,
+  kodda qolib ketgan console.log haqida ogohlantiriladi. Siz yoqmaguningizcha o'chiq.
+- **Xavfsizlik tekshiruvi.** Bir bosishda agentning skill'lari (o'zi saqlaganlari ham), hook'lar, plaginlar, MCP
+  serverlar va ruxsat sozlamalari ko'rib chiqiladi. Hech narsani o'zgartirmaydi.
+- **Agent o'zi ham.** Agent paketlarni qidirib o'qiy oladi; biror narsani yoqish yoki repozitoriy qo'shish doim
+  sizdan so'raladi, qat'iy rejimda esa rad etiladi.
+- **Tuzatishlar.** Native rejimda agent yo'riqnomalari va `secrets.env` agentga aytilgan `~\.harness` papkasiga
+  yoziladi. Kalit fayllari nomlari NTFS'da endi to'qnashmaydi (ikki kalit bitta faylga tushib qolmaydi); eski
+  fayllar o'zi ko'chiriladi.
+
+Skill paketlari standart to'liq boshqaruv rejimida ishlaydi, Docker rejimida hozircha yo'q.
 
 0.3.0 dan: Dictator ichidan yangilanadi (chat ro'yxati ostidagi tugma). 0.2.0 dan: shu versiyani bir marta qo'lda
 o'rnating (ma'lumotlar saqlanadi).
@@ -68,39 +56,26 @@ Get-FileHash .\Dictator-Setup-*.exe -Algorithm SHA256
 
 ## English
 
-### What's new in 0.5.0
+### What's new in 0.6.0
 
-- **Linked memory.** Notes link to each other with `[[links]]`, like in Obsidian. Every person, place or project
-  has its own page: the notes that link to it, the ones that only name it (Uzbek and Russian endings count:
-  "Jasurning", "Анной"), the names that come up with it, and what deep memory learned. One click turns a mention
-  into a link. When recalling, memory follows the links one step.
-- **Graph and "How it works".** The memory page shows every note, page, tag and deep-memory finding in one graph,
-  which can also open in a window of its own. The "How it works" tab shows the path chats → notes → index → deep
-  memory → recall with live numbers and a feed. Memory is in the ☰ menu too.
-- **Pin any chat.** Right-click a chat, or open the ⋯ menu in its header → "Pin to top". Pinned chats stay at the
-  top of the list.
-- **Settings for each chat.** A model pill and a bypass button in the chat header: another model, or its own bypass
-  state, for that chat alone. In a chat: `/model`, `/bypass`.
-- **The agent in your own Chrome.** With the Playwright Extension, the agent works in your Chrome, in its own
-  "Dictator" tab group, and never touches your other tabs. Without it, Dictator's profile, an incognito window or
-  Edge is used; pick the mode on the Windows page.
-- **Big files to Telegram.** A file on your PC can be sent up to Telegram's own limit (2 GB, 4 GB with Premium).
-  Over 40 MB it uploads in the background and the chat is told when it's done. A file the agent hasn't been shown
-  always asks first.
-- **Smoother interface.** Focus rings no longer appear on a mouse click, only when you move with the keyboard. The
-  menu slides open and closed; chats, icons and the wallpaper are cached, and the memory page never freezes the
-  window.
-- **Safer.** The whole codebase was reviewed. The agent can no longer open or read a file without asking through
-  a Telegram link, a sticker or text on a page. It can't start commands through Windows-key shortcuts or the Run
-  dialog, and it can't type into terminals. A message no longer goes to the wrong person: when a name doesn't
-  match exactly, the agent asks which chat, and the approval shows the chat it found. Keys are hidden on the
-  ChatGPT path too. The installer runs nothing from a folder other users can write to. Text dictated into a
-  password field is never sent to the model.
-- **Fixes.** A network or Telegram server error no longer deletes your Telegram session; it reconnects by itself.
-  A large memory no longer freezes the app (the vectors file is 7 times smaller). A new note is no longer dropped
-  right away. The bot chat isn't redrawn on every new message. A task that reschedules itself is kept. In native
-  mode the agent knows its commands run on your real PC.
-- Telegram "Always" answers are now tied to the exact chat, so they are asked once more.
+- **Skill packs.** Ready-made ways of working for the agent: planning, test-driven development, code review,
+  security, research, writing. **ECC** (Everything Claude Code, MIT) is built in: 328 skills, 99 commands, 72 agent
+  roles, 22 rule sets. Any GitHub repository of skills can be added too. Nothing reaches the agent until you turn
+  it on: **Settings → Skills**, or `/skills` in a chat.
+- **Checked before use.** Every item is scanned for hidden instructions, downloading and running code, reading
+  passwords or browser data, sending data out, hidden characters and keys. Blocked items can't be turned on; risky
+  ones ask first. When a pack is updated, items whose new text looks risky are turned off.
+- **Guard hooks.** ECC's two hooks: the agent can't weaken an existing linter or formatter config, and you are
+  warned about a console.log left in the code. Off until you turn them on.
+- **Security check.** One click reviews the agent's skills (the ones it saved itself too), hooks, plugins, MCP
+  servers and your permission switches. It changes nothing.
+- **The agent too.** The agent can search and read the packs; turning anything on or adding a repository always
+  asks you, and is refused under Lockdown.
+- **Fixes.** In native mode the agent's guides and `secrets.env` are written to the `~\.harness` folder the agent
+  is told about. Secret file names can no longer collide on NTFS (two secrets never share a file); old files move
+  by themselves.
+
+Skill packs work in the default full-control mode, not yet in Docker mode.
 
 Coming from 0.3.0: Dictator updates from inside the app (the button under the chat list). Coming from 0.2.0: install
 this version once by hand (your data is kept).
@@ -131,38 +106,27 @@ Get-FileHash .\Dictator-Setup-*.exe -Algorithm SHA256
 
 ## Русский
 
-### Что нового в 0.5.0
+### Что нового в 0.6.0
 
-- **Связанная память.** Заметки ссылаются друг на друга через `[[ссылки]]`, как в Obsidian. У каждого человека,
-  места или проекта своя страница: заметки со ссылкой на него, заметки, где он только упомянут (узбекские и
-  русские окончания учитываются: «Jasurning», «Анной»), имена, которые встречаются рядом, и то, что узнала глубокая
-  память. Упоминание превращается в ссылку одним щелчком. При вспоминании память проходит по ссылкам на один шаг.
-- **Граф и «Как это работает».** На странице памяти все заметки, страницы, теги и находки глубокой памяти на одном
-  графе; его можно открыть в отдельном окне. Вкладка «Как это работает» показывает путь чаты → заметки → индекс →
-  глубокая память → вспоминание с живыми цифрами и лентой. Память есть и в меню ☰.
-- **Закрепление любого чата.** Правый щелчок по чату или меню ⋯ в его заголовке → «Закрепить». Закреплённые чаты
-  стоят вверху списка.
-- **Настройки каждого чата.** В заголовке чата кнопки модели и bypass: другая модель или своё состояние bypass
-  только для этого чата. В чате: `/model`, `/bypass`.
-- **Агент в вашем Chrome.** С Playwright Extension агент работает в вашем Chrome, в своей группе вкладок
-  «Dictator», и не трогает остальные вкладки. Без него используется профиль Dictator, окно инкогнито или Edge;
-  режим выбирается на странице Windows.
-- **Большие файлы в Telegram.** Файл с компьютера отправляется до предела самого Telegram (2 ГБ, с Premium 4 ГБ).
-  Больше 40 МБ загружается в фоне, и чат получает сообщение, когда всё готово. Файл, который агенту не показывали,
-  всегда требует разрешения.
-- **Плавнее интерфейс.** Рамка фокуса больше не появляется при щелчке мышью, только при переходе с клавиатуры.
-  Меню плавно открывается и закрывается; чат, значки и фон кешируются, а страница памяти не подвешивает окно.
-- **Безопаснее.** Весь код заново проверен. Агент больше не может без спроса открыть или прочитать файл через
-  ссылку Telegram, стикер или текст на странице. Он не может запускать команды через сочетания с клавишей Windows
-  или окно «Выполнить» и не может печатать в терминалы. Сообщение больше не уйдёт не тому человеку: если имя не
-  совпадает точно, агент спросит, какой это чат, а окно разрешения покажет найденный чат. Ключи скрываются и при
-  работе через ChatGPT. Установщик ничего не запускает из папки, доступной другим пользователям для записи. Текст,
-  надиктованный в поле пароля, никогда не уходит модели.
-- **Исправления.** Ошибка сети или сервера Telegram больше не удаляет сессию Telegram: она переподключается сама.
-  Большая память больше не подвешивает приложение (файл векторов в 7 раз меньше). Новая заметка больше не
-  удаляется сразу. Чат бота не перерисовывается при каждом сообщении. Задача, которая сама себя перенесла,
-  сохраняется. В режиме native агент знает, что его команды выполняются на вашем настоящем компьютере.
-- Разрешения Telegram «Всегда» теперь привязаны к конкретному чату, поэтому их спросят ещё раз.
+- **Пакеты навыков.** Готовые способы работы для агента: планирование, разработка через тесты, ревью кода,
+  безопасность, исследования, тексты. **ECC** (Everything Claude Code, MIT) уже встроен: 328 навыков, 99 команд,
+  72 роли агентов, 22 набора правил. Можно добавить и любой репозиторий навыков с GitHub. Агент ничего не получит,
+  пока вы это не включите: **Настройки → Навыки** или `/skills` в чате.
+- **Проверка до использования.** Каждый элемент проверяется на скрытые инструкции, скачивание и запуск кода,
+  чтение паролей и данных браузера, отправку данных наружу, скрытые символы и ключи. Заблокированное включить
+  нельзя, рискованное сначала спросит. При обновлении пакета элементы, чей новый текст выглядит рискованным,
+  выключаются.
+- **Защитные хуки.** Два хука ECC: агент не может ослабить существующие настройки линтера или форматтера, а о
+  забытом console.log вы получите предупреждение. Выключены, пока вы их не включите.
+- **Проверка безопасности.** Одно нажатие проверяет навыки агента (и сохранённые им самим), хуки, плагины,
+  MCP-серверы и ваши переключатели разрешений. Ничего не меняет.
+- **И сам агент.** Агент может искать и читать пакеты; включение чего-либо или добавление репозитория всегда
+  спрашивает вас, а в режиме блокировки запрещено.
+- **Исправления.** В режиме native инструкции агента и `secrets.env` пишутся в папку `~\.harness`, о которой агенту
+  сказано. Имена файлов секретов больше не совпадают на NTFS (два секрета не попадут в один файл); старые файлы
+  переносятся сами.
+
+Пакеты навыков работают в стандартном режиме полного управления, в режиме Docker пока нет.
 
 С версии 0.3.0: Dictator обновляется из приложения (кнопка под списком чатов). С версии 0.2.0: установите эту
 версию один раз вручную (данные сохранятся).

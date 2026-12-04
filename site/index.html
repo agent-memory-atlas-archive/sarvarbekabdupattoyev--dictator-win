@@ -81,6 +81,7 @@
     <a href="#top" class="is-active" data-i="nav.home">Home</a>
     <a href="#how" data-i="nav.how">How it works</a>
     <a href="#memory" data-i="nav.memory">Memory</a>
+    <a href="#skills" data-i="nav.skills">Skills</a>
     <a href="#install" data-i="nav.install">Install</a>
     <a href="#faq" data-i="nav.faq">FAQ</a>
     <a href="#contact" data-i="nav.contact">Contact</a>
@@ -471,6 +472,34 @@ claude mcp add dictator -- dictator mcp</pre></article>
       <h3 data-i="mem.f6.t">Yours to edit</h3>
       <p data-i="mem.f6.p">Add, edit or forget any note, clear everything, pause deep memory. The notes are stored only on this PC; only the text needed for an answer or an embedding goes to the model you chose.</p></article>
   </div>
+</section>
+
+<!-- ================= SKILLS ================= -->
+<section class="section wrap" id="skills">
+  <p class="eyebrow" data-i="sk.eyebrow">Skills</p>
+  <h2 class="h2" data-i="sk.h">Teach it new ways of working.</h2>
+  <p class="lead" data-i="sk.lead">Skill packs give the agent ready-made methods: planning, test-driven development, code review, security checks, research, writing. ECC (Everything Claude Code, MIT) comes built in, and any GitHub repository of skills can be added. Nothing reaches the agent until you turn it on: <b>Settings → Skills</b> or <code>/skills</code> in a chat.</p>
+  <div class="grid3">
+    <article class="box"><span class="ico c-cyan"><svg class="icon"><use href="#i-box"/></svg></span>
+      <h3 data-i="sk.f1.t">563 ready items</h3>
+      <p data-i="sk.f1.p">ECC brings 328 skills, 99 slash commands, 72 agent roles and 22 rule sets for programming languages, in ECC’s own groups. Search, read the text, turn on one item or a whole group.</p></article>
+    <article class="box"><span class="ico c-blue"><svg class="icon"><use href="#i-plus"/></svg></span>
+      <h3 data-i="sk.f2.t">Any skills repository</h3>
+      <p data-i="sk.f2.p">Paste a GitHub address: owner/repo, a link, a branch or a tag. It is downloaded once, at a fixed commit and as text files only, and changes only when you press Update.</p></article>
+    <article class="box"><span class="ico c-red"><svg class="icon"><use href="#i-shield"/></svg></span>
+      <h3 data-i="sk.f3.t">Checked before use</h3>
+      <p data-i="sk.f3.p">Every item is scanned for hidden instructions, downloading and running code, reading passwords or browser data, sending data out, turning safety off, hidden characters and keys. Blocked items can’t be turned on; risky ones ask first.</p></article>
+    <article class="box"><span class="ico c-orange"><svg class="icon"><use href="#i-wrench"/></svg></span>
+      <h3 data-i="sk.f4.t">Guard hooks</h3>
+      <p data-i="sk.f4.p">ECC’s two hooks run on every file edit: one stops the agent from weakening an existing linter or formatter config, the other warns about a console.log left in the code. They stay off until you turn them on.</p></article>
+    <article class="box"><span class="ico c-green"><svg class="icon"><use href="#i-search"/></svg></span>
+      <h3 data-i="sk.f5.t">Security check</h3>
+      <p data-i="sk.f5.p">One click reviews the agent’s whole setup: its skills (the ones it saved itself too), hooks, plugins, MCP servers and your permission switches. It reports and changes nothing.</p></article>
+    <article class="box"><span class="ico c-violet"><svg class="icon"><use href="#i-sparkle"/></svg></span>
+      <h3 data-i="sk.f6.t">Light on the prompt</h3>
+      <p data-i="sk.f6.p">Each request carries only names and short descriptions (about 25 tokens per item, at most 150 items); the full text is read when it is needed. The agent can browse the packs itself, but turning anything on always asks you.</p></article>
+  </div>
+  <p class="small-note" data-i="sk.note">Skill packs work in the default full-control mode; the isolated Docker mode doesn’t use them yet.</p>
 </section>
 
 <!-- ================= INSTALL ================= -->

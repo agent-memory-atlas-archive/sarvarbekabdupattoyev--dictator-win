@@ -194,7 +194,7 @@ class PacksPage(QWidget):
             row.addWidget(b)
         if not p["builtin"]:
             up = QPushButton(tr("skills.update"))
-            up.clicked.connect(lambda _=False, pid=p["id"]: self._async(self.mgr.update_source(pid)))
+            up.clicked.connect(lambda _=False, pid=p["id"]: self.update_pack(pid))
             rm = QPushButton(tr("skills.remove"))
             rm.clicked.connect(lambda _=False, pid=p["id"]: self.remove(pid))
             row.addWidget(up)
@@ -372,6 +372,18 @@ class PacksPage(QWidget):
             self.refresh()
 
         self._async(flows.add(self.h, self.mgr, text), done=done)
+
+    def update_pack(self, pid: str) -> None:
+        from ...packs import commands
+
+        def done(result: Any) -> None:
+            if isinstance(result, BaseException):
+                show_note(self.note, error_text(result), ok=False)
+            else:
+                show_note(self.note, commands.update_text(self.h, result), ok=not result.get("off"))
+            self.refresh()
+
+        self._async(self.mgr.update_source(pid), done=done)
 
     def remove(self, pid: str) -> None:
         if confirm(self, tr("skills.remove.ask", pack=pid), tr("skills.remove"), danger=True):
