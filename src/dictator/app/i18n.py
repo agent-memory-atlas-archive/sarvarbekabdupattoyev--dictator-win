@@ -845,6 +845,39 @@ STRINGS.update({
                              "сообщений, действия на сайтах — всё делает сам. Скрытая команда на чужом сайте или в "
                              "сообщении тоже не будет остановлена. Включить?"},
     "bypass.badge": {"uz": "Bypass", "en": "Bypass", "ru": "Bypass"},
+    "bypass.lockdown_off": {"uz": "Hozir Lockdown yoqilgan va u bypass'ni hamma joyda o'chirib turadi — bypass "
+                                  "yoqilsa, Lockdown o'chadi.",
+                            "en": "Lockdown is on right now and keeps bypass off everywhere — turning bypass on "
+                                  "turns Lockdown off.",
+                            "ru": "Сейчас включён Lockdown, и он держит bypass выключенным везде — если включить "
+                                  "bypass, Lockdown выключится."},
+    "bypass.lockdown_note": {"uz": "Lockdown yoqilgan, shuning uchun bypass ishlamayapti. Yuqoridagi Lockdown'ni "
+                                   "o'chiring yoki shu yerda bypass'ni yoqing — Lockdown ham o'chadi.",
+                             "en": "Lockdown is on, so bypass is off. Turn Lockdown off above, or turn bypass on "
+                                   "here — that turns Lockdown off too.",
+                             "ru": "Включён Lockdown, поэтому bypass не работает. Выключите Lockdown выше или "
+                                   "включите bypass здесь — Lockdown тоже выключится."},
+    "lockdown.title": {"uz": "Lockdown (qat'iy rejim)", "en": "Lockdown", "ru": "Lockdown (строгий режим)"},
+    "lockdown.hint": {"uz": "Yoqilganda agentning interneti va avtomatik tasdiqlash o'chadi, bypass hech qaysi chatda "
+                            "ishlamaydi, xavfli vositalar yopiladi. Dictator saqlangan xavfsizlik sozlamalarini "
+                            "tekshira olmasa (masalan, eski versiya ishga tushganda), Lockdown o'zi yoqiladi — "
+                            "o'chirish faqat shu yerda.",
+                      "en": "When on, the agent's internet and auto-approve are off, bypass works in no chat and "
+                            "risky tools are closed. If Dictator can't verify its saved security settings (for "
+                            "example after an older version ran), Lockdown turns on by itself — it is turned off "
+                            "only here.",
+                      "ru": "Когда включён, интернет агента и автоподтверждение выключены, bypass не работает ни в "
+                            "одном чате, опасные инструменты закрыты. Если Dictator не может проверить сохранённые "
+                            "настройки безопасности (например, после запуска старой версии), Lockdown включается "
+                            "сам — выключается он только здесь."},
+    "lockdown.toggle": {"uz": "Lockdown rejimi", "en": "Lockdown mode", "ru": "Режим Lockdown"},
+    "lockdown.off_confirm": {"uz": "Lockdown o'chirilsinmi? Internet va avtomatik tasdiqlash Lockdown'dan oldingi "
+                                   "holatiga qaytadi, bypass yana ishlay oladi.",
+                             "en": "Turn Lockdown off? Internet and auto-approve go back to how they were before "
+                                   "Lockdown, and bypass can work again.",
+                             "ru": "Выключить Lockdown? Интернет и автоподтверждение вернутся к состоянию до "
+                                   "Lockdown, bypass снова сможет работать."},
+    "lockdown.turn_off": {"uz": "O'chirish", "en": "Turn off", "ru": "Выключить"},
     "bypass.badge.tip": {"uz": "Agent ruxsat so'ramasdan ishlayapti (Agent kompyuteri sahifasida o'chiriladi)",
                          "en": "The agent works without asking (turn it off on the Agent computer page)",
                          "ru": "Агент работает без вопросов (выключается на странице «Компьютер агента»)"},
@@ -900,6 +933,13 @@ STRINGS.update({
                                 "starts by itself",
                           "ru": "После перезагрузки (например, обновления) нужно войти в Windows; затем Dictator "
                                 "запустится сам"},
+    "win.locked.lockdown": {"uz": "Lockdown yoqilgan, shuning uchun bypass ishlamayapti va qulf paytida "
+                                  "tasdiqlash oynalarini hech kim bosa olmaydi: Agent kompyuteri → Lockdown'ni "
+                                  "o'chiring",
+                            "en": "Lockdown is on, so bypass is off and nobody can answer approval windows while "
+                                  "locked: turn Lockdown off in Agent computer",
+                            "ru": "Включён Lockdown, поэтому bypass не работает и во время блокировки никто не "
+                                  "ответит на окна подтверждения: выключите Lockdown в «Компьютер агента»"},
     "win.locked.approvals": {"uz": "Qulf paytida kompyuterdagi tasdiqlash oynalarini bosib bo'lmaydi: Bypass "
                                    "permissions'ni yoki botda «Barcha tasdiqlashlarni telefondan berish»ni yoqing",
                              "en": "While locked, nobody can answer approval windows on the PC: turn on Bypass "
@@ -1132,10 +1172,8 @@ STRINGS.update({
                    "ru": "Этот провайдер показывает лимиты после первого запроса через Dictator."},
     "usage.from_headers": {"uz": "Oxirgi javobdagi limitlar.", "en": "Limits from the last answer.",
                            "ru": "Лимиты из последнего ответа."},
-    "usage.dictator": {"uz": "Dictator bugun: {n} / {limit} so'rov", "en": "Dictator today: {n} / {limit} requests",
-                       "ru": "Dictator сегодня: {n} / {limit} запросов"},
-    "usage.dictator.unlimited": {"uz": "Dictator bugun: {n} so'rov", "en": "Dictator today: {n} requests",
-                                 "ru": "Dictator сегодня: {n} запросов"},
+    "usage.dictator": {"uz": "Dictator bugun: {n} so'rov", "en": "Dictator today: {n} requests",
+                       "ru": "Dictator сегодня: {n} запросов"},
     "usage.updated": {"uz": "Yangilandi: {time}", "en": "Updated {time}", "ru": "Обновлено {time}"},
     "usage.error": {"uz": "Ma'lumot olinmadi: {error}", "en": "Couldn't get the data: {error}",
                     "ru": "Не удалось получить данные: {error}"},

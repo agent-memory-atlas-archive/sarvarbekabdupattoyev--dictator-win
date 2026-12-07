@@ -20,7 +20,7 @@ import sys
 from ..core.paths import Paths
 from .client import ApiClient, NotRunning
 
-LOOSENING = {"internet": "true", "autoApprove": "true", "dailyRequestLimit": None, "lockdown": "false"}
+LOOSENING = {"internet": "true", "autoApprove": "true", "lockdown": "false"}
 
 
 def _print(obj) -> None:
@@ -119,7 +119,7 @@ def cmd_config(args) -> int:
     if key not in HarnessConfig.field_names():
         print(f"unknown setting {key}", file=sys.stderr)
         return 2
-    if key in LOOSENING and (LOOSENING[key] is None or raw.lower() == LOOSENING[key]):
+    if key in LOOSENING and raw.lower() == LOOSENING[key]:
         print(f"{key}: loosening a safety setting must be approved in the Dictator app (Settings).", file=sys.stderr)
         return 3
     current = getattr(cfg, key)

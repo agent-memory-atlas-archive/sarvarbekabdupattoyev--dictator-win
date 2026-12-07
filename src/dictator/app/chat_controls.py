@@ -204,12 +204,19 @@ class ChatBypassButton(_Pill):
             note.setEnabled(False)
 
     def choose(self, choice: str) -> None:
-        if choice == "on" and self.h.chat_settings.bypass_choice(self.chat) != "on":
+        # under Lockdown bypass is off everywhere: turning it on here also turns Lockdown off (said in the question)
+        lockdown = choice == "on" and self.h.config.lockdown
+        if choice == "on" and (self.h.chat_settings.bypass_choice(self.chat) != "on" or lockdown):
             from .window import confirm_box
-            if not confirm_box(self, tr("chat.bypass.confirm"), tr("bypass.turn_on"), danger=True):
+            text = tr("chat.bypass.confirm") + ("\n\n" + tr("bypass.lockdown_off") if lockdown else "")
+            if not confirm_box(self, text, tr("bypass.turn_on"), danger=True):
                 return
         try:
+            if lockdown:
+                self.h.set_lockdown(False)
             self.h.set_chat_bypass(self.chat, choice)
         except Exception as e:  # noqa: BLE001 - e.g. the protected key can't be read right now
             QMessageBox.warning(self, tr("bypass.title"), str(e))
+        if lockdown:
+            theme.signals.changed.emit(theme.current())     # the settings toggles repaint too
         self.refresh()

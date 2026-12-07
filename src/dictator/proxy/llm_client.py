@@ -1,7 +1,7 @@
 """Host-side model calls (`contracts.LLMClient`, harness.components["llm"]).
 
 Like upstream's `quickCompletion`, every call goes through the proxy's own `/llm/v1/*` route (with the relay
-token), so the same policy, secret stripping, daily limit and journal apply to host jobs too.
+token), so the same policy, secret stripping, request count and journal apply to host jobs too.
 """
 from __future__ import annotations
 

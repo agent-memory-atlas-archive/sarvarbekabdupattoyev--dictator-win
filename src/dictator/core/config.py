@@ -2,7 +2,7 @@
 
 Unknown keys are kept on disk untouched, missing keys take defaults, and the file is written
 pretty with sorted keys, like upstream. Security-relevant fields (paired, internet, autoApprove,
-lockdown, dailyRequestLimit, ...) are additionally sealed by core.seal so that editing this file
+lockdown, bypassPermissions, ...) are additionally sealed by core.seal so that editing this file
 can never loosen them; see docs/ARCHITECTURE.md "Seals".
 """
 from __future__ import annotations
@@ -30,7 +30,6 @@ class HarnessConfig:
     providerConfigured: bool = False
     providerModels: dict[str, str] = field(default_factory=dict)
     customProviders: list[dict[str, Any]] = field(default_factory=list)
-    dailyRequestLimit: int = 0  # 0 = unlimited
     maxTokens: int = 16384
     fastModel: str = ""
     effort: str = ""
@@ -119,6 +118,10 @@ def _provider_from_base_url(url: str) -> str:
     return "custom"
 
 
+# keys older versions wrote that mean nothing now: dropped on the next save instead of kept as unknown keys
+RETIRED = frozenset({"dailyRequestLimit"})   # 0.6.1: Dictator no longer limits model requests per day
+
+
 class ConfigStore:
     """Thread-safe config.json access that preserves keys this version does not know."""
 
@@ -135,7 +138,7 @@ class ConfigStore:
             if not isinstance(raw, dict):
                 raw = {}
             known = HarnessConfig.field_names()
-            self._extra = {k: v for k, v in raw.items() if k not in known}
+            self._extra = {k: v for k, v in raw.items() if k not in known and k not in RETIRED}
             self._config = HarnessConfig.from_json(raw)
             self._held = {}
             return self._config

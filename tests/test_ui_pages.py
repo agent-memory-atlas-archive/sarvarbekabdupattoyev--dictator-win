@@ -862,7 +862,7 @@ USAGE = {"provider": "chatgpt", "source": "live", "plan": "plus", "account": "me
                      {"key": "week", "label": "", "used_percent": 18.0, "resets_at": 1900500000.0,
                       "window_minutes": 10080, "used": None, "limit": None, "unit": ""}],
          "credits": {"has_credits": True, "unlimited": False, "balance": "0"}, "limit_reached": False, "notes": [],
-         "fetched_at": 1800000000.0, "extra": {}, "dictator": {"active": True, "requests": 37, "limit": 500}}
+         "fetched_at": 1800000000.0, "extra": {}, "dictator": {"active": True, "requests": 37}}
 
 
 def test_model_page_lists_models_and_draws_usage(harness, bridge, qapp):
@@ -880,7 +880,7 @@ def test_model_page_lists_models_and_draws_usage(harness, bridge, qapp):
     bars = page.windows.findChildren(UsageBar)
     assert [b.value for b in bars] == [62.0, 18.0]
     text = _texts(page)
-    assert "62% " in text and "38% " in text and "Plus" in text and "37 / 500" in text
+    assert "62% " in text and "38% " in text and "Plus" in text and "bugun: 37 " in text and " / " not in text.split("bugun:")[1]
     assert not page.bridge_row.isVisibleTo(page) and not page.tokens.isVisibleTo(page)
     page.deleteLater()
     qapp.processEvents()

@@ -100,8 +100,12 @@ to its own optional group in `pyproject.toml`, and talks to other areas only thr
 - Code-signature peer checks: Windows has no audit-token equivalent over TCP. Tokens are per user (DPAPI), so another
   user can't read them; a process running as the same user could. This is weaker than upstream and documented in the
   Settings → About page.
-- Seals: security settings (pairing, permissions, Lockdown, internet, auto-approve, daily limit) are HMAC-sealed with
+- Seals: security settings (pairing, permissions, Lockdown, internet, auto-approve, bypass) are HMAC-sealed with
   a DPAPI-held key; an outside edit that loosens is ignored and reported, one that tightens is kept (study 02 §3.3).
+  App-side changes of these go through `Harness.save_guarded` (re-seals); a plain `config_store.set` of them is
+  taken back by the seal's next check. A seal that can't be trusted puts Lockdown on (the strictest settings); the
+  user turns it off in Settings → Agent computer → Lockdown. Unlike upstream there is no daily request limit
+  (removed in 0.6.1): the proxy only counts requests.
 - Telethon session string is a full account credential: DPAPI only, never in config, journal or the container.
 
 ## Packaging (Windows installer)

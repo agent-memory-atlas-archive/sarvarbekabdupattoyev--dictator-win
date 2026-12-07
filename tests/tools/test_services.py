@@ -144,12 +144,15 @@ async def test_harness_service(stack, harness, make_ctx):
     assert (await svc.call("expand_history", {"ref": "0123456789abcdef0123"}, make_ctx())).result == \
         "dictator-history:0123456789abcdef0123"
     assert not (await svc.call("expand_history", {"ref": "nope"}, make_ctx())).ok
-    harness.config_store.set(dailyRequestLimit=100)
-    harness.desk.answer = "declined"
-    raised = await svc.call("set_daily_limit", {"limit": 500}, make_ctx())
-    assert not raised.ok and harness.config.dailyRequestLimit == 100
-    lowered = await svc.call("set_daily_limit", {"limit": 50}, make_ctx())
-    assert lowered.ok and harness.config.dailyRequestLimit == 50
+    assert not (await svc.call("set_daily_limit", {"limit": 50}, make_ctx())).ok    # gone: no daily limit
+    status = (await svc.call("status", {}, make_ctx())).result
+    assert "daily_limit" not in status
+    harness.config_store.set(internet=False, autoApprove=False, lockdown=True)
+    harness.desk.answer = "approved"
+    refused = await svc.call("set_internet", {"enabled": True}, make_ctx())
+    assert not refused.ok and "Lockdown" in str(refused.error) and harness.config.internet is False
+    assert not (await svc.call("set_auto_approve", {"enabled": True}, make_ctx())).ok
+    harness.config_store.set(lockdown=False)
     harness.desk.answer = "approved"
     added = await svc.call("add_vm_server", {"id": "notes", "command": "npx", "args": ["-y", "notes-mcp"]},
                            make_ctx())

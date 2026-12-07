@@ -125,15 +125,42 @@ class Harness:
         if choice == "on":
             self.log("bypass", f"bypass permissions ON for chat {chat}: its confirmations are approved without asking")
 
-    def set_bypass_permissions(self, on: bool) -> None:
-        """App-side switch (re-seals config.json, so it sticks; a hand edit can't do the same)."""
+    def save_guarded(self, **changes: Any) -> Any:
+        """App-side change of sealed settings (internet, autoApprove, lockdown, bypass, ...): re-seals config.json.
+
+        A plain config_store.set() of these looks like a hand edit to the seal, which then drops the loosening part
+        on its next check."""
         seal = self.components.get("seal")
         if seal is not None:
-            seal.save_config(bypassPermissions=bool(on))
-        else:
-            self.config_store.set(bypassPermissions=bool(on))
+            return seal.save_config(**changes)
+        return self.config_store.set(**changes)
+
+    def set_bypass_permissions(self, on: bool) -> None:
+        """App-side switch (re-seals config.json, so it sticks; a hand edit can't do the same)."""
+        self.save_guarded(bypassPermissions=bool(on))
         self.log("bypass", "bypass permissions " + ("ON: confirmations are approved without asking" if on
                                                    else "off: confirmations ask again"))
+        self.chat_settings.notify_all()
+
+    def set_lockdown(self, on: bool) -> None:
+        """Lockdown on: internet and auto-approve off (kept to restore), bypass off everywhere. Off: they come back.
+
+        Lockdown also comes on by itself when the sealed settings can't be trusted (core.seal "strictest"); this is
+        the app-side way out of it."""
+        cfg = self.config
+        if on:
+            if cfg.lockdown:
+                return
+            self.save_guarded(lockdown=True, lockdownRestore={"internet": cfg.internet,
+                                                              "autoApprove": cfg.autoApprove},
+                              internet=False, autoApprove=False)
+            self.log("settings", "Lockdown on: internet, auto-approve and bypass permissions are off")
+        else:
+            restore = cfg.lockdownRestore or {}
+            internet = bool(cfg.internet or restore.get("internet"))
+            auto = bool(cfg.autoApprove or restore.get("autoApprove"))
+            self.save_guarded(lockdown=False, lockdownRestore=None, internet=internet, autoApprove=auto)
+            self.log("settings", f"Lockdown off: internet {internet}, autoApprove {auto}")
         self.chat_settings.notify_all()
 
     def log(self, category: str, message: str) -> None:

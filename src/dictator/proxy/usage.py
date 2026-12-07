@@ -10,7 +10,7 @@ notes. Sources:
                          headers of the last answer (platform.claude.com/docs/en/api/rate-limits).
   OpenAI-style keys      x-ratelimit-{limit,remaining,reset}-{requests,tokens} headers of the last answer.
   OpenRouter             GET /api/v1/key (credits used and the key's limit).
-  Dictator itself        requests today against the daily limit (policy.UsageCounter).
+  Dictator itself        requests today (policy.UsageCounter; a count, not a limit).
 """
 # ruff: noqa: BLE001 - malformed usage data must never break the page
 from __future__ import annotations

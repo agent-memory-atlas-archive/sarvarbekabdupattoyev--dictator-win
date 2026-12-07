@@ -6,27 +6,22 @@
 
 ## O'zbekcha
 
-### 0.6.0 da nimalar yangi
+### 0.6.1 da nimalar yangi
 
-- **Skill paketlari.** Agentga tayyor ish usullari: rejalashtirish, testdan boshlab dasturlash, kod tekshiruvi,
-  xavfsizlik, tadqiqot, matn yozish. **ECC** (Everything Claude Code, MIT) ichida tayyor: 328 ta skill, 99 ta
-  buyruq, 72 ta agent roli, 22 ta qoidalar to'plami. Istalgan GitHub skill repozitoriysini ham qo'shish mumkin.
-  Siz yoqmaguningizcha agentga hech narsa yetib bormaydi: **Sozlamalar → Skillar** yoki chatda `/skills`.
-- **Ishlatishdan oldin tekshiruv.** Har bir narsa yashirin ko'rsatmalar, kod yuklab ishga tushirish, parol va
-  brauzer ma'lumotini o'qish, ma'lumotni tashqariga yuborish, yashirin belgilar va kalitlarga tekshiriladi.
-  Bloklanganini yoqib bo'lmaydi, xavflisi avval so'raydi. Paket yangilanganda matni xavfli bo'lib qolgan narsalar
-  o'zi o'chiriladi.
-- **Himoya hook'lari.** ECC'ning ikkita hook'i: agent mavjud linter yoki formatlash sozlamasini yumshata olmaydi,
-  kodda qolib ketgan console.log haqida ogohlantiriladi. Siz yoqmaguningizcha o'chiq.
-- **Xavfsizlik tekshiruvi.** Bir bosishda agentning skill'lari (o'zi saqlaganlari ham), hook'lar, plaginlar, MCP
-  serverlar va ruxsat sozlamalari ko'rib chiqiladi. Hech narsani o'zgartirmaydi.
-- **Agent o'zi ham.** Agent paketlarni qidirib o'qiy oladi; biror narsani yoqish yoki repozitoriy qo'shish doim
-  sizdan so'raladi, qat'iy rejimda esa rad etiladi.
-- **Tuzatishlar.** Native rejimda agent yo'riqnomalari va `secrets.env` agentga aytilgan `~\.harness` papkasiga
-  yoziladi. Kalit fayllari nomlari NTFS'da endi to'qnashmaydi (ikki kalit bitta faylga tushib qolmaydi); eski
-  fayllar o'zi ko'chiriladi.
+- **Kunlik so'rov limiti olib tashlandi.** Dictator endi kuniga ma'lum sondan keyin AI so'rovlarini to'xtatmaydi
+  («Dictator daily limit of 100 AI requests is used up» xatosi chiqmaydi). **Sozlamalar → Model** da bugun nechta
+  so'rov o'tgani ko'rinib turadi, xolos.
+- **Lockdown tugmasi** — **Sozlamalar → Agent kompyuteri → Lockdown**. Dictator saqlangan xavfsizlik
+  sozlamalarini tekshira olmasa (masalan, eski versiya ishga tushganda), eng qattiq sozlamalar qo'llanadi va
+  Lockdown yoqiladi. Shu paytgacha uni ilovada o'chirib bo'lmas edi, shuning uchun bypass permissions o'zi o'chib
+  qolardi. Endi Lockdown'ni o'chirsangiz, internet va avtomatik tasdiqlash avvalgi holatiga qaytadi.
+- **Bypass Lockdown ostida.** Lockdown yoqilgan paytda bypass'ni yoqsangiz (sozlamalarda yoki chatdagi ⚡
+  menyusida), Dictator buni aytadi va Lockdown'ni ham o'chiradi. Windows boshqaruvidagi «qulf paytida ishlash»
+  tekshiruvi sababini — Lockdown'ni — ko'rsatadi.
+- **Tuzatish.** Agent kompyuteri sahifasida (yoki agent orqali) yoqilgan internet va avtomatik tasdiqlash endi
+  saqlanib qoladi; oldin xavfsizlik tekshiruvi ularni keyinroq qaytarib o'chirib qo'yishi mumkin edi.
 
-Skill paketlari standart to'liq boshqaruv rejimida ishlaydi, Docker rejimida hozircha yo'q.
+0.6.0 da: skill paketlari (ECC ichida), ishlatishdan oldin tekshiruv, himoya hook'lari, xavfsizlik tekshiruvi.
 
 0.3.0 dan: Dictator ichidan yangilanadi (chat ro'yxati ostidagi tugma). 0.2.0 dan: shu versiyani bir marta qo'lda
 o'rnating (ma'lumotlar saqlanadi).
@@ -56,26 +51,20 @@ Get-FileHash .\Dictator-Setup-*.exe -Algorithm SHA256
 
 ## English
 
-### What's new in 0.6.0
+### What's new in 0.6.1
 
-- **Skill packs.** Ready-made ways of working for the agent: planning, test-driven development, code review,
-  security, research, writing. **ECC** (Everything Claude Code, MIT) is built in: 328 skills, 99 commands, 72 agent
-  roles, 22 rule sets. Any GitHub repository of skills can be added too. Nothing reaches the agent until you turn
-  it on: **Settings → Skills**, or `/skills` in a chat.
-- **Checked before use.** Every item is scanned for hidden instructions, downloading and running code, reading
-  passwords or browser data, sending data out, hidden characters and keys. Blocked items can't be turned on; risky
-  ones ask first. When a pack is updated, items whose new text looks risky are turned off.
-- **Guard hooks.** ECC's two hooks: the agent can't weaken an existing linter or formatter config, and you are
-  warned about a console.log left in the code. Off until you turn them on.
-- **Security check.** One click reviews the agent's skills (the ones it saved itself too), hooks, plugins, MCP
-  servers and your permission switches. It changes nothing.
-- **The agent too.** The agent can search and read the packs; turning anything on or adding a repository always
-  asks you, and is refused under Lockdown.
-- **Fixes.** In native mode the agent's guides and `secrets.env` are written to the `~\.harness` folder the agent
-  is told about. Secret file names can no longer collide on NTFS (two secrets never share a file); old files move
-  by themselves.
+- **No daily request limit.** Dictator no longer stops AI requests after a number per day (no more "Dictator daily
+  limit of 100 AI requests is used up"). **Settings → Model** still shows how many requests went through today.
+- **A Lockdown switch** in **Settings → Agent computer → Lockdown**. When Dictator can't verify its saved security
+  settings (for example after an older version ran), it applies the strictest settings, which turn Lockdown on.
+  Until now nothing in the app could turn it off again, so bypass permissions kept switching itself off. Turning
+  Lockdown off brings internet and auto-approve back to how they were.
+- **Bypass under Lockdown.** Turning bypass on while Lockdown is on (in settings or in a chat's ⚡ menu) says so and
+  turns Lockdown off with it. Windows control's "work while locked" check names Lockdown as the reason.
+- **Fix.** Internet and auto-approve turned on in Agent computer (or by the agent) now stay on; before, the security
+  check could turn them back off later.
 
-Skill packs work in the default full-control mode, not yet in Docker mode.
+In 0.6.0: skill packs (ECC built in), checks before use, protective hooks, a security check.
 
 Coming from 0.3.0: Dictator updates from inside the app (the button under the chat list). Coming from 0.2.0: install
 this version once by hand (your data is kept).
@@ -106,27 +95,22 @@ Get-FileHash .\Dictator-Setup-*.exe -Algorithm SHA256
 
 ## Русский
 
-### Что нового в 0.6.0
+### Что нового в 0.6.1
 
-- **Пакеты навыков.** Готовые способы работы для агента: планирование, разработка через тесты, ревью кода,
-  безопасность, исследования, тексты. **ECC** (Everything Claude Code, MIT) уже встроен: 328 навыков, 99 команд,
-  72 роли агентов, 22 набора правил. Можно добавить и любой репозиторий навыков с GitHub. Агент ничего не получит,
-  пока вы это не включите: **Настройки → Навыки** или `/skills` в чате.
-- **Проверка до использования.** Каждый элемент проверяется на скрытые инструкции, скачивание и запуск кода,
-  чтение паролей и данных браузера, отправку данных наружу, скрытые символы и ключи. Заблокированное включить
-  нельзя, рискованное сначала спросит. При обновлении пакета элементы, чей новый текст выглядит рискованным,
-  выключаются.
-- **Защитные хуки.** Два хука ECC: агент не может ослабить существующие настройки линтера или форматтера, а о
-  забытом console.log вы получите предупреждение. Выключены, пока вы их не включите.
-- **Проверка безопасности.** Одно нажатие проверяет навыки агента (и сохранённые им самим), хуки, плагины,
-  MCP-серверы и ваши переключатели разрешений. Ничего не меняет.
-- **И сам агент.** Агент может искать и читать пакеты; включение чего-либо или добавление репозитория всегда
-  спрашивает вас, а в режиме блокировки запрещено.
-- **Исправления.** В режиме native инструкции агента и `secrets.env` пишутся в папку `~\.harness`, о которой агенту
-  сказано. Имена файлов секретов больше не совпадают на NTFS (два секрета не попадут в один файл); старые файлы
-  переносятся сами.
+- **Нет дневного лимита запросов.** Dictator больше не останавливает AI-запросы после определённого числа за день
+  (ошибки «Dictator daily limit of 100 AI requests is used up» больше нет). В **Настройки → Модель** по-прежнему
+  видно, сколько запросов прошло сегодня.
+- **Переключатель Lockdown** — **Настройки → Компьютер агента → Lockdown**. Если Dictator не может проверить
+  сохранённые настройки безопасности (например, после запуска старой версии), он применяет самые строгие настройки
+  и включает Lockdown. До сих пор выключить его в приложении было нельзя, поэтому bypass permissions сам
+  выключался. Теперь при выключении Lockdown интернет и автоподтверждение возвращаются к прежнему состоянию.
+- **Bypass при Lockdown.** Если включить bypass при включённом Lockdown (в настройках или в меню ⚡ чата), Dictator
+  скажет об этом и выключит Lockdown. Проверка «работа при блокировке» в «Управление Windows» называет причину —
+  Lockdown.
+- **Исправление.** Интернет и автоподтверждение, включённые в «Компьютер агента» (или агентом), теперь
+  сохраняются; раньше проверка безопасности могла позже их выключить.
 
-Пакеты навыков работают в стандартном режиме полного управления, в режиме Docker пока нет.
+В 0.6.0: пакеты навыков (ECC встроен), проверка перед использованием, защитные хуки, проверка безопасности.
 
 С версии 0.3.0: Dictator обновляется из приложения (кнопка под списком чатов). С версии 0.2.0: установите эту
 версию один раз вручную (данные сохранятся).

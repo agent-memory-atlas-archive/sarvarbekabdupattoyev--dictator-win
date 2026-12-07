@@ -141,7 +141,7 @@ class ProxyServer:
         self.tools = ToolRouter(harness, self.guard, self.sessions, self._telegram_rule, self.learning)
         self.vm_jobs = VMJobQueue("widgets")
         self.guardian_jobs = VMJobQueue("guardian")
-        self.usage = policy.UsageCounter(harness.paths.state_file("usage.json"), harness.config.dailyRequestLimit)
+        self.usage = policy.UsageCounter(harness.paths.state_file("usage.json"))
         self.memory_calls = policy.RateWindow(policy.MEMORY_CALLS_PER_HOUR, 3600)
         self.efforts = EffortStore()
         chatgpt_log = lambda m: harness.log("chatgpt", m)  # noqa: E731
@@ -428,8 +428,7 @@ class ProxyServer:
         out = result.to_json()
         today = time.strftime("%Y-%m-%d")
         out["dictator"] = {"active": config.provider == provider_id,
-                           "requests": self.usage.count if self.usage.day == today else 0,
-                           "limit": self.usage.limit}
+                           "requests": self.usage.count if self.usage.day == today else 0}
         return out
 
     def _note_rate_limits(self, p: Provider, headers: Any) -> None:
@@ -488,7 +487,6 @@ class ProxyServer:
                 seals.check_config()
             except Exception as e:
                 self.harness.log("seal", f"couldn't check config.json: {e}")
-        self.usage.limit = self.harness.config.dailyRequestLimit
 
     # --- app ---
     def _make_app(self) -> web.Application:
@@ -773,11 +771,7 @@ class ProxyServer:
                                             "holding the rest until the hour passes so chats keep their budget")
                 return _policy_error(429, "deep memory's hourly model budget is used up; try again later",
                                      "rate_limit_exceeded")
-            allowed, count = self.usage.consume()
-            if not allowed:
-                self.harness.log("llm", f"daily limit of {self.usage.limit} requests reached")
-                return _policy_error(429, f"Dictator daily limit of {self.usage.limit} AI requests is used up. Raise it "
-                                          "in Dictator → Model, or it resets at midnight.")
+            count = self.usage.consume()
             if decision.rewritten_model is not None and decision.rewritten_model != self.harness.config.model:
                 self.harness.log("llm", f"model {decision.rewritten_model or '<none>'} is not allowed, using "
                                         f"{llm.default_model}")

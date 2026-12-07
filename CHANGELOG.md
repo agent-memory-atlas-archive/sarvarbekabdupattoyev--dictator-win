@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.6.1 — 2026-12-07
+
+- **No daily request limit.** Dictator no longer refuses model requests after a number per day (the HTTP 429
+  "Dictator daily limit of 100 AI requests is used up"). Settings → Model still shows how many requests went through
+  today. The agent's `set_daily_limit` tool is gone; an old `dailyRequestLimit` in config.json, or in a seal written
+  by 0.6.0, is ignored and dropped.
+- **Lockdown switch** in Settings → Agent computer. When the sealed settings can't be trusted (for example after an
+  older Dictator ran on the same data), Dictator applies the strictest settings, which turn Lockdown on; until now
+  nothing in the app could turn it off again, so bypass permissions jumped back off and the 100-request limit stayed.
+  Lockdown off brings internet and auto-approve back to how they were. Turning bypass on (in settings or in a chat's
+  ⚡ menu) while Lockdown is on says so and turns Lockdown off with it; Windows control's "work while locked" check
+  names Lockdown as the reason.
+- Internet and auto-approve saved in Settings → Agent computer, or by the agent's `set_internet` /
+  `set_auto_approve`, are sealed now; before, the seal's next check could take a newly turned-on value back. Under
+  Lockdown the agent can't turn either on.
+
 ## 0.6.0 — 2026-12-04
 
 - **Skill packs** (`dictator.packs`, Settings → Skills, `/skills`, the agent's `packs` tools). A pack is a GitHub

@@ -99,33 +99,20 @@ def stricter(left: str, right: str) -> str:
     return chosen if chosen in STRICTNESS else "deny"
 
 
-def is_looser_limit(limit: int, current: int) -> bool:
-    """UsageCounter.isLooser: 0 = unlimited."""
-    if limit == 0:
-        return current != 0
-    return current != 0 and limit > current
-
-
-def tighter_limit(left: int, right: int) -> int:
-    return right if is_looser_limit(left, right) else left
-
-
 @dataclass
 class ConfigGuards:
-    """The sealed subset of config.json (ConfigGuards upstream)."""
+    """The sealed subset of config.json (ConfigGuards upstream, without its daily request limit: Dictator has none)."""
     seal_name: ClassVar[str] = "config"
-    strictest_daily_limit: ClassVar[int] = 100
 
     lockdown: bool = False
     lockdownRestore: dict[str, bool] | None = None
     internet: bool = True
     autoApprove: bool = True
-    dailyRequestLimit: int = 0
     providerConfigured: bool = False
     bypassPermissions: bool = False
 
     FIELDS: ClassVar[tuple[str, ...]] = ("lockdown", "lockdownRestore", "internet", "autoApprove",
-                                         "dailyRequestLimit", "providerConfigured", "bypassPermissions")
+                                         "providerConfigured", "bypassPermissions")
 
     @classmethod
     def from_config(cls, config: Any) -> ConfigGuards:
@@ -133,7 +120,6 @@ class ConfigGuards:
         return cls(lockdown=bool(config.lockdown),
                    lockdownRestore=_restore(restore) if isinstance(restore, dict) else None,
                    internet=bool(config.internet), autoApprove=bool(config.autoApprove),
-                   dailyRequestLimit=int(config.dailyRequestLimit),
                    providerConfigured=bool(config.providerConfigured),
                    bypassPermissions=bool(getattr(config, "bypassPermissions", False)))
 
@@ -142,7 +128,6 @@ class ConfigGuards:
 
     def seal_object(self) -> dict[str, Any]:
         obj: dict[str, Any] = {"lockdown": self.lockdown, "internet": self.internet, "autoApprove": self.autoApprove,
-                               "dailyRequestLimit": self.dailyRequestLimit,
                                "providerConfigured": self.providerConfigured,
                                "bypassPermissions": self.bypassPermissions}
         if self.lockdownRestore is not None:
@@ -151,16 +136,15 @@ class ConfigGuards:
 
     @classmethod
     def from_seal_object(cls, obj: dict[str, Any]) -> ConfigGuards | None:
+        # seals written before 0.6.1 also hold "dailyRequestLimit": ignored, Dictator no longer limits requests
         try:
             lockdown, internet, auto = obj["lockdown"], obj["internet"], obj["autoApprove"]
-            limit = obj["dailyRequestLimit"]
         except (KeyError, TypeError):
             return None
-        if not all(isinstance(v, bool) for v in (lockdown, internet, auto)) or isinstance(limit, bool) \
-                or not isinstance(limit, (int, float)):
+        if not all(isinstance(v, bool) for v in (lockdown, internet, auto)):
             return None
         restore = obj.get("lockdownRestore")
-        return cls(lockdown=lockdown, internet=internet, autoApprove=auto, dailyRequestLimit=int(limit),
+        return cls(lockdown=lockdown, internet=internet, autoApprove=auto,
                    providerConfigured=obj.get("providerConfigured") is True,
                    bypassPermissions=obj.get("bypassPermissions") is True,
                    lockdownRestore=_restore(restore) if isinstance(restore, dict) else None)
@@ -175,7 +159,6 @@ class ConfigGuards:
         result.lockdown = self.lockdown or other.lockdown
         result.internet = self.internet and other.internet and not result.lockdown
         result.autoApprove = self.autoApprove and other.autoApprove and not result.lockdown
-        result.dailyRequestLimit = tighter_limit(self.dailyRequestLimit, other.dailyRequestLimit)
         result.providerConfigured = self.providerConfigured or other.providerConfigured
         # on only if both sides say on, and never under Lockdown (turning it on is the loosening)
         result.bypassPermissions = self.bypassPermissions and other.bypassPermissions and not result.lockdown
@@ -190,7 +173,6 @@ class ConfigGuards:
     def strictest(self) -> ConfigGuards:
         return ConfigGuards(lockdown=True, internet=False, autoApprove=False,
                             lockdownRestore={"internet": False, "autoApprove": False},
-                            dailyRequestLimit=tighter_limit(self.dailyRequestLimit, self.strictest_daily_limit),
                             providerConfigured=True)
 
 

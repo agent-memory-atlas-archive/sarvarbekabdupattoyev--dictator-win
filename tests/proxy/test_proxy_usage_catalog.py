@@ -194,7 +194,7 @@ async def test_rate_limit_headers_are_kept_per_provider(harness, upstream, clien
         result = await server.plan_usage("anthropic")
         assert result["source"] == "headers" and result["windows"][0]["key"] == "rl:requests"
         assert result["windows"][0]["used"] == 1
-        assert result["dictator"] == {"active": True, "requests": 1, "limit": harness.config.dailyRequestLimit}
+        assert result["dictator"] == {"active": True, "requests": 1}
         other = await server.plan_usage("xai")
         assert other["source"] == "none" and not other["windows"] and not other["dictator"]["active"]
     finally:

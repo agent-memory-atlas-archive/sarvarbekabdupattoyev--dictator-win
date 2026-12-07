@@ -86,12 +86,11 @@ def test_projection_and_stable_encoding():
 def test_usage_counter_and_rate_window(tmp_path):
     now = datetime(2026, 12, 2, 10)
     path = tmp_path / "usage.json"
-    counter = policy.UsageCounter(path, 2, now=lambda: now)
-    assert counter.consume() == (True, 1) and counter.consume() == (True, 2)
-    assert counter.consume() == (False, 2)
-    assert json.loads(path.read_text()) == {"day": "2026-12-02", "count": 2}
-    later = policy.UsageCounter(path, 2, now=lambda: datetime(2026, 12, 3, 0, 1))
-    assert later.consume() == (True, 1)
+    counter = policy.UsageCounter(path, now=lambda: now)
+    assert [counter.consume() for _ in range(150)][-1] == 150      # counts only, never refuses
+    assert json.loads(path.read_text()) == {"day": "2026-12-02", "count": 150}
+    later = policy.UsageCounter(path, now=lambda: datetime(2026, 12, 3, 0, 1))
+    assert later.consume() == 1
     t = [0.0]
     window = policy.RateWindow(2, 3600, clock=lambda: t[0])
     assert window.allow() and window.allow() and not window.allow()

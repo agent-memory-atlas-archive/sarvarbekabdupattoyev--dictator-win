@@ -676,10 +676,7 @@ class ModelPage(QWidget):
         foot: list[str] = []
         own = data.get("dictator") or {}
         if own.get("active"):
-            if own.get("limit"):
-                foot.append(tr("usage.dictator", n=own.get("requests", 0), limit=own["limit"]))
-            else:
-                foot.append(tr("usage.dictator.unlimited", n=own.get("requests", 0)))
+            foot.append(tr("usage.dictator", n=own.get("requests", 0)))
         foot.append(tr("usage.updated", time=datetime.fromtimestamp(data.get("fetched_at") or time.time())
                        .strftime("%H:%M")))
         self.usage_foot.setText(" · ".join(foot))

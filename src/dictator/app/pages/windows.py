@@ -26,6 +26,7 @@ from PySide6.QtWidgets import (
 )
 
 from ...core.harness import Harness
+from .. import theme
 from ..bridge import Bridge
 from ..i18n import STRINGS, tr
 from ..window import page_title
@@ -175,6 +176,8 @@ class WindowsPage(QWidget):
         outer.addWidget(scrolled(inner))
         self.load()
         self.refresh_locked()
+        # bypass or Lockdown switched elsewhere (they repaint through the theme signal): the checks follow
+        theme.on_change(self, lambda _c: self.refresh_locked())
 
     # --- Chrome ---
     def _chrome_state(self) -> None:
@@ -432,7 +435,9 @@ class WindowsPage(QWidget):
             bypass = getattr(self.h, "bypass_permissions", lambda: False)()
             bot = self.h.components.get("bot")
             if not bypass and not getattr(bot, "approve_all", False):
-                lines.append(f"{warn} {tr('win.locked.approvals')}")
+                # bypass switched on but held off by Lockdown: name the real reason, not "turn bypass on"
+                lockdown = bool(getattr(self.h.config, "lockdown", False))
+                lines.append(f"{warn} {tr('win.locked.lockdown' if lockdown else 'win.locked.approvals')}")
             self.locked_checks.setText("<br>".join(lines))
             self._loading = True
             self.work_locked.setChecked(bool(r["keep_awake"] and r["launch_at_login"]))

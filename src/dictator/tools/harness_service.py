@@ -13,7 +13,9 @@ from .kit import Service, ToolFailure, bool_arg, caller_chat, int_arg, text_arg,
 VM_SERVER_ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,31}$")
 RESERVED_IDS = frozenset({"telegram", "mac", "secrets", "tasks", "widgets", "plugins", "macmcp", "harness", "memory",
                           "web", "media", "gmail", "phone"})
-WINDOWS = ("overview", "plugins", "model", "telegram", "pc", "secrets", "memory", "activity")
+LOCKDOWN_REFUSAL = ("Lockdown is on in Dictator, so this stays off. Only the user can turn Lockdown off: "
+                    "Settings → Agent computer → Lockdown.")
+WINDOWS = ("overview","plugins", "model", "telegram", "pc", "secrets", "memory", "activity")
 
 
 class HarnessService(Service):
@@ -25,13 +27,10 @@ class HarnessService(Service):
     TOOLS = [
         tool("expand_history", "Call alone to restore a folded part of this conversation for the next model step.",
              {"ref": {"type": "string"}}, ["ref"]),
-        tool("status", "Dictator's state: model and provider, requests today vs the limit, internet, plugins, agents, "
-             "automations."),
+        tool("status", "Dictator's state: model and provider, requests today, internet, plugins, agents, automations."),
         tool("list_models", "Models the user allowed, and the current one."),
         tool("set_model", "Switch the model (and optionally the reasoning effort) for every chat.",
              {"model": {"type": "string"}, "effort": {"type": "string", "enum": ["", "low", "medium", "high"]}}),
-        tool("set_daily_limit", "Set the daily model request limit (0 = unlimited). Raising or removing it asks the "
-             "user.", {"limit": {"type": "integer", "minimum": 0}}, ["limit"]),
         tool("set_internet", "Turn your internet access on or off. Turning it on asks the user.",
              {"enabled": {"type": "boolean"}}, ["enabled"]),
         tool("set_auto_approve", "Auto-approve your commands, or ask the user for each. Turning it on asks the user.",
@@ -62,7 +61,7 @@ class HarnessService(Service):
     async def t_status(self, args: dict[str, Any], ctx: ToolContext) -> Any:
         cfg = self.h.config
         out: dict[str, Any] = {"phase": self.h.status.phase, "model": cfg.model, "effort": cfg.effort or "default",
-                               "provider": cfg.provider, "daily_limit": cfg.dailyRequestLimit or "unlimited",
+                               "provider": cfg.provider,
                                "internet": cfg.internet, "auto_approve": cfg.autoApprove, "run_mode": cfg.runMode,
                                "lockdown": cfg.lockdown}
         usage = self.h.components.get("usage")
@@ -102,35 +101,27 @@ class HarnessService(Service):
         return {"model": model, "effort": changes.get("effort", cfg.effort) or "default",
                 "note": "Takes effect from the next message."}
 
-    async def t_set_daily_limit(self, args: dict[str, Any], ctx: ToolContext) -> Any:
-        limit = int_arg(args, "limit")
-        if limit is None or limit < 0:
-            raise ToolFailure("limit must be 0 (unlimited) or more")
-        current = self.h.config.dailyRequestLimit
-        raising = limit == 0 and current != 0 or (current != 0 and limit > current)
-        if raising and not await self._ask("Raise the daily request limit?",
-                                           f"{current or 'unlimited'} → {limit or 'unlimited'}", ctx):
-            raise ToolFailure("The user declined raising the limit.")
-        self.h.config_store.set(dailyRequestLimit=limit)
-        return {"daily_limit": limit or "unlimited"}
-
     async def t_set_internet(self, args: dict[str, Any], ctx: ToolContext) -> Any:
         enabled = bool_arg(args, "enabled")
         if enabled is None:
             raise ToolFailure("enabled is required")
+        if enabled and self.h.config.lockdown:
+            raise ToolFailure(LOCKDOWN_REFUSAL)
         if enabled and not self.h.config.internet and not await self._ask("Turn the agent's internet on?", "", ctx):
             raise ToolFailure("The user declined turning internet on.")
-        self.h.config_store.set(internet=enabled)
+        self.h.save_guarded(internet=enabled)
         return {"internet": enabled, "note": "The agent restarts after this reply to apply it."}
 
     async def t_set_auto_approve(self, args: dict[str, Any], ctx: ToolContext) -> Any:
         enabled = bool_arg(args, "enabled")
         if enabled is None:
             raise ToolFailure("enabled is required")
+        if enabled and self.h.config.lockdown:
+            raise ToolFailure(LOCKDOWN_REFUSAL)
         if enabled and not self.h.config.autoApprove and not await self._ask(
                 "Let the agent run commands without asking?", "", ctx):
             raise ToolFailure("The user declined.")
-        self.h.config_store.set(autoApprove=enabled)
+        self.h.save_guarded(autoApprove=enabled)
         return {"auto_approve": enabled}
 
     async def t_list_vm_servers(self, args: dict[str, Any], ctx: ToolContext) -> Any:

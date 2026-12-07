@@ -109,18 +109,20 @@ async def test_model_rewrite_and_lanes_reach_upstream(harness, upstream, client)
         await harness.stop()
 
 
-async def test_daily_limit(harness, upstream, client):
+async def test_no_daily_limit(harness, upstream, client):
+    """Dictator has no daily request limit: a config.json from 0.6.0 that still says 10 changes nothing."""
     harness.secrets.set("llm", "sk-real-model-key-123")
     today = __import__("datetime").datetime.now().strftime("%Y-%m-%d")
-    harness.paths.state_file("usage.json").write_text(json.dumps({"day": today, "count": 10}))
-    server = await boot(harness, provider="openai", llmBaseURL=upstream.url, dailyRequestLimit=10)
+    harness.paths.state_file("usage.json").write_text(json.dumps({"day": today, "count": 10_000}))
+    harness.paths.config.write_text(json.dumps({"dailyRequestLimit": 10}))
+    harness.config_store.load()
+    server = await boot(harness, provider="openai", llmBaseURL=upstream.url)
     try:
         async with client.post(f"{server.base_url}/llm/v1/chat/completions",
                                headers={"Authorization": f"Bearer {server.relay_token}"},
                                json={"messages": [{"role": "user", "content": "x"}]}) as r:
-            assert r.status == 429
-            assert "daily limit of 10" in (await r.json())["error"]["message"]
-        assert upstream.requests == []
+            assert r.status == 200
+        assert len(upstream.requests) == 1 and server.usage.count == 10_001
     finally:
         await harness.stop()
 

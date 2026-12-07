@@ -68,8 +68,8 @@ def catalog(service_name: str, catalog_json: dict[str, Any],
 
 
 def refusal(service: str, tool: str) -> str:
-    return (f"Lockdown Mode is on in Dictator › Privacy and Security: {service}/{tool} is turned off. Tell the user it "
-            "needs Lockdown Mode off.")
+    return (f"Lockdown Mode is on in Dictator: {service}/{tool} is turned off. Tell the user it needs Lockdown off "
+            "(Settings › Agent computer › Lockdown).")
 
 
 def status(enabled: bool, language: str = "uz", restarting: bool = False) -> dict[str, Any]:

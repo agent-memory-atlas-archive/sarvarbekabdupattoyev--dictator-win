@@ -139,10 +139,17 @@ def muted_label(text: str = "") -> QLabel:
 
 
 def ask_bypass(parent: QWidget, h: Harness, on: bool) -> bool:
-    """Turn bypass permissions on (after a clear warning) or off. Returns the state now in effect."""
-    if on and not confirm_box(parent, tr("bypass.confirm"), tr("bypass.turn_on"), danger=True):
+    """Turn bypass permissions on (after a clear warning) or off. Returns the state now in effect.
+
+    Lockdown keeps bypass off everywhere, so turning bypass on under Lockdown turns Lockdown off too (the question
+    says so); otherwise the switch would just jump back off."""
+    lockdown = on and h.config.lockdown
+    text = tr("bypass.confirm") + ("\n\n" + tr("bypass.lockdown_off") if lockdown else "")
+    if on and not confirm_box(parent, text, tr("bypass.turn_on"), danger=True):
         return h.bypass_permissions()
     try:
+        if lockdown:
+            h.set_lockdown(False)
         h.set_bypass_permissions(on)
     except Exception as e:  # noqa: BLE001 - e.g. the seal key is unreadable
         QMessageBox.warning(parent, tr("app.name"), str(e) or e.__class__.__name__)
@@ -693,25 +700,54 @@ class AgentPage(QWidget):
         row.addWidget(save)
         ol.addLayout(row)
         lay.addWidget(opts)
+        lock_box, lol = card(tr("lockdown.title"))
+        lol.addWidget(muted_label(tr("lockdown.hint")))
+        self.lockdown = QCheckBox(tr("lockdown.toggle"))
+        self.lockdown.toggled.connect(self._lockdown_toggled)
+        lol.addWidget(self.lockdown)
+        lay.addWidget(lock_box)
         bypass_box, byl = card(tr("bypass.title"))
         byl.addWidget(muted_label(tr("bypass.hint")))
         self.bypass = QCheckBox(tr("bypass.toggle"))
-        self.bypass.setChecked(h.bypass_permissions())
         self.bypass.toggled.connect(self._bypass_toggled)
         byl.addWidget(self.bypass)
+        self.bypass_note = muted_label(tr("bypass.lockdown_note"))
+        self.bypass_note.setStyleSheet(f"color: {theme.current().warn};")
+        byl.addWidget(self.bypass_note)
         lay.addWidget(bypass_box)
-        theme.on_change(self, lambda _c: self._bypass_sync())
+        self._sync_guards()
+        theme.on_change(self, lambda _c: self._sync_guards())
         lay.addStretch()
 
     def _bypass_toggled(self, on: bool) -> None:
         state = ask_bypass(self, self.h, on)
         if state != on:
-            self._bypass_sync()
+            self._sync_guards()
 
-    def _bypass_sync(self) -> None:
-        self.bypass.blockSignals(True)
-        self.bypass.setChecked(self.h.bypass_permissions())
-        self.bypass.blockSignals(False)
+    def _lockdown_toggled(self, on: bool) -> None:
+        if not on and not confirm_box(self, tr("lockdown.off_confirm"), tr("lockdown.turn_off")):
+            self._sync_guards()
+            return
+        try:
+            self.h.set_lockdown(on)
+        except Exception as e:  # noqa: BLE001 - e.g. the seal key is unreadable
+            QMessageBox.warning(self, tr("app.name"), str(e) or e.__class__.__name__)
+        self.note.setText(tr("agent.restart_needed"))
+        theme.signals.changed.emit(theme.current())     # this page, chat badges and the Windows checks repaint
+
+    def _sync_guards(self) -> None:
+        """Lockdown, internet, auto-approve and bypass as they are in effect now (they move each other)."""
+        cfg = self.h.config
+        for box, value in ((self.lockdown, cfg.lockdown), (self.internet, cfg.internet),
+                           (self.auto, cfg.autoApprove), (self.bypass, self.h.bypass_permissions())):
+            box.blockSignals(True)
+            box.setChecked(bool(value))
+            box.blockSignals(False)
+        # Lockdown keeps both off; the bypass switch stays usable and offers to end Lockdown (ask_bypass)
+        self.internet.setEnabled(not cfg.lockdown)
+        self.auto.setEnabled(not cfg.lockdown)
+        self.bypass_note.setVisible(bool(cfg.lockdown))
+        self.bypass_note.setStyleSheet(f"color: {theme.current().warn};")
 
     def save(self) -> None:
         cfg = self.h.config
@@ -720,8 +756,17 @@ class AgentPage(QWidget):
                      or (mode == "native" and cfg.runMode != "native"))
         if loosening and not confirm_box(self, tr("loosen.confirm"), tr("btn.loosen"), danger=True):
             return
-        self.h.config_store.set(runMode=mode, internet=self.internet.isChecked(), autoApprove=self.auto.isChecked(),
-                                cpus=self.cpus.value(), memoryMB=self.mem.value())
+        guarded: dict[str, bool] = {}
+        if not cfg.lockdown:     # under Lockdown both stay off (their switches are disabled)
+            guarded = {"internet": self.internet.isChecked(), "autoApprove": self.auto.isChecked()}
+        try:
+            # sealed settings go through the seal, or its next check would take a loosening back
+            if guarded:
+                self.h.save_guarded(**guarded)
+        except Exception as e:  # noqa: BLE001 - e.g. the seal key is unreadable
+            QMessageBox.warning(self, tr("app.name"), str(e) or e.__class__.__name__)
+            return
+        self.h.config_store.set(runMode=mode, cpus=self.cpus.value(), memoryMB=self.mem.value())
         self.h.log("settings", f"agent: mode {mode}, internet {self.internet.isChecked()}, "
                                f"autoApprove {self.auto.isChecked()}")
         note = tr("agent.restart_needed")

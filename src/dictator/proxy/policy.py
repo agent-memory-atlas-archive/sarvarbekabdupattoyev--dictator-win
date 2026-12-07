@@ -1,5 +1,5 @@
 """The /llm/* policy (LLMPolicy.swift; study 02 §1.3-1.4): allowed paths, model rewrite, lanes, token cap,
-reasoning normalisation, history projection, stable encoding, daily limit and the deep-memory budget."""
+reasoning normalisation, history projection, stable encoding, the request count and the deep-memory budget."""
 from __future__ import annotations
 
 import json
@@ -276,16 +276,13 @@ class LLMPolicy:
 # Budgets
 # ---------------------------------------------------------------------------
 
-def valid_limit(limit: int) -> bool:
-    return limit == 0 or 10 <= limit <= 100_000
-
-
 class UsageCounter:
-    """usage.json = {"day": "YYYY-MM-DD", "count": N}, local day, atomic write per request; 0 = unlimited."""
+    """usage.json = {"day": "YYYY-MM-DD", "count": N}, local day, atomic write per request.
 
-    def __init__(self, path: Path | None, limit: int, now: Callable[[], datetime] = datetime.now):
+    Only counts (Settings → Model shows "Dictator today: N requests"): Dictator never refuses a request for it."""
+
+    def __init__(self, path: Path | None, now: Callable[[], datetime] = datetime.now):
         self.path = path
-        self.limit = limit
         self._now = now
         self._lock = threading.Lock()
         self.day = self._today()
@@ -301,13 +298,12 @@ class UsageCounter:
     def _today(self) -> str:
         return self._now().strftime("%Y-%m-%d")
 
-    def consume(self) -> tuple[bool, int]:
+    def consume(self) -> int:
+        """Count one request; returns today's count with it."""
         with self._lock:
             today = self._today()
             if today != self.day:
                 self.day, self.count = today, 0
-            if self.limit != 0 and self.count >= self.limit:
-                return False, self.count
             self.count += 1
             if self.path is not None:
                 from ..core.jsonstore import atomic_write_bytes
@@ -315,7 +311,7 @@ class UsageCounter:
                     atomic_write_bytes(self.path, json.dumps({"day": self.day, "count": self.count}).encode())
                 except OSError:
                     pass
-            return True, self.count
+            return self.count
 
 
 class RateWindow:
