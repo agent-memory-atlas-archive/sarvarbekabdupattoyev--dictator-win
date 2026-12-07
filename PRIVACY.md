@@ -23,6 +23,8 @@ Dictator sends data only to the services you configure or turn on in it, and onl
 
 You can see what the agent did in Dictator's Activity log, and stop or change any of these in Settings.
 
+When Deep Memory is enabled, the memory database and graph are stored on your PC. If you use a cloud model, Hindsight can send excerpts from eligible agent conversations to the configured provider to extract facts.
+
 ## Automatic connections
 
 - **Updates.** Every few hours Dictator asks [GitHub](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement)

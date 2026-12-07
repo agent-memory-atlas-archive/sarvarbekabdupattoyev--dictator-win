@@ -1,0 +1,25 @@
+# Dictator for Windows
+
+> Dictator is a free, open-source Windows AI agent built on Hermes Agent. It works with local apps, Chrome and files, accepts tasks from the desktop or a paired Telegram bot, and can recall conversation context using Deep Memory.
+
+## Product guides
+
+- [English](https://diktator.uz/): Download and product tour.
+- [Oʻzbekcha](https://diktator.uz/uz/): O‘rnatish, imkoniyatlar va xotira grafi.
+- [Русский](https://diktator.uz/ru/): Установка, возможности и граф памяти.
+- [Windows and Docker modes](https://diktator.uz/#features): Native execution gives Hermes the Windows user's access to the terminal and files. Isolated execution runs Hermes in Docker Desktop with a separate workspace and configurable networking.
+- [Deep Memory](https://diktator.uz/#memory): When enabled, Hindsight extracts facts from eligible agent conversations and stores them in the local memory database. If a cloud model is configured, fact extraction can send conversation excerpts to that provider. The graph connects notes, pages, tags and Deep Memory findings.
+- [Installation](https://diktator.uz/#install): Windows 10 (1809+) or Windows 11, 64-bit.
+
+## Source and project details
+
+- [GitHub repository](https://github.com/sarvarbekabdupattoyev/dictator-win): Source code, README and Apache 2.0 license.
+- [Latest stable release](https://github.com/sarvarbekabdupattoyev/dictator-win/releases/latest): Windows installer, checksums and release notes.
+- [Architecture](https://github.com/sarvarbekabdupattoyev/dictator-win/blob/main/docs/ARCHITECTURE.md): Hermes, Windows control, Telegram account integration, the paired bot, CLI and MCP.
+- [Privacy policy](https://github.com/sarvarbekabdupattoyev/dictator-win/blob/main/PRIVACY.md): Local storage and data sent to configured services.
+
+## Images
+
+- [Dictator logo](https://diktator.uz/assets/icon-512.png): Official Windows port icon.
+- [Memory graph](https://diktator.uz/assets/memory-graph.webp): Screenshot rendered by Dictator with fictional data.
+- [Social preview](https://diktator.uz/assets/og.png): Brand, product name and sample memory graph.

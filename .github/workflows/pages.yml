@@ -7,7 +7,7 @@ name: Website
 on:
   push:
     branches: [main]
-    paths: ["site/**", ".github/workflows/pages.yml", "scripts/site_release.py"]
+    paths: ["site/**", ".github/workflows/pages.yml", "scripts/site_release.py", "scripts/site_localize.py"]
   workflow_run:
     workflows: ["Release"]
     types: [completed]
@@ -34,10 +34,13 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Bake the latest release into the page
+      - name: Bake the latest release into the page template
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/site_release.py site
+
+      - name: Render static English, Uzbek and Russian pages
+        run: python3 scripts/site_localize.py site
 
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
 

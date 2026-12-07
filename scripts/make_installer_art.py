@@ -5,13 +5,16 @@ CI) doesn't need Qt rendering.
     uv run python scripts/make_installer_art.py
 
 Writes: assets/dictator.ico, assets/dictator-512.png, assets/logo.svg, installer/art/wizard-*.png and small-*.png,
-and the website's site/assets/ (logo.svg, icon-512.png, apple-touch-icon.png, favicon.ico, og.png).
+and the website's site/assets/ (logo.svg, icon-512.png, apple-touch-icon.png, favicon.ico, og.png, memory-graph.webp).
+Use --site-only to regenerate just the website's assets.
 """
 from __future__ import annotations
 
+import argparse
 import os
 import struct
 import sys
+from itertools import pairwise
 from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -24,14 +27,15 @@ from PySide6.QtCore import QBuffer, QByteArray, QIODevice, QPointF, QRectF, Qt  
 from PySide6.QtGui import (  # noqa: E402
     QColor,
     QFont,
-    QGuiApplication,
     QImage,
     QLinearGradient,
     QPainter,
     QRadialGradient,
 )
+from PySide6.QtWidgets import QApplication  # noqa: E402
 
-from dictator.app import logo  # noqa: E402
+from dictator.app import logo, theme  # noqa: E402
+from dictator.app.graph_view import GraphView  # noqa: E402
 
 ICON_SIZES = (16, 20, 24, 32, 40, 48, 64, 96, 128, 256)
 FAVICON_SIZES = (16, 32, 48)
@@ -136,52 +140,99 @@ def wizard_image(w: int, h: int) -> QImage:
     return img
 
 
-def social_card(w: int = 1200, h: int = 630) -> QImage:
-    """Link preview (og:image): logo, name and one line, on the navy backdrop."""
+def sample_graph(app: QApplication) -> QImage:
+    """Capture the app's graph renderer using fictional projects and notes."""
+    theme.apply(app, night=True)
+    view = GraphView()
+    view.resize(960, 570)
+    groups = {
+        "Studio Atlas": ("person", "project", "fact", "routine", "preference", "fact", "project"),
+        "Release plan": ("project", "fact", "routine", "fact", "preference", "project"),
+        "Research": ("fact", "project", "fact", "person", "fact", "routine"),
+        "Weekly review": ("fact", "routine", "preference", "fact", "project"),
+        "Design notes": ("fact", "project", "preference", "fact", "person"),
+    }
+    names = list(groups)
+    nodes = [{"id": name, "type": "page", "kind": "page", "label": name} for name in names]
+    nodes.extend([
+        {"id": "tag", "type": "tag", "kind": "tag", "label": "#planning"},
+        {"id": "deep", "type": "deep", "kind": "deep", "label": "Decision"},
+    ])
+    edges = [
+        {"source": first, "target": second, "type": "related"}
+        for first, second in pairwise(names)
+    ]
+    for name, kinds in groups.items():
+        for index, kind in enumerate(kinds):
+            key = f"{name}:{index}"
+            nodes.append({"id": key, "type": "note", "kind": kind, "label": ""})
+            edges.append({"source": name, "target": key, "type": "link"})
+    edges.extend([
+        {"source": "Studio Atlas", "target": "tag", "type": "tag"},
+        {"source": "Weekly review", "target": "tag", "type": "tag"},
+        {"source": "Release plan", "target": "deep", "type": "deep"},
+        {"source": "Design notes", "target": "deep", "type": "deep"},
+    ])
+    view.set_data(nodes, edges)
+    for _ in range(220):
+        view.sim.tick()
+    view.fit(animated=False)
+    view.scale *= 1.25
+    return view.grab().toImage()
+
+
+def social_card(graph: QImage, w: int = 1200, h: int = 630) -> QImage:
+    """Link preview with the product mark and part of the sample memory graph."""
     img = new_image(w, h)
     p = painter(img)
-    badge = 300
-    bx, by = 130, (h - badge) / 2
-    backdrop(p, w, h, QPointF(bx + badge / 2, h / 2), 520)
-    logo.paint(p, QRectF(bx, by, badge, badge))
-    tx = bx + badge + 70
+    backdrop(p, w, h, QPointF(250, 260), 660)
+    p.setOpacity(0.76)
+    p.drawImage(QRectF(644, 0, 556, h), graph, QRectF(205, 0, 550, 570))
+    p.setOpacity(1.0)
+    logo.paint(p, QRectF(68, 68, 83, 83))
     p.setPen(QColor("white"))
-    p.setFont(font(104, QFont.Weight.Bold))
-    p.drawText(QRectF(tx, h / 2 - 150, w - tx - 60, 130), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignBottom,
-               "Dictator")
-    p.setFont(font(40, QFont.Weight.DemiBold))
-    p.setPen(QColor(255, 255, 255, 215))
-    p.drawText(QRectF(tx + 4, h / 2 - 8, w - tx - 60, 60), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop,
-               "for Windows")
-    p.setFont(font(30))
-    p.setPen(QColor(255, 255, 255, 170))
-    p.drawText(QRectF(tx + 4, h / 2 + 60, w - tx - 60, 100),
-               Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop | Qt.TextFlag.TextWordWrap,
-               "An AI agent for your PC that types what you say.")
+    p.setFont(font(37, QFont.Weight.DemiBold))
+    p.drawText(QRectF(171, 68, 460, 83), Qt.AlignmentFlag.AlignVCenter, "Dictator for Windows")
+    p.setFont(font(84, QFont.Weight.Bold))
+    p.drawText(QRectF(68, 190, 556, 230), Qt.TextFlag.TextWordWrap, "An AI agent for your PC")
+    p.setFont(font(30, QFont.Weight.DemiBold))
+    p.setPen(QColor("#b6d2ff"))
+    p.drawText(QRectF(73, 455, 550, 60), Qt.AlignmentFlag.AlignVCenter, "Windows · Telegram · Deep Memory")
+    p.setFont(font(24))
+    p.setPen(QColor("#d9e7ff"))
+    p.drawText(QRectF(73, 534, 550, 40), Qt.AlignmentFlag.AlignVCenter, "diktator.uz")
     p.end()
     return img
 
 
 def main() -> int:
-    QGuiApplication(sys.argv)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--site-only", action="store_true")
+    args = parser.parse_args()
+    app = QApplication([])
     assets, art, site = ROOT / "assets", ROOT / "installer" / "art", ROOT / "site" / "assets"
     for d in (assets, art, site):
         d.mkdir(parents=True, exist_ok=True)
 
-    write_ico(assets / "dictator.ico", ICON_SIZES)
-    icon_image(512).save(str(assets / "dictator-512.png"), "PNG")
-    (assets / "logo.svg").write_text(logo.svg(), encoding="utf-8", newline="\n")
-    for w, h in WIZARD_SIZES:
-        wizard_image(w, h).save(str(art / f"wizard-{w}x{h}.png"), "PNG")
-    for s in SMALL_SIZES:
-        icon_image(s).save(str(art / f"small-{s}.png"), "PNG")
+    if not args.site_only:
+        write_ico(assets / "dictator.ico", ICON_SIZES)
+        icon_image(512).save(str(assets / "dictator-512.png"), "PNG")
+        (assets / "logo.svg").write_text(logo.svg(), encoding="utf-8", newline="\n")
+        for w, h in WIZARD_SIZES:
+            wizard_image(w, h).save(str(art / f"wizard-{w}x{h}.png"), "PNG")
+        for s in SMALL_SIZES:
+            icon_image(s).save(str(art / f"small-{s}.png"), "PNG")
 
     (site / "logo.svg").write_text(logo.svg(), encoding="utf-8", newline="\n")
     icon_image(512).save(str(site / "icon-512.png"), "PNG")
     icon_image(180, full_bleed=True).save(str(site / "apple-touch-icon.png"), "PNG")
     write_ico(site / "favicon.ico", FAVICON_SIZES)
-    social_card().save(str(site / "og.png"), "PNG")
-    print("wrote assets/{dictator.ico,dictator-512.png,logo.svg}, installer/art/*.png and site/assets/*")
+    graph = sample_graph(app)
+    if not graph.save(str(site / "memory-graph.webp"), "WEBP", 88):
+        raise OSError("Could not write the memory graph")
+    if not social_card(graph).save(str(site / "og.png"), "PNG"):
+        raise OSError("Could not write the social card")
+    print("wrote site/assets/" if args.site_only else "wrote assets/, installer/art/ and site/assets/")
     return 0
 
 

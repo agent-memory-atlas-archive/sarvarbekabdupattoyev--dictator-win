@@ -2,17 +2,23 @@
 
 # Dictator for Windows
 
-**Sayt:** [diktator.uz](https://diktator.uz/?lang=uz) — yuklab olish va to‘liq tavsif (o‘zbek, rus, ingliz tillarida).
+![Windows, Telegram va Deep Memory bilan ishlaydigan Dictator AI agenti](site/assets/og.png)
 
-**Aloqa:** [abdupattoyevsarvar@gmail.com](mailto:abdupattoyevsarvar@gmail.com) · [Telegram](https://t.me/sarvarbekabdupattoyev)
+Dictator — Windows uchun bepul va ochiq kodli AI agent. Unga ish stoli dasturlari, Chrome va fayllar bilan ishlash, Telegram chatini qisqacha bayon qilish yoki topshiriqni jadval bo‘yicha bajarishni ayting. [Hermes Agent](https://github.com/NousResearch/hermes-agent) kompyuteringizda yoki izolyatsiyalangan Docker muhitida ishlaydi. Topshiriqlarni dasturdagi chat yoki o‘z Telegram botingizdan yuborasiz.
 
-**Maxfiylik:** [PRIVACY.md](PRIVACY.md).
+[Windows uchun yuklab olish](../../releases/latest) · [O‘zbekcha sayt](https://diktator.uz/uz/) · [AI agentlar uchun ma’lumot](site/llms.txt) · [Maxfiylik](PRIVACY.md)
 
-Telegram'ning macOS uchun [Dictator](https://github.com/TelegramMessenger/Dictator) dasturining Windows versiyasi.
-AI agent ([Hermes Agent](https://github.com/NousResearch/hermes-agent)) kompyuteringizda ishlaydi. U Telegram'da
-sizning nomingizdan o'qiydi va yozadi (siz bergan ruxsatlar doirasida), Windows'ni boshqaradi, ovozli diktovkani
-istalgan dasturga yozib beradi. Agent bilan dastur oynasidagi chatda yoki o'zingizning Telegram botingiz orqali
-gaplashasiz.
+## Dictator nimalar qila oladi?
+
+- **Windows va Chrome boshqaruvi.** Fayllar bilan ishlaydi, UI Automation orqali dasturlarda amallar bajaradi, Chrome’da internetdan ma’lumot qidiradi, Outlook taqvimi va eslatmalar bilan ishlaydi.
+- **Docker izolyatsiyasi.** Hermes Docker Desktop orqali alohida ish maydoni va sozlanadigan tarmoq ruxsatiga ega Debian konteynerida ishlaydi. Mahalliy rejimda agent Windows foydalanuvchisi huquqlaridan foydalanadi.
+- **Telegram akkaunti va bot.** Ulangan akkauntning ruxsat etilgan chatlaridan xabarlarni qidiradi, xulosa qiladi va javob beradi. Kompyuter ishlab turganda shaxsiy botingizdan topshiriq yuborishingiz mumkin.
+- **Deep Memory va interaktiv graf.** Funksiya yoqilganda Hindsight va PostgreSQL ajratilgan faktlar va xotira grafini shu kompyuterda saqlaydi. Bulut modelini tanlasangiz, faktlarni ajratish uchun suhbat parchalari provayderga yuborilishi mumkin.
+- **Fonda bajariladigan vazifalar.** Taymerlar, takrorlanuvchi topshiriqlar va tanlangan Telegram chatlarini kuzatish mavjud. Agent amallari faollik jurnalida ko‘rinadi.
+- **Modellar va kengaytmalar.** Bulutdagi yoki mahalliy modelni tanlang, MCP vositalarini ulang va mahalliy rejimda tekshiruvdan o‘tgan skill paketlaridan kerakli qismlarni yoqing. Mahalliy Whisper diktovkasi ham mavjud.
+
+Loyiha [Telegram’ning macOS uchun Dictator dasturi](https://github.com/TelegramMessenger/Dictator) asosida Windows uchun mustaqil ishlab chiqilgan.
+Fikr va takliflar uchun [GitHub Issues](../../issues), [email](mailto:abdupattoyevsarvar@gmail.com) yoki [Telegram](https://t.me/sarvarbekabdupattoyev) orqali yozing.
 
 ## O'rnatish
 
@@ -72,7 +78,7 @@ Birinchi ochilishda Dictator sozlash qo'llanmasini ko'rsatadi:
 2. **Bosh sahifa** → *Ishga tushirish*. Agent tayyor bo'lgach, **Chat** sahifasida yozishingiz mumkin.
 3. **Telegram** sahifasida akkauntingizni ulang (my.telegram.org'dan api_id/api_hash, telefon va kodni o'zingiz
    kiritasiz).
-4. Ixtiyoriy: **Telegram bot** sahifasida @BotFather'dan olingan bot tokenini kiriting va `/pair` bilan bog'lang.
+4. Ixtiyoriy. **Telegram bot** sahifasida @BotFather bergan tokenni saqlang va botni yoqing. **Ulash kodini olish** tugmasini bosing va botning shaxsiy chatiga `/pair <kod>` yuboring.
 
 ## Ishlash rejimlari
 
@@ -81,9 +87,10 @@ Birinchi ochilishda Dictator sozlash qo'llanmasini ko'rsatadi:
 | Agent qayerda | Windows'da, `%LOCALAPPDATA%\Dictator\hermes` | `dictator-agent` konteynerida |
 | Kompyuterni boshqarish | To'liq: terminal, fayllar, dasturlar + UI Automation | Faqat Dictator vositalari orqali (UI Automation, PowerShell — so'rov bilan) |
 | Model kaliti | Proksida qo'shiladi, lekin agent siz bilan bir foydalanuvchi | Konteynerga hech qachon kirmaydi |
-| Internetsiz rejim | Yo'q | Bor (`--network none`) |
+| Agentning tarmoqqa bevosita kirishi | Windows tarmog‘i orqali | Konteyner uchun o‘chirib qo‘yish mumkin (`--network none`) |
 
 Ikkala rejimda ham agentning har bir model so'rovi Dictator proksisi orqali o'tadi (har ishga tushishda yangi token).
+So‘rovlar kompyuterda bajarilishi uchun mahalliy modelni tanlang. Konteyner tarmog‘i o‘chirilganda ham Windows’dagi proksi sozlangan bulut modeliga murojaat qila oladi.
 Begonalarning xabarlarini o'qigan sessiya xavfli amal bajarmoqchi bo'lsa, sizdan so'raladi (injection guard).
 Telegram amallari uchun Allow/Ask/Never qoidalari amal qiladi.
 

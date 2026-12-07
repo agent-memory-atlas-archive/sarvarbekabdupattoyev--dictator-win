@@ -2,16 +2,25 @@
 
 # Dictator for Windows
 
-**Website:** [diktator.uz](https://diktator.uz/) — download and full description in English, Russian and Uzbek.
+![Dictator for Windows, an AI agent for your PC with Telegram and Deep Memory](site/assets/og.png)
 
-**Feedback:** [abdupattoyevsarvar@gmail.com](mailto:abdupattoyevsarvar@gmail.com) · [Telegram](https://t.me/sarvarbekabdupattoyev)
+Dictator is a free, open-source AI agent for Windows. Ask it to work with desktop apps, Chrome and files, summarize a Telegram chat, or run a task on a schedule. [Hermes Agent](https://github.com/NousResearch/hermes-agent) runs directly on your PC or in an isolated Docker environment. You can give it tasks from the desktop chat or your own Telegram bot.
 
-**Privacy:** [PRIVACY.md](PRIVACY.md).
+[Download for Windows](../../releases/latest) · [Product tour](https://diktator.uz/) · [Guide for AI assistants](site/llms.txt) · [Privacy](PRIVACY.md)
 
-A Windows port of Telegram's [Dictator](https://github.com/TelegramMessenger/Dictator) for macOS. An AI agent
-([Hermes Agent](https://github.com/NousResearch/hermes-agent)) runs on your PC. It reads and writes in Telegram on your
-behalf (within the permissions you give it), controls Windows, and types your voice dictation into any app. You talk to
-the agent in the app's chat window or through your own Telegram bot.
+## What Dictator can do
+
+| Capability | What you can do |
+|---|---|
+| **Windows and Chrome control** | Work with files, interact with apps using Windows UI Automation, and search the web in Chrome. You can also check your Outlook calendar and manage reminders and notifications. |
+| **Isolated execution** | Run Hermes in a Debian container through Docker Desktop, with a separate workspace and configurable network access. Native mode runs with your Windows user's access. |
+| **Telegram account and bot** | Connect your account to search, summarize and respond in chats under Allow, Ask or Never rules. Use a paired personal bot to give the agent tasks from your phone while the PC is running. |
+| **Deep Memory** | When enabled, Hindsight and PostgreSQL store extracted facts and the memory graph on your PC. If you choose a cloud model, fact extraction can send conversation excerpts to that provider. |
+| **Background work** | Set timers, schedule recurring tasks and watch selected Telegram chats for updates. Review agent actions in the activity log. |
+| **Models and extensions** | Use cloud or local models, add MCP tools and enable individual items from scanned skill packs in native mode. Local Whisper dictation is also available. |
+
+The project is an independent Windows port of [Telegram's Dictator for macOS](https://github.com/TelegramMessenger/Dictator).
+Send feedback through [GitHub Issues](../../issues), [email](mailto:abdupattoyevsarvar@gmail.com) or [Telegram](https://t.me/sarvarbekabdupattoyev).
 
 ## Installation
 
@@ -71,7 +80,7 @@ On the first start Dictator shows a setup guide:
 2. **Home** → *Start*. Once the agent is ready, you can write on the **Chat** page.
 3. On the **Telegram** page connect your account (you enter the api_id/api_hash from my.telegram.org, your phone
    number and the code yourself).
-4. Optional: on the **Telegram bot** page enter a bot token from @BotFather and link it with `/pair`.
+4. Optional: on the **Telegram bot** page save the token from @BotFather and enable the bot. Choose **Get a pairing code** and send `/pair <code>` in the bot's private chat.
 
 ## Run modes
 
@@ -80,9 +89,10 @@ On the first start Dictator shows a setup guide:
 | Where the agent runs | On Windows, `%LOCALAPPDATA%\Dictator\hermes` | In the `dictator-agent` container |
 | Control of the PC | Full: terminal, files, apps + UI Automation | Only through Dictator's tools (UI Automation, PowerShell — on request) |
 | Model key | Added by the proxy, but the agent runs as the same user as you | Never enters the container |
-| Offline mode | No | Yes (`--network none`) |
+| Direct agent network access | Uses the Windows network | Can be disabled for the container (`--network none`) |
 
 In both modes every model request of the agent goes through Dictator's proxy (with a new token on every start).
+Choose a local model for local inference. The Windows proxy can contact a configured cloud provider regardless of the container's network switch.
 When a session that has read messages from strangers wants to do something risky, you are asked first (injection
 guard). Telegram actions follow the Allow/Ask/Never rules.
 
@@ -131,10 +141,7 @@ tests, builds Setup.exe, installs and uninstalls it on a clean Windows runner, a
 the SignPath Foundation is prepared and waits for an application ([docs/signing.md](docs/signing.md)). A
 `signtool sign ... $f` command in the `SIGNTOOL` repository secret also works.
 
-The website ([diktator.uz](https://diktator.uz), `site/`) follows releases by itself: when the Release workflow
-finishes (and every 6 hours), the [Website workflow](.github/workflows/pages.yml) runs `scripts/site_release.py`,
-which points every Download button at the newest `Dictator-Setup-<version>.exe` and writes `site/release.json`
-(tag, size, SHA-256) for the page.
+The [Website workflow](.github/workflows/pages.yml) publishes to [diktator.uz](https://diktator.uz). It inserts the latest installer link with `scripts/site_release.py` and generates static English, Uzbek and Russian pages from `site/index.html` and `site/i18n.json` with `scripts/site_localize.py`. To preview the build, run both scripts in that order against a copy of `site/` and serve the copy with `python -m http.server --directory <copy>`.
 
 Installer layout: [installer/dictator.iss](installer/dictator.iss) (pages and steps),
 [src/dictator/cli/installer.py](src/dictator/cli/installer.py) (the steps run as the signed-in user: settings,

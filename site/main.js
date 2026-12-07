@@ -14,73 +14,36 @@
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   /* ---------------- language ---------------- */
-  const DICT = window.DICTATOR_I18N || {};
-  const en = { "m.dic.typed": "Remind me to call the bank at five", "ui.copy": "Copy", "ui.copied": "Copied", "ui.mb": "MB" };
-  const textEls = $$("[data-i]");
-  for (const el of textEls) {
-    const k = el.dataset.i;
-    if (!(k in en)) en[k] = el.tagName === "TITLE" ? el.textContent : el.innerHTML;
+  const localeUrl = next => next === "en" ? "/" : `/${next}/`;
+  const legacyUrl = new URL(location.href);
+  const requestedLang = legacyUrl.searchParams.get("lang");
+  if (LANGS.includes(requestedLang)) {
+    legacyUrl.pathname = localeUrl(requestedLang);
+    legacyUrl.searchParams.delete("lang");
+    location.replace(legacyUrl);
+    return;
   }
-  const attrEls = $$("[data-i-attr]").map(el => {
-    const [attr, key] = el.dataset.iAttr.split(":");
-    if (!(key in en)) en[key] = el.getAttribute(attr) || "";
-    return { el, attr, key };
+
+  const strings = JSON.parse($("#ui-strings").textContent);
+  const t = key => strings[key];
+  const languageMenu = $("#lang");
+  languageMenu.addEventListener("toggle", () => {
+    if (!languageMenu.open) return;
+    $$(".lang-menu a", languageMenu).forEach(link => { link.hash = location.hash; });
   });
-  let lang = "en";
-  const t = k => (DICT[lang] && DICT[lang][k] != null ? DICT[lang][k] : en[k] != null ? en[k] : k);
-
-  function detectLang() {
-    const q = new URLSearchParams(location.search).get("lang");
-    if (LANGS.includes(q)) return q;
-    const saved = store.get("dictator-lang");
-    if (LANGS.includes(saved)) return saved;
-    for (const l of navigator.languages || [navigator.language || "en"]) {
-      const s = String(l).toLowerCase();
-      if (s.startsWith("uz")) return "uz";
-      if (/^(ru|be|kk|ky|tg)\b/.test(s)) return "ru";
-      if (s.startsWith("en")) return "en";
-    }
-    return "en";
-  }
-
-  function applyLang(next, save) {
-    lang = LANGS.includes(next) ? next : "en";
-    root.lang = lang;
-    for (const el of textEls) {
-      const v = t(el.dataset.i);
-      if (el.tagName === "TITLE") document.title = v; else if (el.innerHTML !== v) el.innerHTML = v;
-    }
-    for (const { el, attr, key } of attrEls) el.setAttribute(attr, t(key));
-    $("#lang-code").textContent = lang.toUpperCase();
-    $$(".lang-menu [data-lang]").forEach(b => b.setAttribute("aria-checked", String(b.dataset.lang === lang)));
-    $$(".copy").forEach(b => b.setAttribute("aria-label", t("ui.copy")));
-    renderVersion();
-    restartTyping();
-    if (save) {
-      store.set("dictator-lang", lang);
-      const u = new URL(location.href);
-      if (lang === "en") u.searchParams.delete("lang"); else u.searchParams.set("lang", lang);
-      history.replaceState(null, "", u);
-    }
-  }
-
-  const langBox = $("#lang");
-  const langBtn = $("#lang-btn");
-  const closeLang = () => { langBox.classList.remove("is-open"); langBtn.setAttribute("aria-expanded", "false"); };
-  langBtn.addEventListener("click", e => {
-    e.stopPropagation();
-    const open = !langBox.classList.contains("is-open");
-    langBox.classList.toggle("is-open", open);
-    langBtn.setAttribute("aria-expanded", String(open));
-    if (open) $(".lang-menu [aria-checked='true']").focus();
+  document.addEventListener("click", event => {
+    if (!languageMenu.contains(event.target)) languageMenu.open = false;
   });
-  $$(".lang-menu [data-lang]").forEach(b => b.addEventListener("click", () => { applyLang(b.dataset.lang, true); closeLang(); langBtn.focus(); }));
-  document.addEventListener("click", e => { if (!langBox.contains(e.target)) closeLang(); });
-  document.addEventListener("keydown", e => { if (e.key === "Escape") closeLang(); });
+  languageMenu.addEventListener("keydown", event => {
+    if (event.key === "Escape" && languageMenu.open) {
+      languageMenu.open = false;
+      $("#lang-btn").focus();
+    }
+  });
 
   /* ---------------- theme ---------------- */
   const themeMeta = $('meta[name="theme-color"]');
-  const syncThemeMeta = () => { themeMeta.content = root.dataset.theme === "light" ? "#ffffff" : "#262626"; };
+  const syncThemeMeta = () => { themeMeta.content = root.dataset.theme === "light" ? "#ffffff" : "#111722"; };
   $("#theme-btn").addEventListener("click", () => {
     const next = root.dataset.theme === "light" ? "dark" : "light";
     root.dataset.theme = next;
@@ -104,14 +67,14 @@
   const subs = $$(".tour-sub > *");
   const panes = $$(".pane");
   const navis = $$(".navi");
-  const dots = $$(".dot");
+  const dots = $$(".pager .dot");
   const n = SLIDES.length;
   let cur = 0;
-  let inTour = true;
+  let inTour = false;
 
   const headerH = () => $(".header").offsetHeight;
   const range = () => Math.max(1, tour.offsetHeight - sticky.offsetHeight);
-  const slideTop = i => tour.offsetTop - headerH() + (i === 0 ? 0 : ((i + 0.5) / n) * range());
+  const slideTop = i => tour.getBoundingClientRect().top + scrollY - headerH() + (i === 0 ? 0 : ((i + 0.5) / n) * range());
 
   function setSlide(i) {
     if (i === cur) return;
@@ -126,7 +89,8 @@
 
   function onScroll() {
     const progress = Math.min(1, Math.max(0, (headerH() - tour.getBoundingClientRect().top) / range()));
-    inTour = tour.getBoundingClientRect().bottom > window.innerHeight * 0.5;
+    const bounds = tour.getBoundingClientRect();
+    inTour = bounds.top <= headerH() + 1 && bounds.bottom > window.innerHeight * 0.5;
     setSlide(Math.min(n - 1, Math.floor(progress * n)));
     spy();
   }
@@ -169,12 +133,19 @@
 
   /* ---------------- header scroll spy ---------------- */
   const navLinks = $$(".nav a");
-  const spyTargets = ["#how", "#install", "#faq", "#contact"].map(id => $(id));
+  const spyTargets = navLinks.map(link => $(link.hash));
   function spy() {
-    const y = headerH() + 120;
+    const offset = headerH() + 120;
     let active = 0;
-    spyTargets.forEach((sec, j) => { if (sec.getBoundingClientRect().top <= y) active = j + 1; });
-    navLinks.forEach((a, j) => a.classList.toggle("is-active", j === active));
+    let nearest = -Infinity;
+    spyTargets.forEach((section, index) => {
+      const top = section.getBoundingClientRect().top;
+      if (top <= offset && top > nearest) {
+        nearest = top;
+        active = index;
+      }
+    });
+    navLinks.forEach((link, index) => link.classList.toggle("is-active", index === active));
   }
 
   let ticking = false;
@@ -191,10 +162,10 @@
     const mb = (release.size / 1048576).toFixed(1);
     $$(".js-version").forEach(el => { el.textContent = `· ${release.tag} · ${mb} ${t("ui.mb")}`; });
   }
-  // The site is rebuilt after every release (pages.yml + scripts/site_release.py), which writes release.json next to
-  // this page and bakes the link into the HTML. The GitHub API is only a fallback for a build without release.json.
+  // The site is rebuilt after every release (pages.yml + scripts/site_release.py), which writes release.json at
+  // the site root and bakes the link into the HTML. The GitHub API is only a fallback for a build without release.json.
   async function fromSite() {
-    const r = await fetch("release.json", { cache: "no-cache" });
+    const r = await fetch("/release.json", { cache: "no-cache" });
     if (!r.ok) return null;
     const j = await r.json();
     return j && j.url && j.tag ? { tag: j.tag, url: j.url, size: j.size || 0 } : null;
@@ -236,7 +207,8 @@
   });
 
   /* ---------------- start ---------------- */
-  applyLang(detectLang(), false);
+  $$(".copy").forEach(button => button.setAttribute("aria-label", t("ui.copy")));
+  restartTyping();
   const hash = location.hash.slice(1);
   if (SLIDES.includes(hash)) {
     const i = SLIDES.indexOf(hash);

@@ -3,7 +3,10 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import re
 import shutil
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -90,3 +93,32 @@ def test_main_keeps_the_fallback_when_there_is_no_release(site, monkeypatch):
     assert site_release.main([str(site)]) == 0
     assert (site / "index.html").read_text(encoding="utf-8") == before
     assert not (site / "release.json").exists()
+
+
+def test_localized_pages_have_static_content_and_the_same_download(site, monkeypatch):
+    monkeypatch.setattr(site_release, "latest_release", lambda repo, token: RELEASE)
+    monkeypatch.setattr(site_release, "_get", lambda url, token, accept="": SUMS.encode())
+    assert site_release.main([str(site)]) == 0
+    command = [sys.executable, str(ROOT / "scripts" / "site_localize.py"), str(site)]
+    subprocess.run(command, check=True)
+    subprocess.run(command, check=True)
+
+    origin = "https://diktator.uz"
+    for lang, path, heading in [
+        ("en", "/", "An AI agent that works on your PC"),
+        ("uz", "/uz/", "Kompyuteringizda ishlaydigan AI agent"),
+        ("ru", "/ru/", "ИИ-агент, который работает на вашем ПК"),
+    ]:
+        content = (site / path.strip("/") / "index.html").read_text(encoding="utf-8")
+        assert f'<html lang="{lang}">' in content
+        assert content.count("<h1 ") == 1 and f">{heading}</h1>" in content
+        assert f'rel="canonical" href="{origin}{path}"' in content
+        for alternate_lang, alternate_path in [("en", "/"), ("uz", "/uz/"), ("ru", "/ru/"), ("x-default", "/")]:
+            assert f'hreflang="{alternate_lang}" href="{origin}{alternate_path}"' in content
+        assert content.count('href="https://example.test/Dictator-Setup-0.3.0.exe"') == content.count("js-download")
+        match = re.search(r'<script type="application/ld\+json" id="software-schema">(.+?)</script>',
+                          content, flags=re.DOTALL)
+        assert match is not None
+        structured = json.loads(match[1])
+        assert structured["inLanguage"] == lang and structured["url"] == origin + path
+        assert structured["screenshot"] == f"{origin}/assets/memory-graph.webp"
